@@ -166,6 +166,7 @@ func quit() -> void:
 	for i in 3:
 		await get_tree().process_frame
 		OS.delay_msec(40)
+	Updater.swap()
 	get_tree().quit()
 
 

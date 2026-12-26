@@ -15,6 +15,8 @@ var _first := {}             # página -> quem recebe o foco
 var _title: Label            # da pausa
 var _start: Button
 var _progress: Label
+var _update: Button
+var _update_problem: Label
 var _friends: Array[Button] = []         # um na tela inicial, outro na pausa
 var _feats_buttons: Array[Button] = []
 var _leave: Button
@@ -134,10 +136,32 @@ func _build_title() -> void:
 	_start = Ui.primary(Ui.button("", _begin))
 	_first.inicio = _start
 	col.add_child(_start)
+	_update = Ui.button("", func() -> void:
+		if Updater.state == "pronta":
+			Updater.restart()
+		else:
+			Updater.download())
+	col.add_child(_update)
+	_update_problem = Ui.note("", Ui.INK)
+	col.add_child(_update_problem)
 	_add_common(col)
 	col.add_child(Ui.button("Sair do jogo", Game.quit))
 	_wipe = Ui.quiet(Ui.button("", _restart))   # apaga tudo: fica discreto
 	col.add_child(_wipe)
+	col.add_child(Ui.label("Versão %s" % Updater.current(), 18, Ui.SOFT, 500))
+	Updater.changed.connect(_fill_update)
+	_fill_update()
+
+
+func _fill_update() -> void:
+	_update.visible = Updater.state != ""
+	_update_problem.visible = Updater.state == "erro"
+	_update_problem.text = Updater.problem
+	match Updater.state:
+		"nova": _update.text = "Atualizar para a versão %s, %d MB" % [Updater.version, Updater.megabytes]
+		"baixando": _update.text = "Baixando a versão %s: %d%%" % [Updater.version, Updater.percent()]
+		"pronta": _update.text = "Reiniciar para atualizar"
+		"erro": _update.text = "Tentar atualizar de novo"
 
 
 func _begin() -> void:

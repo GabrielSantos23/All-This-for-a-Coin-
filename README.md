@@ -1,12 +1,18 @@
 # Buraco Sem Fundo
 
-Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Godot 4.8, GDScript.
+Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Jogo grátis em primeira pessoa, sozinho ou com até 4 amigos.
+
+**[Baixar para Windows](https://github.com/GabrielSantos23/buraco-sem-fundo/releases/latest/download/BuracoSemFundo.exe)** (um arquivo só, sem instalar)
+
+![O quintal, com o buraco no meio](docs/quintal.jpg)
 
 **Estado: as 6 etapas prontas, com uma expansão.** Quatro ferramentas, seis camadas até 200 m, 39 melhorias, três máquinas, loja com dinamite e enfeites, vizinho com quem conversar, mochila a jato, 15 baús, 26 conquistas, até 4 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
 
 ## Jogar
 
-Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --path .`.
+Abra o `BuracoSemFundo.exe`. O Windows pode avisar que não conhece o autor, porque o arquivo não é assinado: escolha "Mais informações" e "Executar assim mesmo". Quando sai versão nova, a tela inicial oferece a atualização.
+
+Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 
 | Tecla | Ação |
 |---|---|
@@ -85,6 +91,12 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 - Trinta lofis tocam ao fundo em ordem sorteada, sem repetir antes de todos passarem; perto do radinho do vizinho eles dão lugar ao dele. `tools/make_music.sh` baixa e iguala a altura de todos.
 - Quem joga pode pôr as próprias músicas em `user://musicas` (Ajustes, "Escolher as músicas"). A pasta é relida quando a janela volta ao foco. Elas não vão dentro do jogo.
 
+## Atualizações
+
+- `scripts/updater.gd` pergunta ao GitHub, uma vez por sessão e na tela inicial, qual é a última versão. Só baixa se o jogador clicar, confere o SHA-256 que o GitHub informa e troca o `.exe` quando o jogo fecha. Os jogos salvos ficam em outra pasta e não mudam.
+- `tools/release.sh 1.0.1 "o que mudou"` exporta, marca a versão e publica. O arquivo precisa se chamar `BuracoSemFundo.exe`: é o nome que o atualizador procura.
+- Mudou as mensagens de rede? Suba `VERSION` em `scripts/net.gd`, para versões diferentes não entrarem na mesma sala.
+
 ## Exportar
 
 Presets em `export_presets.cfg`, com os modelos de exportação do Godot 4.8 instalados:
@@ -156,6 +168,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh maos [ferramenta]`: o golpe de cada ferramenta em 12 quadros
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
 - `tests/run.sh ritmo [lento] [sorteio]`: tempo até cada compra; `tests/ritmo.py` resume várias rodadas
+- `teste.console.exe -- atualiza`: no executável de teste com versão menor que a publicada, baixa a do GitHub e reinicia nela; apague o `override.cfg` assim que ele abrir
 - `tests/run.sh fps [baixa]`: desempenho na qualidade alta ou na baixa; rode sozinho
 - `godot --headless --path . --script res://tests/medir.gd`: custo de cavar e checagem da malha
 

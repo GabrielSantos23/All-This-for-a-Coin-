@@ -42,10 +42,16 @@ func _ready() -> void:
 	Feats.load_file()
 	Net.reload = _reopen
 	var args := OS.get_cmdline_user_args()
+	if "atualiza" not in args:
+		Updater.api = ""   # só esse fala com o GitHub
 	Game.title = "inicio" in args
 	_open()
 	if "inicio" in args:
 		await _title()
+		await _update()
+	elif "atualiza" in args:
+		await _real_update()
+		return
 	elif "dono" in args:
 		await _coop_host()
 	elif "visita" in args:
@@ -146,6 +152,66 @@ func _title() -> void:
 	menu._wipe.pressed.emit()
 	await _wait(1.0)
 	_check(Game.money == 0.0 and not get_tree().paused and main.hud.menu._page == "", "recomeçar vai direto para um buraco novo")
+
+
+## Atualizador inteiro, com um .exe de mentira e um GitHub de mentira.
+func _update() -> void:
+	_check(Updater.newer("v1.0.1", "1.0.0") and Updater.newer("1.10.0", "1.9.9") and not Updater.newer("1.0.0", "1.0.0") and not Updater.newer("0.9.9", "1.0.0"), "compara versões")
+	Game.title = true
+	await _reopen()
+	await _wait(1.0)
+	var web: Node = load("res://tests/servidor.gd").new()
+	add_child(web)
+	var base := "http://127.0.0.1:%d/" % web.start()
+	var fresh := "jogo novo".to_utf8_buffer()
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(fresh)
+	var sum := ctx.finish().hex_encode()
+	Updater.exe = ProjectSettings.globalize_path("user://teste_%d.exe" % OS.get_process_id())
+	FileAccess.open(Updater.exe, FileAccess.WRITE).store_string("jogo velho")
+	FileAccess.open(Updater.exe + ".antigo", FileAccess.WRITE).store_string("sobra")
+	Updater.api = base + "latest"
+	Updater.origin = base + "files/"
+	var menu: Menu = main.hud.menu
+	var news := func(tag: String, digest: String, url: String) -> void:
+		web.files["/latest"] = JSON.stringify({"tag_name": tag, "assets": [{"name": Updater.FILE, "size": 9, "digest": digest, "browser_download_url": url}]}).to_utf8_buffer()
+		Updater._asked = false
+		await Updater.check()
+	await news.call("v" + Updater.current(), "sha256:" + sum, base + "files/x")
+	_check(Updater.state == "" and not menu._update.visible and not FileAccess.file_exists(Updater.exe + ".antigo"), "na versão atual não oferece nada, e limpa a sobra")
+	await news.call("v9.0.0", "sha256:" + sum, "http://outro.lugar/x")
+	_check(Updater.state == "", "só aceita arquivo do próprio repositório")
+	web.files["/files/x"] = "arquivo ruim".to_utf8_buffer()
+	await news.call("v9.0.0", "sha256:" + sum, base + "files/x")
+	_check(Updater.state == "nova" and menu._update.is_visible_in_tree(), "oferece a versão nova: %s" % menu._update.text)
+	_rects(menu)
+	await _shot_if("inicio_atualiza")
+	await Updater.download()
+	_check(Updater.state == "erro" and not Updater.swap() and FileAccess.get_file_as_string(Updater.exe) == "jogo velho" and not FileAccess.file_exists(Updater.exe + ".novo"), "arquivo com defeito não entra: %s" % Updater.problem)
+	await _shot_if("inicio_erro")
+	web.files["/files/x"] = ""
+	Updater.patience = 1.0
+	await Updater.download()
+	_check(Updater.state == "erro", "servidor mudo não prende o jogo")
+	web.files["/files/x"] = fresh
+	await Updater.download()
+	_check(Updater.state == "pronta" and menu._update.text == "Reiniciar para atualizar" and FileAccess.get_file_as_string(Updater.exe) == "jogo velho", "baixa e espera o jogo fechar para trocar")
+	_check(Updater.swap() and FileAccess.get_file_as_string(Updater.exe) == "jogo novo", "troca o jogo ao fechar")
+	for rest: String in ["", ".antigo", ".novo"]:
+		if FileAccess.file_exists(Updater.exe + rest):
+			DirAccess.remove_absolute(Updater.exe + rest)
+	web.queue_free()
+
+
+## Só no .exe de teste, exportado com uma versão menor que a publicada: baixa a de verdade e reinicia nela.
+func _real_update() -> void:
+	await Updater.check()
+	_check(Updater.state == "nova", "o GitHub tem versão nova: %s, %d MB" % [Updater.version, Updater.megabytes])
+	var start := Time.get_ticks_msec()
+	await Updater.download()
+	_check(Updater.state == "pronta", "baixou e conferiu em %.0f s %s" % [(Time.get_ticks_msec() - start) / 1000.0, Updater.problem])
+	Updater.restart()
 
 
 func _reopen() -> void:

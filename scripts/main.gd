@@ -149,6 +149,7 @@ func _ready() -> void:
 		add_child(opening)
 		hud.show_title()
 		hud.menu.begun.connect(opening.finish)
+		Updater.check()
 	Game.title = false
 
 
