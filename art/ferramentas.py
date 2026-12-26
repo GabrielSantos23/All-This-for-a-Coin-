@@ -1,4 +1,4 @@
-"""Mãos e ferramentas. O cabo corre em z, com a cabeça em -z e o lado bonito em +y; a origem é a mão direita.
+"""Mãos e ferramentas. O cabo corre em z, com a cabeça em -z e o lado bonito em +y; a origem é a mão de trás.
 Os braços são peças soltas, com o pulso na origem e já saindo reto da mão: scripts/hands.gd os gira a cada quadro."""
 import re
 
@@ -16,9 +16,12 @@ def cotovelo(nome, at, esquerda=False):
     return giro(vetor(pose[2])).to_3x3().transposed() @ (alvo - vetor(pose[1])) - Vector(at)
 
 
-def mao(m, at, cima, r, esquerda=False, tomba=0.0):
+def mao(m, at, cima, r, esquerda=False, tomba=0.0, solta=False):
     """Luva fechada num cabo de raio `r`. `cima` segue o cabo até a cabeça. `tomba` inclina a palma para o pé do cabo,
-    como numa mão de verdade: sem isso o pulso quebra quando o braço vem na direção do cabo."""
+    como numa mão de verdade: sem isso o pulso quebra quando o braço vem na direção do cabo. `solta` deixa o jogo girar e escorregar a mão."""
+    lado = "e" if esquerda else "d"
+    if solta:
+        m.parte("mao_" + lado, at)
     u = Vector(cima).normalized()
     t = -cotovelo(m.nome, at, esquerda)
     t = (t - u * t.dot(u)).normalized()          # dos pulsos aos nós dos dedos
@@ -63,7 +66,7 @@ def mao(m, at, cima, r, esquerda=False, tomba=0.0):
     reto = (m.quadro.to_3x3() @ Vector((0, -1, -tomba))).normalized()
     m.quadro = antes
 
-    m.parte("braco_e" if esquerda else "braco_d", pulso)
+    m.parte("braco_" + lado, pulso, "mao_" + lado if solta else None)
     m.quadro = Matrix.Translation(pulso) @ Vector((0, 1, 0)).rotation_difference(reto).to_matrix().to_4x4()
     m.torno([(0.024, -0.018), (0.031, -0.012), (0.036, 0.002), (0.041, 0.024), (0.047, 0.045)], 18, mat="luva")
     m.torno([(0.03, 0.036), (0.05, 0.036), (0.056, 0.042), (0.057, 0.052), (0.053, 0.06), (0.03, 0.061)], 18, mat="vermelho")
@@ -142,7 +145,7 @@ def pa():
         m.torno([(0.006, -0.05), (0.0125, -0.044), (0.0125, 0.044), (0.006, 0.05)], 12, (s * 0.074, 0.012, -0.455), "aco_escuro", (0, 0, PI / 2 + s * 0.16))
     m.quadro = Matrix.Identity(4)
     mao(m, (0, 0, 0), (-1, 0, 0), 0.0195)
-    mao(m, (0, 0, -0.4), (0, 0, -1), 0.0218, True, 0.45)
+    mao(m, (0, 0, -0.4), (0, 0, -1), 0.0218, True, 0.45, True)
 
 
 def picareta():
@@ -164,8 +167,8 @@ def picareta():
     for s in (-1, 1):
         for y in (-0.022, 0.022):
             m.bola(0.0095, (s * 0.042, y, -0.455), "ouro", (0.6, 1, 1), 10, 6)
-    mao(m, (0, 0, 0.02), (0, 0, -1), 0.022, tomba=0.55)
-    mao(m, (0, 0, -0.19), (0, 0, -1), 0.0225, True, 0.4)
+    mao(m, (0, 0, 0.06), (0, 0, -1), 0.0225, True, 0.5, True)
+    mao(m, (0, 0, -0.2), (0, 0, -1), 0.0225, False, 0.5, True)
 
 
 def britadeira():

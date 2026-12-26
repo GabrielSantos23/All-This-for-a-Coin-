@@ -8,15 +8,17 @@ const POSES := {
 		"bate": [Vector3(0.19, -0.24, -0.62), Vector3(0.55, 0.45, 0.25)], "tira": [Vector3(0.21, -0.23, -0.56), Vector3(0.95, 0.65, -0.2)]},
 	"pa": {"pronta": [Vector3(0.36, -0.36, -0.42), Vector3(0.45, 0.4, 0.1)], "recuo": [Vector3(0.4, -0.3, -0.3), Vector3(0.6, 0.4, 0.1)],
 		"bate": [Vector3(0.25, -0.33, -0.62), Vector3(0.05, 0.25, 0.05)], "tira": [Vector3(0.3, -0.3, -0.48), Vector3(0.55, 0.45, -0.45)]},
-	"picareta": {"pronta": [Vector3(0.36, -0.44, -0.5), Vector3(1.1, 0.45, -1.0)], "recuo": [Vector3(0.38, -0.3, -0.42), Vector3(1.6, 0.2, -0.9)],
-		"bate": [Vector3(0.2, -0.32, -0.62), Vector3(0.35, 0.3, -0.8)], "tira": [Vector3(0.26, -0.36, -0.54), Vector3(0.7, 0.35, -0.95)]},
+	"picareta": {"pronta": [Vector3(0.16, -0.3, -0.52), Vector3(0.75, -0.3, -1.25)], "recuo": [Vector3(0.24, -0.13, -0.42), Vector3(1.75, -0.5, -0.8)],
+		"bate": [Vector3(0.13, -0.27, -0.64), Vector3(0.15, 0.1, -0.45)], "tira": [Vector3(0.14, -0.27, -0.57), Vector3(0.55, -0.05, -0.7)]},
 	"britadeira": {"pronta": [Vector3(0.3, -0.3, -0.42), Vector3(0.1, 0.3, 0.1)], "bate": [Vector3(0.27, -0.29, -0.5), Vector3(0.08, 0.28, 0.08)]},
 }
 const COTOVELOS := {"braco_d": Vector3(0.52, -0.66, -0.08), "braco_e": Vector3(-0.42, -0.55, -0.05)}
+const DESLIZA := 0.14           # na picaretada, a mão da frente desce pelo cabo até encontrar a outra
 const PULSO := deg_to_rad(24.0)   # o quanto o pulso dobra; além disso, é o cotovelo que se mexe
 
 var sway := Vector2.ZERO
 var _arms := {}           # peça: cotovelo, no espaço da câmera
+var _grip := 0.0          # onde a mão direita segura quando parada
 var _shown := ""
 var _drop := 0.0          # 1 = abaixada, ao trocar de ferramenta
 
@@ -50,6 +52,8 @@ func show_tool(id: String) -> void:
 		var arm := model.find_child(n + "*") as Node3D
 		if arm:
 			_arms[arm] = COTOVELOS[n]
+			if n == "braco_d":
+				_grip = (arm.get_parent() as Node3D).position.z
 
 
 ## `t` vai de 0 a 1 ao longo do golpe; -1 = parado. `hit` é o instante do impacto.
@@ -57,14 +61,17 @@ func pose(t: float, hit: float, walk: float, moving: float, delta: float) -> voi
 	_drop = move_toward(_drop, 0.0, delta * 4.0)
 	sway = sway.lerp(Vector2.ZERO, 1.0 - exp(-10.0 * delta))
 	var p: Dictionary = POSES[_shown]
+	var slide := 0.0
 	var now := Transform3D(Basis.from_euler(p.pronta[1]), p.pronta[0])
 	if t >= 0.0 and _shown == "britadeira":   # encosta e martela
 		now = _mix(now, p.bate, 0.6 + 0.4 * sin(t * PI))
 		now.origin += now.basis.z * 0.018 * sin(t * PI * 2.0)
 	elif t >= 0.0:
 		var ready_at := hit * 0.6
+		var fall := pow(clampf(inverse_lerp(ready_at, hit, t), 0.0, 1.0), 2.0)   # acelera até bater
+		slide = fall * (1.0 - smoothstep(0.72, 1.0, t))
 		now = _mix(now, p.recuo, smoothstep(0.0, ready_at, t))
-		now = _mix(now, p.bate, smoothstep(ready_at, hit, t))
+		now = _mix(now, p.bate, fall)
 		now = _mix(now, p.tira, smoothstep(hit + 0.04, hit + 0.24, t))
 		now = _mix(now, p.pronta, smoothstep(0.72, 1.0, t))
 	now.origin += Vector3(cos(walk * PI) * 0.007, absf(sin(walk * PI)) * -0.01, 0) * moving + Vector3(sway.x, sway.y, 0) * 0.0006
@@ -73,7 +80,15 @@ func pose(t: float, hit: float, walk: float, moving: float, delta: float) -> voi
 	for arm: Node3D in _arms:
 		# O braço sai do modelo reto com a mão: o meio da caixa dele dá a direção.
 		var straight := (arm as MeshInstance3D).get_aabb().get_center().normalized()
-		var want: Vector3 = (now.affine_inverse() * (_arms[arm] + Vector3.DOWN * _drop * 0.5) - arm.position).normalized()
+		var hand := arm.get_parent() as Node3D
+		var elbow: Vector3 = now.affine_inverse() * (_arms[arm] + Vector3.DOWN * _drop * 0.5)
+		if hand.name.begins_with("mao_"):   # mão solta: gira em volta do cabo para o lado do cotovelo
+			if hand.name.begins_with("mao_d"):
+				hand.position.z = _grip + DESLIZA * slide
+			var to := elbow - hand.position
+			hand.rotation.z = Vector2(straight.x, straight.y).angle_to(Vector2(to.x, to.y))
+			elbow = hand.transform.affine_inverse() * elbow
+		var want := (elbow - arm.position).normalized()
 		var bend := straight.angle_to(want)
 		arm.quaternion = Quaternion(straight, straight.slerp(want, minf(1.0, PULSO / maxf(bend, 0.001))))
 

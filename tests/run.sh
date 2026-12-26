@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uso: tests/run.sh [quintal | fotos | maos | ritmo [lento] | fps]. Sem argumento: controles, máquinas e jogo salvo. Para no primeiro erro de script.
+# Uso: tests/run.sh [quintal | fotos | maos [ferramenta] | ritmo [lento] | fps]. Sem argumento: controles, máquinas e jogo salvo. Para no primeiro erro de script.
 cd "$(dirname "$0")/.." || exit 1
 log=$(mktemp)
 [ "$1" = ritmo ] && opts="--headless --fixed-fps 60"

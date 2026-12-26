@@ -502,26 +502,27 @@ func _shot(n: String) -> void:
 	get_viewport().get_texture().get_image().save_png("res://tests/shots/%s.png" % n)
 
 
-## Cada ferramenta parada, no recuo, no impacto e tirando terra, no gramado, na terra e no escuro.
+## O golpe de cada ferramenta em 12 quadros. Com um nome no fim (`maos picareta`), só ela.
 func _hands_photos() -> void:
 	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true}
 	_pit(8.0)
 	await _wait(1.0)
 	var places := {"colher": Vector3(5, 0.1, 5), "pa": Vector3(0.3, -6.9, 1.9), "picareta": Vector3(5, 0.1, 5), "britadeira": Vector3(0.3, -6.9, 1.9)}
+	var only := OS.get_cmdline_user_args()[-1]
 	for id: String in places:
+		if only != "maos" and only != id:
+			continue
 		Game.tool = id
 		Game.refresh()
 		_look(places[id], 0.6, -0.3)
 		player._view(0.016)
 		player.set_physics_process(false)
-		var hit: float = Balance.FERRAMENTAS[id].impacto
-		var i := 0
-		for t: float in [-1.0, hit * 0.6, hit, hit + 0.24]:
-			for k in 20:
-				player.hands.pose(t, hit, 0.0, 0.0, 0.05)
-			await _wait(0.1)
-			await _shot("mao_%s_%d" % [id, i])
-			i += 1
+		for k in 20:   # termina a troca de ferramenta
+			player.hands.pose(-1.0, 0.5, 0.0, 0.0, 0.05)
+		for i in 12:
+			player.hands.pose(i / 12.0, Balance.FERRAMENTAS[id].impacto, 0.0, 0.0, 0.05)
+			await _wait(0.05)
+			await _shot("mao_%s_%02d" % [id, i])
 		player.set_physics_process(true)
 
 
