@@ -54,7 +54,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if Net.guest:
 				Net.build.rpc_id(1, building, _spot)
 			else:
-				place(building, _spot)
+				pay_and_place(building, _spot)
 			Sfx.play("compra", 0.5, 0.8)
 			_choose("")
 		else:
@@ -91,8 +91,12 @@ func _aim() -> void:
 	var cam := player.camera
 	var hit := terrain.raycast(cam.global_position, -cam.global_basis.z, 14.0)
 	hint = ""
-	if building == "esteira":
-		if lift == null:
+	if Game.money < Balance.OBRA[building]:
+		hint = "Montar custa %s. Faltam %s" % [Game.reais(Balance.OBRA[building]), Game.reais(Balance.OBRA[building] - Game.money)]
+	elif building == "esteira":
+		if belt:
+			hint = "A esteira já está montada e acompanha o elevador"
+		elif lift == null:
 			hint = "Construa o elevador antes: a esteira sai dele"
 	elif hit == Vector3.INF:
 		hint = "Aponte para dentro do buraco"
@@ -146,21 +150,36 @@ func _blocked(id: String, at: Vector3) -> String:
 	return ""
 
 
+## Cobra a obra e monta. Falso se o dinheiro não dá.
+func pay_and_place(id: String, at: Vector3) -> bool:
+	if Game.money < Balance.OBRA[id]:
+		return false
+	Game.earn(-Balance.OBRA[id])
+	place(id, at)
+	return true
+
+
+## Máquina comprada que ainda não foi montada; "" se não há.
+func unbuilt() -> String:
+	for id: String in ORDER:
+		if Game.owned.has(id) and not built(id):
+			return id
+	return ""
+
+
 func place(id: String, at: Vector3) -> void:
 	match id:
 		"elevador":
 			var old := lift
-			var kept := {}
+			var kept: Array[Dictionary] = []
 			if old:
-				kept = old.cargo
+				kept = old.loads()
 				player.stations.erase(old)
-				player.riding = null
 				old.queue_free()
 			_make_lift(Vector2(at.x, at.z))
 			lift.follow(at)
-			lift.cargo = {}
-			if not kept.is_empty():   # carga que estava subindo não se perde
-				Game.sell_cargo(kept)
+			for c in kept:   # carga que estava subindo não se perde
+				lift.take(c)
 			if belt:
 				var waiting := belt.pending()
 				belt.free()
@@ -195,7 +214,7 @@ func _make_lift(column: Vector2) -> void:
 		if belt:
 			belt.send(cargo)
 		else:
-			Game.sell_cargo(cargo))
+			Game.sell_cargo(cargo, 1.0 - Balance.FRETE))
 	add_child(lift)
 	player.stations.append(lift)
 	if drill:
@@ -209,7 +228,8 @@ func _make_belt() -> void:
 	belt.arrived.connect(func(cargo: Dictionary) -> void:
 		if not Net.guest:
 			Game.sell_cargo(cargo)
-		Sfx.play("venda", 0.25))
+		if player.position.y > -8.0:   # lá embaixo, nem se ouve
+			Sfx.play("venda", 0.12))
 	lift.has_belt = true
 
 
@@ -246,7 +266,6 @@ func follow_pulse(d: Dictionary) -> void:
 
 
 func rebuild(s: Dictionary) -> void:
-	player.riding = null
 	for m: Node in [lift, belt, drill]:
 		if m:
 			player.stations.erase(m)
@@ -257,12 +276,10 @@ func rebuild(s: Dictionary) -> void:
 	restore(s)
 
 
-## Carga que um convidado mandou: de baixo, pela cabine; se ela está ocupada, direto na esteira.
-func receive(cargo: Dictionary, from_below: bool) -> void:
-	if from_below and lift and lift.at_bottom() and lift.cargo.is_empty() and belt:
-		lift.dispatch(cargo)
-	elif belt:
-		belt.send(cargo)
+## Carga que um convidado pôs no elevador.
+func receive(cargo: Dictionary) -> void:
+	if lift:
+		lift.take(cargo)
 	else:
 		Game.sell_cargo(cargo)
 
@@ -270,12 +287,10 @@ func receive(cargo: Dictionary, from_below: bool) -> void:
 func state() -> Dictionary:
 	var s := {}
 	if lift:
-		var moving: Array[Dictionary] = []
-		if not lift.cargo.is_empty():
-			moving.append(lift.cargo)
+		var moving := lift.loads()
 		if belt:
 			moving.append_array(belt.pending())
-		s.elevador = {"coluna": lift.column, "fundo": lift.bottom, "a_bordo": player.riding != null, "cargas": moving.duplicate(true)}
+		s.elevador = {"coluna": lift.column, "fundo": lift.bottom, "cargas": moving.duplicate(true)}
 	if belt:
 		s.esteira = true
 	if drill:
@@ -287,10 +302,13 @@ func restore(s: Dictionary) -> void:
 	if s.has("elevador"):
 		_make_lift(s.elevador.coluna)
 		lift.restore(s.elevador.fundo)
+		lift.y = lift.bottom + 0.1
 		if s.has("esteira"):
 			_make_belt()
-			lift.y = lift.bottom + 0.1
-			for c: Dictionary in s.elevador.cargas:
+		for c: Dictionary in s.elevador.cargas:
+			if belt:
 				belt.send(c)
+			else:
+				lift.take(c)
 	if s.has("broca"):
 		_make_drill(s.broca.lugar, s.broca.deposito)

@@ -55,9 +55,7 @@ func _ready() -> void:
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(_money)
-	var close := Button.new()
-	close.text = "Voltar ao buraco"
-	close.pressed.connect(close_shop)
+	var close := Ui.button("Voltar ao buraco", close_shop)
 	close.size_flags_vertical = SIZE_SHRINK_CENTER
 	head.add_child(close)
 
@@ -164,8 +162,12 @@ func _fill_card(id: String) -> void:
 			back = Color("e4d1a8")
 			ink = Ui.SOFT
 	var line_px := 0 if why == "requer" else 3   # o que está bloqueado fica sem contorno, em segundo plano
-	card.add_theme_stylebox_override("normal", Ui.inked(Ui.box(back, 12, 16, 8), line_px))
-	card.add_theme_stylebox_override("hover", Ui.inked(Ui.box(back, 12, 16, 8), line_px))
+	for s: String in ["normal", "hover"]:
+		card.add_theme_stylebox_override(s, Ui.inked(Ui.box(back, 12, 16, 8), line_px))
+	var ring := Ui.inked(Ui.box(Color.TRANSPARENT, 18, 16, 8), 5)   # por fora do cartão, com um vão: aparece até nos escuros
+	ring.draw_center = false
+	ring.set_expand_margin_all(9)
+	card.add_theme_stylebox_override("focus", ring)
 	card.add_theme_stylebox_override("pressed", Ui.inked(Ui.box(back.darkened(0.1), 12, 16, 8), line_px))
 	var col := VBoxContainer.new()
 	col.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

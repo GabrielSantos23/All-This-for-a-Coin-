@@ -135,6 +135,9 @@ func _build_settings() -> void:
 		Game.volume = v
 		AudioServer.set_bus_volume_linear(0, v)
 		Sfx.play("moeda", 0.3))
+	Ui.slider(game, 0.0, 1.0, 0.05, Game.music, func(v: float) -> String: return "Radinho do vizinho: %d%%" % roundi(v * 100.0), func(v: float) -> void:
+		Game.music = v
+		AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Musica"), v))
 	Ui.slider(game, 0.2, 3.0, 0.1, Game.mouse, func(v: float) -> String: return "Sensibilidade do mouse: %d%%" % roundi(v * 100.0), func(v: float) -> void: Game.mouse = v)
 	Ui.slider(game, 70.0, 100.0, 1.0, Game.fov, func(v: float) -> String: return "Campo de visão: %d graus" % roundi(v), func(v: float) -> void:
 		Game.fov = v
@@ -159,6 +162,7 @@ func _switch(col: Control, what: String, on: bool, apply: Callable) -> CheckButt
 	var b := CheckButton.new()
 	b.text = "%s: %s" % [what, ON_OFF[on]]
 	b.button_pressed = on
+	Ui.point(b)
 	b.toggled.connect(func(now: bool) -> void:
 		b.text = "%s: %s" % [what, ON_OFF[now]]
 		apply.call(now))
@@ -212,6 +216,7 @@ func _name_quality() -> void:
 func _cycle(what: String, key: String, values: Array, names: Array) -> void:
 	var b := Button.new()
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Ui.point(b)
 	b.text = "%s: %s" % [what, names[values.find(Game.video[key])]]
 	b.pressed.connect(func() -> void:
 		var i := (values.find(Game.video[key]) + 1) % values.size()

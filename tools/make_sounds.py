@@ -32,7 +32,6 @@ def shovel(): return thump(0.45, 150, 62, 14) * 1.2 + noise(0.45, 4) * np.exp(-t
 def stone(): return tone([1450, 2330, 3700], 0.3, 28) * 0.7 + noise(0.3, 6) * np.exp(-t(0.3) * 60)
 def pick(): return tone([820, 1370, 2650], 0.5, 18) * 0.6 + thump(0.5, 170, 60, 12) + grains(0.5, 45, 500, 11) * 0.8
 def hammer(): return thump(0.16, 120, 55, 28) * 1.3 + tone([610, 1330], 0.16, 40) * 0.5 + noise(0.16, 12) * np.exp(-t(0.16) * 45) * 0.6
-def motor(): return sum(np.sin(2 * np.pi * f * t(1.0) + f) / (i + 1) for i, f in enumerate([55, 110, 82, 165, 220])) * (0.8 + 0.2 * np.sin(2 * np.pi * 12 * t(1.0)))
 def click(): return tone([2400], 0.05, 90)
 def crumble(): return grains(0.6, 60, 600, 7)
 def step(): return noise(0.14, 8) * np.exp(-((t(0.14) - 0.035) / 0.03) ** 2) + thump(0.14, 110, 60, 40) * 0.5
@@ -43,14 +42,32 @@ def rope(): return noise(0.16, 10) * np.exp(-((t(0.16) - 0.06) / 0.04) ** 2) * (
 
 
 def sell():
-    out = np.zeros(int(SR * 0.9))
-    for i in range(5):
-        n = tone([1700 + 170 * i, 3500 + 300 * i], 0.4, 16) * 0.7
-        s = int(SR * 0.055 * i)
-        out[s:s + n.size] += n
-    bell = tone([2093, 4186], 0.55, 7)
-    out[int(SR * 0.3):int(SR * 0.3) + bell.size] += bell
+    """Duas moedas na mão: grave e curto, porque toca o jogo inteiro."""
+    out = np.zeros(int(SR * 0.45))
+    for i, f in enumerate((587, 880)): put(out, np.sin(2 * np.pi * f * t(0.3)) * np.exp(-t(0.3) * 16) * np.minimum(t(0.3) * 200, 1), 0.09 * i, 0.6)
+    return out + grains(0.45, 8, 500, 13) * 0.12
+
+
+def drill():
+    """Ronco grave e irregular, longe de ser um tom só: a volta de 11 s não se percebe."""
+    sec = 12.0
+    x = t(sec)
+    turn = 2 * np.pi * np.cumsum(38 + 3 * np.sin(2 * np.pi * x / 5.3) + 2 * np.sin(2 * np.pi * x / 2.1)) / SR
+    return loop(band(sec, 45, 160, 51) * (0.75 + 0.25 * np.sin(turn)) + np.sin(turn) * 0.18 + band(sec, 200, 500, 52) * sway(sec, 3.4, 1) * 0.1, 1.0)
+
+
+def blast():
+    out = (band(1.8, 30, 140, 53) * 1.2 + band(1.8, 200, 1500, 54) * np.exp(-t(1.8) * 5) * 0.8) * np.exp(-t(1.8) * 2.6)
+    put(out, thump(0.9, 150, 30, 5), 0, 1.0)
     return out
+
+
+def splash(): return band(0.6, 400, 2600, 55) * np.exp(-t(0.6) * 9) + sum(np.concatenate([np.zeros(int(SR * d)), drip(f), np.zeros(int(SR * 0.6) - int(SR * d) - int(SR * 0.25))]) for d, f in ((0.12, 900), (0.22, 700), (0.3, 1100))) * 0.3
+def deal(): return arp((79, 84), 0.09, 0.5, 8, 0.4)
+def full(): return arp((62, 57), 0.13, 0.35, 9, 0.5)
+def bonk():
+    x = t(0.4)
+    return thump(0.4, 260, 90, 11) + np.sin(2 * np.pi * np.cumsum(420 - 380 * x) / SR) * np.exp(-x * 14) * 0.5
 
 
 def buy():
@@ -183,8 +200,8 @@ NOTE = lambda n: 440 * 2 ** ((n - 69) / 12)   # número MIDI -> Hz
 
 
 def radio():
-    """O radinho do vizinho: violão, baixo e chocalho num sambinha preguiçoso de 16 compassos."""
-    beat = 60 / 92
+    """O radinho do vizinho: violão macio e baixo, bem devagar. Sem chocalho nem agudos, para cansar menos."""
+    beat = 60 / 68
     out = np.zeros(int(SR * beat * 64))
     chords = [(48, 64, 67, 71), (45, 64, 67, 72), (50, 65, 69, 72), (43, 65, 71, 74)] * 2 + [(53, 64, 69, 72), (52, 62, 67, 71), (50, 65, 69, 72), (43, 65, 71, 76)] * 2
     tune = [(0, 76, 1), (1.5, 74, .5), (2, 71, 1), (3.5, 72, .5), (4, 72, 1.5), (6, 69, 1), (7, 67, 1), (8, 69, 1), (9.5, 72, .5), (10, 74, 1), (11.5, 77, .5), (12, 74, 2.5)]
@@ -193,11 +210,10 @@ def radio():
         b = bar * 4
         for at, n in ((0, low), (1.5, low + 7), (2, low + (12 if low < 48 else 7)), (3.5, low)):
             put(out, pluck(NOTE(n), 0.9, bar, 0.1), (b + at) * beat, 0.8)
-        for at in (0.5, 1, 1.75, 2.5, 3, 3.75):
-            for i, n in enumerate(high): put(out, pluck(NOTE(n), 0.55, bar * 7 + i, 0.4), (b + at) * beat + i * 0.007, 0.26)
-        for k in range(8): put(out, noise(0.05, k) * np.exp(-t(0.05) * 90), (b + k / 2) * beat, 0.09 if k % 2 else 0.05)
+        for at in (1, 2.5):
+            for i, n in enumerate(high): put(out, pluck(NOTE(n - 12), 1.1, bar * 7 + i, 0.1), (b + at) * beat + i * 0.03, 0.22)
     for start, line in ((0, tune), (16, tune), (32, tune2), (48, tune2)):
-        for at, n, d in line: put(out, pluck(NOTE(n), 0.35 + d * beat, n, 0.7), (start + at) * beat, 0.6)
+        for at, n, d in line: put(out, pluck(NOTE(n - 12), 0.5 + d * beat, n, 0.2), (start + at) * beat, 0.3)
     return out
 
 
@@ -265,7 +281,7 @@ def pour():
 
 
 # Os contínuos saem com a mesma sonoridade; o jogo só mexe no volume.
-LOOPS = {"radio": (radio, "highpass=70,lowpass=8000"), "ar_quintal": (birds, "highpass=150"), "ar_pedra": (shaft, "lowpass=2500"), "ar_caverna": (cave, "lowpass=6000"), "ar_cidade": (city, "lowpass=5000"), "jato": (jet, "lowpass=4000"), "ar_gelo": (ice, "highpass=80,lowpass=7000"), "ar_selva": (jungle, "highpass=80"), "ar_magma": (lava, "lowpass=3000")}
+LOOPS = {"radio": (radio, "highpass=90,lowpass=2200"), "broca": (drill, "lowpass=700"), "ar_quintal": (birds, "highpass=150"), "ar_pedra": (shaft, "lowpass=2500"), "ar_caverna": (cave, "lowpass=6000"), "ar_cidade": (city, "lowpass=5000"), "jato": (jet, "lowpass=4000"), "ar_gelo": (ice, "highpass=80,lowpass=7000"), "ar_selva": (jungle, "highpass=80"), "ar_magma": (lava, "lowpass=3000")}
 SOUNDS = {
     "sorte": (lucky, "aecho=0.8:0.5:60:0.25"), "conquista": (trophy, "aecho=0.8:0.6:90|170:0.3|0.15"), "recorde": (record, "aecho=0.8:0.5:80:0.25"), "embalo": (warm, "anull"),
     "bau": (chest, "aecho=0.8:0.5:90:0.25"), "boing": (boing, "lowpass=4000"), "abastece": (pour, "lowpass=4000"),
@@ -273,10 +289,10 @@ SOUNDS = {
     "cristal": (crystal, "highpass=900,aecho=0.8:0.5:50|110:0.3|0.15"), "metal": (ore, "highpass=500"), "ladrilho": (tile, "highpass=350"), "passo_pedra": (step_stone, "highpass=250,lowpass=5000"),
     "fala": (talk, "highpass=120,lowpass=4200"),
     "colher": (spoon, "highpass=300"), "pa": (shovel, "lowpass=5000"), "pedra": (stone, "highpass=400"),
-    "picareta": (pick, "lowpass=7000"), "britadeira": (hammer, "lowpass=5000"), "motor": (motor, "lowpass=900"), "clique": (click, "highpass=500"),
+    "picareta": (pick, "lowpass=7000"), "britadeira": (hammer, "lowpass=5000"), "clique": (click, "highpass=500"),
     "terra": (crumble, "highpass=400,lowpass=4500"), "passo": (step, "lowpass=2500"), "queda": (land, "lowpass=2500"),
     "item": (pop, "lowpass=6000"), "moeda": (coin, "aecho=0.7:0.6:60|140:0.35|0.2"), "corda": (rope, "highpass=300,lowpass=3000"),
-    "venda": (sell, "aecho=0.8:0.5:40:0.2"), "compra": (buy, "aecho=0.8:0.6:70|130:0.25|0.15"),
+    "venda": (sell, "lowpass=3000"), "explosao": (blast, "lowpass=2600"), "molhado": (splash, "lowpass=5000"), "oferta": (deal, "lowpass=5000"), "cheia": (full, "lowpass=2500"), "pancada": (bonk, "lowpass=3500"), "compra": (buy, "aecho=0.8:0.6:70|130:0.25|0.15"),
 }
 
 

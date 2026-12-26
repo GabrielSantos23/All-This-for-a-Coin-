@@ -9,7 +9,7 @@ const AMBIENT := [
 
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
-	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "light": [KEY_F], "build": [KEY_B], "shop": [KEY_TAB], "pause": [KEY_ESCAPE],
+	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "light": [KEY_F], "build": [KEY_B], "shop": [KEY_TAB], "pause": [KEY_ESCAPE], "item1": [KEY_5], "item2": [KEY_6], "item3": [KEY_7],
 }
 
 var terrain := Terrain.new()
@@ -29,6 +29,8 @@ var _autosave := AUTOSAVE
 var _chests: Array[Treasure] = []
 var _mound: Node3D
 var _mound_kg := -1.0
+var _bought := {}            # enfeites já postos no quintal
+var _dog: Node3D
 
 
 func _ready() -> void:
@@ -60,6 +62,7 @@ func _ready() -> void:
 	player.stations = [
 		Station.make(self, "venda", "VENDA", Vector3(-2.6, 0, -9.4)),
 		Station.make(self, "bancada", "BANCADA", Vector3(2.6, 0, -9.4)), shelf]
+	(player.stations[0] as Station).player = player
 	shelf.position = Vector3(-6.4, 0, -9.9)
 	add_child(shelf)
 	player.machines = machines
@@ -118,6 +121,13 @@ func _ready() -> void:
 	hud.finds = finds
 	for who: Node in [neighbor, decor.resident, shelf]:
 		who.said.connect(hud.tell)
+	neighbor.chat.connect(hud.talk.open)
+	neighbor.splashed.connect(hud.splash)
+	var street := Street.new()
+	street.player = player
+	add_child(street)
+	Game.changed.connect(_furnish)
+	_furnish()
 	hud.shop = Shop.new()
 	hud.shop.terrain = terrain
 	hud.shop.ladder = ladder
@@ -134,7 +144,7 @@ func _ready() -> void:
 func open_chest(id: int, who: int) -> void:
 	if id < 0 or id >= _chests.size() or Game.chests.has(id):
 		return
-	var value := Balance.chest_value(-_chests[id].position.y)
+	var value := Balance.chest_value(-_chests[id].position.y) * Game.mult("premio")
 	var luck := randf()
 	var extra := "furia" if luck < 0.35 else ("gasolina" if luck < 0.7 and Game.owned.has("jato") else "")
 	Game.earn(value)
@@ -180,6 +190,9 @@ func _process(delta: float) -> void:
 	_light(depth, 1.0 - exp(-3.0 * delta))
 	Feats.reach("fundo", depth)
 	_check_record()
+	if _dog and depth < 4.0:   # abana o rabo mais rápido quando você chega perto
+		var fond := clampf(1.0 - _dog.position.distance_to(player.position) / 6.0, 0.0, 1.0)
+		(_dog.find_child("rabo*", true, false) as Node3D).rotation.z = sin(Time.get_ticks_msec() * lerpf(0.004, 0.022, fond)) * 0.6
 	var layer := Hud.layer_at(depth)
 	Sfx.breathe(depth, gate.heat)
 	fx.breathe(player.position, layer)
@@ -287,10 +300,10 @@ func _build_yard() -> void:
 	for t: Array in [["arvore", Vector3(-8, 0, -23), 1.5], ["bananeira", Vector3(3, 0, -20.5), 1.5], ["arvore", Vector3(23, 0, -4), 1.7], ["arvore", Vector3(-23, 0, 10), 1.4], ["bananeira", Vector3(20.5, 0, 8), 1.6]]:
 		Models.put(self, t[0], t[1], t[2] * 5.0, t[2])
 	# O radinho do vizinho, em cima do muro.
-	var radio := Sfx.loop_3d("radio")
+	var radio := Sfx.loop_3d("radio", 0.4, 16.0)
+	radio.bus = "Musica"
 	radio.stream_paused = false
 	radio.position = Vector3(-17.0, 2.2, -3.9)
-	radio.volume_linear = 0.7
 	add_child(radio)
 	Shape.add(radio, Shape.box(Vector3(0.18, 0.32, 0.56)), Shape.mat(Color(0.9, 0.3, 0.25)), Vector3(0, 0.1, 0))
 	for z: float in [-0.15, 0.15]:
@@ -302,6 +315,7 @@ func _build_yard() -> void:
 	for t: Array in [["churrasqueira", Vector3(7.6, 0, 14.2), 0.4, Vector3(0.9, 1.2, 0.9)], ["cadeira", Vector3(5.6, 0, 13.4), 2.6, Vector3(0.6, 0.9, 0.6)], ["casinha", Vector3(14.6, 0, 3.0), -PI / 2.0, Vector3(1.2, 1.3, 1.2)]]:
 		Models.put(self, t[0], t[1], t[2])
 		Shape.solid(self, t[3], t[1] + Vector3.UP * t[3].y / 2.0)
+	_mark_area()
 	_plant()
 	for c: Array in [[Vector3(-34, 27, -62), 3.4], [Vector3(30, 33, -70), 4.2], [Vector3(72, 26, 8), 3.6], [Vector3(-70, 31, 30), 4.4], [Vector3(20, 30, 74), 3.8], [Vector3(-12, 44, 40), 2.6]]:
 		Models.put(self, "nuvem", c[0], atan2(-c[0].x, -c[0].z), c[1])
@@ -309,6 +323,46 @@ func _build_yard() -> void:
 		Shape.add(self, Shape.ball(h[1], h[1] * 1.1, 28), Shape.mat(Color(0.42, 0.76, 0.36) if h[1] < 30.0 else Color(0.36, 0.68, 0.42)), h[0])
 	_mound = Models.put(self, "monte", Vector3(-13.0, 0, -13.0))
 	_grow_mound()
+
+
+## Faixa pintada, cones e letreiro em volta dos 16 x 16 m que cedem: dali para fora ninguém cava.
+func _mark_area() -> void:
+	var dashes: Array[Transform3D] = []
+	for side in 4:
+		var turn := Basis(Vector3.UP, side * PI / 2.0)
+		for i in 9:
+			dashes.append(Transform3D(turn, turn * Vector3(-8.2 + (i + 0.5) * 16.4 / 9.0, 0.012, -8.2)))
+		Models.put(self, "cone", turn * Vector3(-8.3, 0, -8.3), side * 1.3, 1.15)
+		var text := Station.plate(self, "CAVE AQUI DENTRO", turn * Vector3(4.6 if side % 2 == 0 else 0.0, 0.03, -8.75), 0.0042)
+		text.rotation = Vector3(-PI / 2.0, side * PI / 2.0, 0)
+		text.shaded = false
+	Shape.many(self, Shape.box(Vector3(1.25, 0.03, 0.2)), Shape.mat(Color("fff4da")), dashes).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Enfeites comprados na banca aparecem no quintal.
+func _furnish() -> void:
+	for id: String in ["flamingo", "caramelo", "luzes", "piscina"]:
+		if not Game.owned.has(id) or _bought.has(id):
+			continue
+		_bought[id] = true
+		match id:
+			"flamingo":
+				for f: Array in [[Vector3(10.6, 0, 6.2), 0.4], [Vector3(11.5, 0, 7.0), -0.5], [Vector3(10.4, 0, 7.6), 1.4]]:
+					Models.put(self, "flamingo", f[0], f[1] - PI / 2.0, 1.1)
+			"caramelo":
+				_dog = Models.put(self, "caramelo", Vector3(-10.0, 0, -7.4), 0.9, 1.15)
+			"luzes":
+				Models.put(self, "luzes", Vector3(0, 0, 10.4), 0.0)
+				var glow := OmniLight3D.new()
+				glow.position = Vector3(0, 2.8, 10.2)
+				glow.light_color = Color(1.0, 0.8, 0.5)
+				glow.omni_range = 9.0
+				glow.light_energy = 0.5
+				glow.light_cull_mask = ~2
+				add_child(glow)
+			"piscina":
+				Models.put(self, "piscina", Vector3(12.4, 0, -4.6), 0.6)
+				Shape.solid(self, Vector3(3.0, 0.45, 3.0), Vector3(12.4, 0.22, -4.6))
 
 
 ## Capim, flores e arbustos espalhados pelo gramado, longe do buraco e das bancas.

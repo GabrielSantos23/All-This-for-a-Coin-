@@ -15,6 +15,21 @@ static func add(parent: Node3D, mesh: PrimitiveMesh, material: Material, pos: Ve
 	return mi
 
 
+## Muitas cópias numa chamada só.
+static func many(parent: Node3D, mesh: PrimitiveMesh, material: Material, places: Array[Transform3D]) -> MultiMeshInstance3D:
+	mesh.material = material
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = places.size()
+	for i in places.size():
+		mm.set_instance_transform(i, places[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	parent.add_child(mi)
+	return mi
+
+
 static func box(size: Vector3) -> BoxMesh:
 	var b := BoxMesh.new()
 	b.size = size

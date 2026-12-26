@@ -8,10 +8,19 @@ var _next := 0
 var _air: GPUParticles3D       # o que paira no ar de cada camada
 var _air_layer := -1
 var _party: Array[GPUParticles3D] = []   # colorido e dourado
+var _ring := Decal.new()       # onde o próximo golpe vai pegar
+var _rings := {}
 
 
 ## Cor e movimento do que paira no ar: poeira, pó de pedra, esporos, neve, vaga-lumes e ouro em pó.
 const AIR := [[Color(0.95, 0.8, 0.55, 0.5), -0.05], [Color(0.8, 0.86, 1.0, 0.45), -0.12], [Color(0.35, 1.0, 0.8, 0.9), 0.06], [Color(0.95, 0.98, 1.0, 0.9), -0.35], [Color(0.6, 1.0, 0.45, 1.0), 0.05], [Color(1.0, 0.82, 0.3, 0.8), -0.04]]
+
+
+## Anel cheio onde dá para cavar; tracejado com X onde não dá. Forma e cor dizem a mesma coisa.
+const RINGS := {
+	"cava": '<circle cx="64" cy="64" r="56" stroke="#2b1712" stroke-width="9"/><circle cx="64" cy="64" r="56" stroke="#fff4da" stroke-width="5"/>',
+	"nao": '<circle cx="64" cy="64" r="54" stroke="#2b1712" stroke-width="13" stroke-dasharray="26 22"/><circle cx="64" cy="64" r="54" stroke="#ff5a40" stroke-width="8" stroke-dasharray="26 22"/><path d="M46 46 L82 82 M82 46 L46 82" stroke="#2b1712" stroke-width="15"/><path d="M46 46 L82 82 M82 46 L46 82" stroke="#ff5a40" stroke-width="9"/>',
+}
 
 
 func _ready() -> void:
@@ -32,6 +41,11 @@ func _ready() -> void:
 		_bursts.append({"chips": _chips(), "dust": _dust(soft)})
 	for gold: bool in [false, true]:
 		_party.append(_paper(gold))
+	for kind: String in RINGS:
+		var img := Image.new()
+		img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" fill="none" stroke-linecap="round">%s</svg>' % RINGS[kind])
+		_rings[kind] = ImageTexture.create_from_image(img)
+	add_child(_ring)
 	var crack := _crack_texture()
 	for i in 6:
 		var d := Decal.new()
@@ -144,6 +158,56 @@ func _paper(gold: bool) -> GPUParticles3D:
 	ramp.gradient = colors
 	m.color_initial_ramp = ramp
 	return _setup(p, m, 0.9 if gold else 1.8)
+
+
+func mark(at: Vector3, normal: Vector3, radius: float, aim: String) -> void:
+	_ring.visible = aim in ["cava", "duro", "ocupado"]
+	if not _ring.visible:
+		return
+	var kind := "cava" if aim == "cava" else "nao"
+	_ring.texture_albedo = _rings[kind]
+	_ring.modulate.a = 0.55 if kind == "cava" else 0.95
+	_ring.size = Vector3(radius * 1.7, 1.2, radius * 1.7) if kind == "cava" else Vector3(1.1, 1.2, 1.1)
+	_ring.global_position = at
+	_ring.quaternion = Quaternion(Vector3.UP, normal) if normal.y > -0.99 else Quaternion(Vector3.RIGHT, PI)
+
+
+## Estouro da dinamite: clarão, terra para todo lado e som.
+func boom(at: Vector3) -> void:
+	for i in 6:
+		hit(at + Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)), Vector3(randf_range(-1, 1), 1, randf_range(-1, 1)).normalized(), Color("b07a4a"), 1.6)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.75, 0.35)
+	flash.light_energy = 9.0
+	flash.omni_range = 14.0
+	add_child(flash)
+	flash.global_position = at + Vector3.UP * 0.5
+	var tw := flash.create_tween()
+	tw.tween_property(flash, "light_energy", 0.0, 0.35)
+	tw.tween_callback(flash.queue_free)
+	Sfx.play("explosao", 0.6)
+
+
+## Rojão: sobe assobiando e abre em confete.
+func rocket(from: Vector3) -> void:
+	var stick := Node3D.new()
+	add_child(stick)
+	stick.global_position = from + Vector3(0, 0.6, 0)
+	Shape.add(stick, Shape.rod(0.05, 0.05, 0.3, 8), Shape.mat(Color("9a5be0")), Vector3.ZERO)
+	Shape.add(stick, Shape.rod(0.08, 0.0, 0.12, 8), Shape.mat(Color("ffc02e")), Vector3(0, 0.2, 0))
+	Shape.add(stick, Shape.rod(0.01, 0.01, 0.5, 4), Shape.mat(Color("ffe9bd")), Vector3(0.05, -0.3, 0))
+	var fire := flame()
+	stick.add_child(fire)
+	fire.emitting = true
+	Sfx.play("abastece", 0.35, 2.0)
+	var tw := stick.create_tween()
+	tw.tween_property(stick, "global_position:y", from.y + 9.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	for i in 3:
+		tw.tween_callback(func() -> void:
+			confetti(stick.global_position + Vector3((i - 1) * 1.5, i * 0.4, 0), i == 1)
+			Sfx.play("explosao", 0.18, 1.8))
+		tw.tween_interval(0.22)
+	tw.tween_callback(stick.queue_free)
 
 
 func confetti(at: Vector3, gold := false) -> void:

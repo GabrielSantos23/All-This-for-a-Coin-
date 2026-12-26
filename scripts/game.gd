@@ -6,6 +6,8 @@ signal bought(id: String)
 signal sold(value: float, kg: float)
 @warning_ignore("unused_signal")   # emitido pela bancada
 signal shop_opened
+@warning_ignore("unused_signal")   # emitido pela banca
+signal stall_opened
 
 const SAVE_VERSION := 2      # 2: o buraco passou de 120 para 200 m
 
@@ -23,12 +25,14 @@ var chests := {}             # baú -> já aberto
 var record := 0.0            # última marca de profundidade premiada
 var fuel := 0.0              # litros na mochila a jato
 var fury := 0.0              # s de cavar em dobro, prêmio de baú
+var items := {}              # da loja: id de Balance.USOS -> quantos
 var busy := false            # há um menu na frente: os controles esperam
 var heard := {}              # fala do vizinho -> já dita
 var played := 0.0            # segundos de jogo
 
 ## Ajustes de quem joga: ficam fora do jogo salvo e sobrevivem a "Começar de novo".
 var volume := 0.8
+var music := 0.5             # só o radinho
 var mouse := 1.0             # multiplica a sensibilidade
 var fov := 80.0
 var shake := true
@@ -55,6 +59,7 @@ func load_config() -> void:
 	var c := ConfigFile.new()
 	c.load(config_path)   # sem arquivo, valem os padrões
 	volume = _between(c, "volume", 0.8, 0.0, 1.0)
+	music = _between(c, "musica", 0.5, 0.0, 1.0)
 	mouse = _between(c, "mouse", 1.0, 0.2, 3.0)
 	fov = _between(c, "fov", 80.0, 70.0, 100.0)
 	shake = c.get_value("ajustes", "tremor", true) == true
@@ -66,6 +71,10 @@ func load_config() -> void:
 		raw[k] = c.get_value("video", k, Graphics.PADRAO[k])
 	video = Graphics.clean(raw)
 	AudioServer.set_bus_volume_linear(0, volume)
+	if AudioServer.get_bus_index("Musica") < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Musica")
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Musica"), music)
 
 
 func _between(c: ConfigFile, key: String, normal: float, low: float, high: float) -> float:
@@ -75,7 +84,7 @@ func _between(c: ConfigFile, key: String, normal: float, low: float, high: float
 
 func save_config() -> void:
 	var c := ConfigFile.new()
-	for k: Array in [["volume", volume], ["mouse", mouse], ["fov", fov], ["tremor", shake], ["nome", nick], ["camisa", shirt], ["chapeu", hat]]:
+	for k: Array in [["volume", volume], ["musica", music], ["mouse", mouse], ["fov", fov], ["tremor", shake], ["nome", nick], ["camisa", shirt], ["chapeu", hat]]:
 		c.set_value("ajustes", k[0], k[1])
 	for k: String in video:
 		c.set_value("video", k, video[k])
@@ -94,10 +103,10 @@ func _process(delta: float) -> void:
 	fury = maxf(fury - delta, 0.0)
 
 
-## Abre ou fecha um menu. Sozinho, o jogo para; com amigos, só os seus controles param.
-func halt(on: bool) -> void:
+## Abre ou fecha um menu. Sozinho, o jogo para; com amigos ou sem `freeze`, só os seus controles param.
+func halt(on: bool, freeze := true) -> void:
 	busy = on
-	get_tree().paused = on and not Net.on
+	get_tree().paused = on and freeze and not Net.on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
 
 
@@ -125,6 +134,7 @@ func reset() -> void:
 	record = 0.0
 	fuel = 0.0
 	fury = 0.0
+	items = {}
 	heard = {}
 	played = 0.0
 	refresh()
@@ -264,11 +274,12 @@ func earn(value: float) -> void:
 	changed.emit()
 
 
-func sell_cargo(cargo: Dictionary) -> void:
+## `part` é quanto sobra do preço depois do frete.
+func sell_cargo(cargo: Dictionary, part := 1.0) -> void:
 	if Net.guest:
 		Net.sell.rpc_id(1, cargo)
 		return
-	money += value_of(cargo.mochila, cargo.tralhas)
+	money += value_of(cargo.mochila, cargo.tralhas) * part
 	sold_kg += weight(cargo.mochila)
 	changed.emit()
 
@@ -290,11 +301,31 @@ func spent() -> float:
 	return total
 
 
+## Leva um item da banca. "" se deu certo; senão, "caro" ou "cheio".
+func buy_item(id: String) -> String:
+	var info: Dictionary = Balance.USOS[id]
+	if items.get(id, 0) >= info.leva:
+		return "cheio"
+	if money < info.custo:
+		return "caro"
+	items[id] = items.get(id, 0) + 1
+	earn(-info.custo)
+	return ""
+
+
+func use_item(id: String) -> bool:
+	if items.get(id, 0) <= 0:
+		return false
+	items[id] -= 1
+	changed.emit()
+	return true
+
+
 ## A melhoria mais barata ao alcance; "" quando acabou.
 func next_offer() -> String:
 	var best := ""
 	for id: String in Balance.MELHORIAS:
-		if why_not(id) in ["", "caro"] and (best == "" or Balance.MELHORIAS[id].custo < Balance.MELHORIAS[best].custo):
+		if Balance.MELHORIAS[id].ramo != "loja" and why_not(id) in ["", "caro"] and (best == "" or Balance.MELHORIAS[id].custo < Balance.MELHORIAS[best].custo):
 			best = id
 	return best
 
@@ -362,7 +393,7 @@ func visit(d: Dictionary) -> void:
 ## Aceita só material e tralha que existem, em quantidades possíveis.
 func clean_cargo(raw: Dictionary) -> Dictionary:
 	var safe := {"mochila": {}, "tralhas": {}}
-	for part: Array in [["mochila", Balance.MATERIAIS, 200000.0], ["tralhas", Balance.TRALHAS, 100.0]]:
+	for part: Array in [["mochila", Balance.MATERIAIS, 400000.0], ["tralhas", Balance.TRALHAS, 100.0]]:
 		var given: Variant = raw.get(part[0])
 		if not given is Dictionary:
 			continue
@@ -390,7 +421,7 @@ func save() -> void:
 ## Tudo que é preciso para abrir este buraco de novo, aqui ou na casa de um amigo.
 func snapshot() -> Dictionary:
 	var data := {"versao": SAVE_VERSION, "dinheiro": money, "mochila": bag.duplicate(), "tralhas": trinkets.duplicate(), "melhorias": owned.keys(),
-		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys(), "baus": chests.keys(), "recorde": record, "gasolina": fuel}
+		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys(), "baus": chests.keys(), "recorde": record, "gasolina": fuel, "itens": items.duplicate()}
 	var now: Dictionary = world.call()
 	# O que ainda está voando até o jogador já conta.
 	for kind: String in now.voando:
@@ -457,6 +488,10 @@ func load_save() -> Dictionary:
 			chests[i] = true
 		record = data.get("recorde", 0.0)
 		fuel = clampf(data.get("gasolina", 0.0), 0.0, tank())
+		var had: Dictionary = data.get("itens", {})   # jogos salvos antes da loja não têm
+		for id: String in had:
+			if Balance.USOS.has(id):
+				items[id] = clampi(had[id], 0, Balance.USOS[id].leva)
 		refresh()
 		return data.mundo
 	return {}

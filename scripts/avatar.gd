@@ -14,6 +14,7 @@ var tool := "colher"
 var digging := false
 var flying := false
 var lit := false
+var limp := 0.0              # s que ainda fica desmaiado no chão
 
 var _body := Node3D.new()
 var _eyes := Node3D.new()
@@ -29,6 +30,7 @@ var _tag: Label3D
 var _swing := -1.0
 var _walk := 0.0
 var _speed := 0.0
+var _doll: Node3D
 
 
 ## O boneco vestido, de frente para +z.
@@ -79,7 +81,32 @@ func _refresh_jet() -> void:
 	_jet.visible = Game.owned.has("jato")
 
 
+## Desaba feito boneco de pano e levanta sozinho.
+func flop(push: Vector3) -> void:
+	if limp > 0.0:
+		return
+	limp = 2.4
+	Sfx.play("pancada", 0.5 * clampf(1.0 - position.distance_to(get_viewport().get_camera_3d().global_position) / 25.0, 0.0, 1.0))
+	_eyes.hide()   # solta a ferramenta
+	_fist.show()
+	_doll = Doll.make(get_parent(), _body, push)
+	_body.hide()
+
+
+func _stand_up() -> void:
+	_doll.queue_free()
+	_doll = null
+	position = goal
+	_body.show()
+	_eyes.show()
+
+
 func _process(delta: float) -> void:
+	if limp > 0.0:
+		limp -= delta
+		_doll.goal = goal
+		if limp <= 0.0:
+			_stand_up()
 	var before := position
 	position = goal if position.distance_to(goal) > 6.0 else position.lerp(goal, 1.0 - exp(-14.0 * delta))
 	var step := position - before

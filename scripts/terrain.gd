@@ -292,6 +292,11 @@ func raycast(from: Vector3, dir: Vector3, reach: float) -> Vector3:
 	return Vector3.INF
 
 
+## Chão que alguma máquina ou morador ocupa.
+func is_guarded(p: Vector3) -> bool:
+	return protected.values().any(func(b: AABB) -> bool: return b.has_point(p))
+
+
 ## Desgasta uma esfera. Devolve quilos por material.
 func dig(center: Vector3, radius: float, power: float, limit_kg := INF, tool_level := 9, owner_machine: Node = null) -> Dictionary:
 	blocked = -1

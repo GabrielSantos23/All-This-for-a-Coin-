@@ -72,13 +72,10 @@ static func theme() -> Theme:
 		th.set_font("font", kind, font(700))
 		for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 			th.set_color(c, kind, INK)
-		th.set_stylebox("normal", kind, inked(box(Color("ffe9bd"), 12, 24, 8), 3))
-		th.set_stylebox("hover", kind, inked(box(Color("ffdc93"), 12, 24, 8), 3))
-		th.set_stylebox("pressed", kind, inked(box(Color("f0c878"), 12, 24, 8), 3))
-		var focus := box(Color.TRANSPARENT, 12, 24, 8)
-		focus.set_border_width_all(6)
-		focus.border_color = INK
-		th.set_stylebox("focus", kind, focus)
+		# Só quem tem o foco se destaca, e o mouse leva o foco junto (point): nunca há dois itens acesos.
+		for s: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			th.set_stylebox(s, kind, inked(box(Color("ffe9bd"), 12, 24, 8), 3))
+		th.set_stylebox("focus", kind, lit(12, 24, 8))
 	th.set_stylebox("normal", "LineEdit", inked(box(Color.WHITE, 12, 16, 8), 3))
 	th.set_stylebox("focus", "LineEdit", inked(box(Color.TRANSPARENT, 12, 16, 8), 6))
 	th.set_font_size("font_size", "LineEdit", 24)
@@ -99,6 +96,29 @@ static func theme() -> Theme:
 	return th
 
 
+## Item escolhido: fundo de tinta e um aro mostarda por fora.
+static func lit(radius: int, pad_x: int, pad_y: int) -> StyleBoxFlat:
+	var b := box(INK, radius, pad_x, pad_y)
+	b.set_border_width_all(4)
+	b.border_color = ACTION
+	b.set_expand_margin_all(3)
+	return b
+
+
+## Passar o mouse escolhe, como as setas; o texto clareia sobre o fundo escuro.
+static func point(b: BaseButton) -> void:
+	b.mouse_entered.connect(func() -> void:
+		if not b.disabled:
+			b.grab_focus())
+	b.focus_entered.connect(func() -> void:
+		Sfx.play("clique", 0.08, 1.5)
+		for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(c, PAPER))
+	b.focus_exited.connect(func() -> void:
+		for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			b.remove_theme_color_override(c))
+
+
 static func _knob(color: Color, ink: int) -> ImageTexture:
 	var img := Image.new()
 	img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="%.1f" fill="#%s" stroke="#%s" stroke-width="%d"/></svg>' % [16.0 - ink / 2.0, color.to_html(false), INK.to_html(false), ink])
@@ -107,14 +127,15 @@ static func _knob(color: Color, ink: int) -> ImageTexture:
 
 static func primary(b: Button) -> Button:
 	b.add_theme_stylebox_override("normal", inked(box(ACTION, 12, 24, 8), 3))
-	b.add_theme_stylebox_override("hover", inked(box(ACTION.lightened(0.3), 12, 24, 8), 3))
-	b.add_theme_stylebox_override("pressed", inked(box(ACTION.darkened(0.12), 12, 24, 8), 3))
+	for s: String in ["hover", "pressed"]:
+		b.add_theme_stylebox_override(s, b.get_theme_stylebox("normal"))
 	return b
 
 
 ## Ação que não deve chamar atenção.
 static func quiet(b: Button) -> Button:
-	b.add_theme_stylebox_override("normal", box(Color.TRANSPARENT, 12, 24, 8))
+	for s: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(s, box(Color.TRANSPARENT, 12, 24, 8))
 	return b
 
 
@@ -122,6 +143,7 @@ static func button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.pressed.connect(action)
+	point(b)
 	return b
 
 
@@ -135,8 +157,12 @@ static func note(text: String, color := SOFT) -> Label:
 
 ## Nome com o valor em cima da barra; vale na hora, sem confirmar.
 static func slider(col: Control, low: float, high: float, step: float, value: float, text: Callable, apply: Callable) -> HSlider:
+	var frame := PanelContainer.new()
+	var plain := box(Color.TRANSPARENT, 12, 12, 4)
+	frame.add_theme_stylebox_override("panel", plain)
 	var group := VBoxContainer.new()
 	group.add_theme_constant_override("separation", 0)
+	frame.add_child(group)
 	var l := label(text.call(value), 22, INK, 700)
 	var s := HSlider.new()
 	s.min_value = low
@@ -148,8 +174,15 @@ static func slider(col: Control, low: float, high: float, step: float, value: fl
 		apply.call(v)
 		l.text = text.call(v))
 	group.add_child(l)
+	s.mouse_entered.connect(s.grab_focus)
+	s.focus_entered.connect(func() -> void:
+		frame.add_theme_stylebox_override("panel", lit(12, 12, 4))
+		l.add_theme_color_override("font_color", PAPER))
+	s.focus_exited.connect(func() -> void:
+		frame.add_theme_stylebox_override("panel", plain)
+		l.add_theme_color_override("font_color", INK))
 	group.add_child(s)
-	col.add_child(group)
+	col.add_child(frame)
 	return s
 
 

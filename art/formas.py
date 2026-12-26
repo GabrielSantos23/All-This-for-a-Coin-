@@ -28,6 +28,8 @@ CORES = {
     "folha": ("5DB53C", 0, 0), "folha2": ("3F9440", 0, 0), "folha3": ("93D045", 0, 0), "tronco": ("8A5630", 0, 0), "manga_fruta": ("EFA02E", 0, 0), "flor": ("E8506A", 0, 0), "flor2": ("F4C13C", 0, 0),
     "lona_vermelha": ("CE4A36", 0, 0), "lona_azul": ("2F6E98", 0, 0), "gnomo": ("C93A34", 0, 0), "caco": ("4FD08E", 0.0, 0), "caco2": ("E8A93A", 0.0, 0),
     "nuvem": ("FFFFFF", 0, 0.25),
+    # rua e enfeites
+    "flamingo": ("FF7FA8", 0, 0), "caramelo": ("D8934A", 0, 0), "agua": ("4CC4F0", 0, 0), "lampada": ("FF6A5A", 0, 1.8), "lampada2": ("5AB8FF", 0, 1.8), "avental": ("3FA36C", 0, 0), "boca": ("6E2430", 0, 0),
     # metais
     "aco": ("C9D6E2", 0.0, 0), "aco_escuro": ("74859A", 0.0, 0), "fio": ("F7FBFF", 0.0, 0), "ferro_velho": ("4A5468", 0.0, 0), "borracha": ("2E2A3A", 0, 0),
     "amarelo": ("FFC02E", 0, 0), "laranja": ("F58A2A", 0, 0), "vermelho": ("E8473A", 0, 0), "verde": ("3FB56C", 0, 0), "azul": ("3B93E0", 0, 0),

@@ -16,7 +16,7 @@ var _t := 0.0
 var _ground := 0.0
 var _spin: Node3D
 var _lamp := OmniLight3D.new()
-var _motor := Sfx.loop_3d("motor")
+var _motor := Sfx.loop_3d("broca", 0.22, 16.0)
 
 
 func _ready() -> void:
@@ -42,8 +42,12 @@ func kg() -> float:
 	return Game.weight(hopper)
 
 
+func depot() -> float:
+	return Balance.BROCA.deposito * Game.mult("deposito")
+
+
 func is_full() -> bool:
-	return kg() >= Balance.BROCA.deposito - 0.5
+	return kg() >= depot() - 0.5
 
 
 func done() -> bool:
@@ -63,7 +67,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_t -= TICK
 	if working:
-		var kilos: float = minf(Balance.BROCA.kg_por_s * Game.mult("broca") * TICK, Balance.BROCA.deposito - kg())
+		var kilos: float = minf(Balance.BROCA.kg_por_s * Game.mult("broca") * TICK, depot() - kg())
 		var got := terrain.dig(position + Vector3.UP * 0.9, RADIUS + 0.6, 50.0, kilos, 3, self)
 		if got.is_empty():
 			got = terrain.dig(position + Vector3.DOWN * 0.3, RADIUS, 50.0, kilos, 3, self)
@@ -72,13 +76,13 @@ func _physics_process(delta: float) -> void:
 		_ground = maxf(terrain.floor_below(position.x, position.z, position.y + 0.6), FLOOR)
 		if lift:
 			lift.follow(position)
-	if feeds_lift() and lift.at_bottom() and lift.cargo.is_empty() and not lift._on_board() and kg() > Balance.BROCA.deposito * 0.3:
-		lift.dispatch({"mochila": hopper, "tralhas": {}})
+	if feeds_lift() and lift.at_bottom() and lift.waiting.is_empty() and kg() > Balance.BROCA.deposito * 0.3:
+		lift.take({"mochila": hopper, "tralhas": {}})
 		hopper = {}
 
 
 func feeds_lift() -> bool:
-	return lift != null and lift.has_belt and Vector2(position.x - lift.column.x, position.z - lift.column.y).length() < Lift.REACH
+	return lift != null and Vector2(position.x - lift.column.x, position.z - lift.column.y).length() < Lift.REACH
 
 
 func center(_p: Vector3) -> Vector3:

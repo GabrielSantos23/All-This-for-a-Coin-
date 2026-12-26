@@ -15,6 +15,7 @@ var _born := 0.0
 var _ground := 0.0
 var _beep := 0.0
 var _shine: GPUParticles3D
+var _solid: StaticBody3D
 
 
 static func places() -> Array[Vector3]:
@@ -33,7 +34,7 @@ func _ready() -> void:
 	_ground = position.y
 	var body := Models.put(self, "bau", Vector3.ZERO, atan2(-position.x, -position.z))
 	_lid = body.find_child("tampa*", true, false)
-	Shape.solid(self, Vector3(0.9, 0.7, 0.9), Vector3(0, 0.35, 0))
+	_solid = Shape.solid(self, Vector3(0.9, 0.7, 0.9), Vector3(0, 0.35, 0))
 	_shine = Fx.motes(14, Vector3(0.6, 0.4, 0.6), 1.6)
 	_shine.position.y = 0.7
 	Fx.tone(_shine, Color(1.0, 0.85, 0.3), Vector3(0, 0.5, 0))
@@ -47,14 +48,8 @@ func _ready() -> void:
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 25.0
 	add_child(lamp)
-	if Game.chests.has(id):
-		_show_open()
-
-
-func _show_open() -> void:
-	_open = true
-	_shine.emitting = false
-	_lid.rotation.x = -1.9
+	if Game.chests.has(id):   # já foi aberto em outro dia
+		_vanish()
 
 
 func _process(delta: float) -> void:
@@ -64,10 +59,14 @@ func _process(delta: float) -> void:
 		position.y = move_toward(position.y, _ground, delta * 7.0)
 	if _open:
 		return
-	if Game.chests.has(id):   # outra pessoa abriu
+	if Game.chests.has(id):   # alguém abriu: mostra o tesouro, encolhe e some
 		_open = true
 		_shine.emitting = false
-		create_tween().tween_property(_lid, "rotation:x", -1.9, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var tw := create_tween()
+		tw.tween_property(_lid, "rotation:x", -1.9, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.7)
+		tw.tween_property(self, "scale", Vector3.ONE * 0.01, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		tw.tween_callback(_vanish)
 		return
 	# Bipe de detector: mais rápido e agudo quanto mais perto.
 	var gap := position.distance_to(player.position)
@@ -76,6 +75,15 @@ func _process(delta: float) -> void:
 	if gap < reach and _beep <= 0.0 and Game.playing():
 		_beep = lerpf(0.25, 1.3, gap / reach)
 		Sfx.play("clique", 0.22, lerpf(2.2, 1.1, gap / reach))
+
+
+## O nó fica, porque a lista de baús é por número; o baú, não.
+func _vanish() -> void:
+	_open = true
+	hide()
+	_solid.process_mode = PROCESS_MODE_DISABLED
+	(_solid.get_child(0) as CollisionShape3D).disabled = true
+	set_process(false)
 
 
 func center(_p: Vector3) -> Vector3:

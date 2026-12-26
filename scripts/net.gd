@@ -8,7 +8,7 @@ signal said(text: String, seconds: float)
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
 const MOST := 4              # pessoas na sala
-const VERSION := 2
+const VERSION := 3
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05
@@ -423,6 +423,23 @@ func joined(id: int, look: Dictionary) -> void:
 	changed.emit()
 
 
+## Alguém acertou você com a ferramenta. Se você caiu, todos veem.
+@rpc("any_peer", "call_remote", "reliable")
+func whack(push: Vector3) -> void:
+	if not _known() or not push.is_finite() or not avatars.has(_from()) or avatars[_from()].goal.distance_to(main.player.position) > 7.0:
+		return
+	push = push.limit_length(8.0)
+	if main.player.knock(push):
+		said.emit("%s acertou você" % people[_from()].nome, 3.0)
+		flop.rpc(push)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func flop(push: Vector3) -> void:
+	if push.is_finite() and avatars.has(_from()):
+		avatars[_from()].flop(push.limit_length(8.0))
+
+
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func pose(at: Vector3, yaw: float, pitch: float, tool: int, flags: int) -> void:
 	var a: Avatar = avatars.get(_from())
@@ -555,26 +572,20 @@ func built(d: Dictionary) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func build(id: String, at: Vector3) -> void:
-	if not guest and _known() and id in Machines.ORDER and Game.owned.has(id) and at.is_finite() and absf(at.x) < 8.0 and absf(at.z) < 8.0 and at.y < -1.5 and (id == "esteira" and main.machines.lift != null or id != "esteira" and main.machines._blocked(id, at) == ""):
-		main.machines.place(id, at)
+	if not guest and _known() and id in Machines.ORDER and Game.owned.has(id) and at.is_finite() and absf(at.x) < 8.0 and absf(at.z) < 8.0 and at.y < -1.5 and (id == "esteira" and main.machines.lift != null and main.machines.belt == null or id != "esteira" and main.machines._blocked(id, at) == ""):
+		main.machines.pay_and_place(id, at)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func lift_go(way: int) -> void:
-	if not guest and _known() and main.machines.lift:
-		main.machines.lift.go(signi(way))
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func lift_send(cargo: Dictionary, from_below: bool) -> void:
+func lift_send(cargo: Dictionary) -> void:
 	if not guest and _known():
-		main.machines.receive(Game.clean_cargo(cargo), from_below)
+		main.machines.receive(Game.clean_cargo(cargo))
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func drill_ask(room: float) -> void:
 	if not guest and _known() and main.machines.drill and is_finite(room):
-		drill_give.rpc_id(_from(), main.machines.drill.pour(clampf(room, 0.0, 130000.0)))
+		drill_give.rpc_id(_from(), main.machines.drill.pour(clampf(room, 0.0, 400000.0)))
 
 
 @rpc("authority", "call_remote", "reliable")

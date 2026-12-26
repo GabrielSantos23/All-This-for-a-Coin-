@@ -119,7 +119,7 @@ func _process(delta: float) -> void:
 				it.loose = true
 			continue
 		# Enterrada: solta quando a terra em volta some. Cogumelo: quando some o chão dele.
-		if open or it.has("loose"):
+		if open or it.has("loose") or Game.owned.has("ima_tralha") and at.distance_to(player.position) < 3.0:
 			_items.remove_at(i)
 			taken[it.id] = true
 			if Net.on:
@@ -172,7 +172,6 @@ func corner() -> void:
 	Feats.add("fim")
 	Game.save()
 	if player.position.distance_to(_coin.position) > 9.0:
-		player.riding = null
 		player.position = Gate.SPOT + Vector3(-1.5 + Net.slot(), 0.1, 7.0)
 		player.velocity = Vector3.ZERO
 	cornered.emit(_coin)

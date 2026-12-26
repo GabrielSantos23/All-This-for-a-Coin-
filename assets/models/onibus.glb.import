@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c1w7aljlqmcg0"
-path="res://.godot/imported/esteira.glb-d8cc92e6ae56cd848d130a3ad47a2dcf.scn"
+uid="uid://twjr23udygfq"
+path="res://.godot/imported/onibus.glb-cbe1f90a74502e317d7f489b556061f1.scn"
 
 [deps]
 
-source_file="res://assets/models/esteira.glb"
-dest_files=["res://.godot/imported/esteira.glb-d8cc92e6ae56cd848d130a3ad47a2dcf.scn"]
+source_file="res://assets/models/onibus.glb"
+dest_files=["res://.godot/imported/onibus.glb-cbe1f90a74502e317d7f489b556061f1.scn"]
 
 [params]
 

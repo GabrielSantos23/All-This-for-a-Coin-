@@ -3,6 +3,8 @@ extends Node3D
 ## Vizinho no muro ou morador da cidade perdida: olha para você, faz a vida dele e conversa com E.
 
 signal said(who: String, text: String)
+signal chat(npc: Npc)      # o vizinho quer conversa: abre as respostas
+signal splashed            # o café chegou na sua cara
 
 const REACH := {"vizinho": 5.0, "morador": 3.2}
 const HIDDEN := -1.7       # o vizinho espera agachado atrás do muro
@@ -20,6 +22,15 @@ var _rest := 3.0           # pausa entre comentários
 var _under := 0.0
 var _line := 0
 var _awake := 0.0
+var talking := false       # com as respostas na tela
+var mood := ""
+var topic := -1            # índice em Texts.PAPOS
+var _mood_left := 0.0
+var _brows: Array[Node3D] = []
+var _mouths := {}          # nome da peça -> nó
+var _mug: Node3D
+var _skin: Array[StandardMaterial3D] = []
+var _toss := 0.0           # s do braço jogando o café
 
 
 static func make(parent: Node3D, k: String, at: Vector3, turn: float, p: Player, ground: Terrain) -> Npc:
@@ -38,8 +49,23 @@ func _ready() -> void:
 	add_child(body)
 	_head = body.find_child("cabeca*", true, false)
 	_arm = body.find_child("braco*" if kind == "vizinho" else "vassoura*", true, false)
-	if kind == "vizinho":
-		body.position.y = HIDDEN
+	if kind != "vizinho":
+		return
+	body.position.y = HIDDEN
+	for n: String in ["sobrancelha_e*", "sobrancelha_d*"]:
+		_brows.append(_head.find_child(n, true, false))
+	for n: String in ["boca_ri", "boca_brava", "boca_susto"]:
+		_mouths[n] = _head.find_child(n + "*", true, false)
+	_mug = _arm.find_child("caneca*", true, false)
+	for mi: MeshInstance3D in [_head] + _head.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():   # a pele do rosto fica vermelha de raiva
+			var m := mi.get_active_material(i) as StandardMaterial3D
+			if m.resource_name.begins_with("pele"):
+				var own := m.duplicate() as StandardMaterial3D
+				own.set_meta("calma", m.albedo_color)
+				mi.set_surface_override_material(i, own)
+				_skin.append(own)
+	_face_up()
 
 
 func _process(delta: float) -> void:
@@ -47,7 +73,7 @@ func _process(delta: float) -> void:
 	_talk = maxf(_talk - delta, 0.0)
 	_rest -= delta
 	_animate(delta)
-	if kind == "vizinho" and _rest <= 0.0:
+	if kind == "vizinho" and _rest <= 0.0 and not talking:
 		_rest = 0.5
 		_comment()
 
@@ -64,9 +90,24 @@ func _animate(delta: float) -> void:
 	if kind == "vizinho":
 		var body := get_child(0) as Node3D
 		_awake = move_toward(_awake, 1.0 if terrain.deepest > 1.0 else 0.0, delta * 1.6)
-		body.position.y = lerpf(HIDDEN, 0.0, ease(_awake, 0.35)) + sin(_t * 1.6) * 0.015
-		var sip := smoothstep(0.72, 0.8, fmod(_t / 9.0, 1.0)) * (1.0 - smoothstep(0.92, 1.0, fmod(_t / 9.0, 1.0))) * float(_talk <= 0.0)
-		_arm.rotation = _arm.rotation.lerp(Vector3(-0.42 * sip, 0.3 * sip, 0), 1.0 - exp(-8.0 * delta))
+		var high := lerpf(HIDDEN, 0.0, ease(_awake, 0.35)) + sin(_t * 1.6) * 0.015
+		match mood:
+			"feliz": high += absf(sin(_t * 7.0)) * 0.12
+			"susto": high -= 0.42   # só os olhos e o chapéu por cima do muro
+			"triste": high -= 0.12
+		body.position.y = lerpf(body.position.y, high, 1.0 - exp(-12.0 * delta)) if _awake >= 1.0 else high
+		body.position.x = sin(_t * 55.0) * 0.02 if mood in ["susto", "bravo"] else 0.0
+		_mood_left -= delta
+		if mood != "" and _mood_left <= 0.0 and not talking:
+			mood = ""
+			_face_up()
+		for m in _skin:
+			var calm: Color = m.get_meta("calma")
+			m.albedo_color = m.albedo_color.lerp(calm.lerp(Color("e03020"), 0.55) if mood in ["bravo", "joga"] else calm, 1.0 - exp(-5.0 * delta))
+		_toss = maxf(_toss - delta, 0.0)
+		var sip := smoothstep(0.72, 0.8, fmod(_t / 9.0, 1.0)) * (1.0 - smoothstep(0.92, 1.0, fmod(_t / 9.0, 1.0))) * float(_talk <= 0.0 and mood == "")
+		var shake := sin(_t * 14.0) * 0.12 * float(mood == "bravo")
+		_arm.rotation = _arm.rotation.lerp(Vector3(0.7, 0, 0) if _toss > 0.0 else Vector3(-0.42 * sip + shake, 0.3 * sip, 0), 1.0 - exp(-(22.0 if _toss > 0.0 else 8.0) * delta))
 	else:
 		_arm.rotation = Vector3(sin(_t * 2.2) * 0.12, sin(_t * 2.2) * 0.4, 0) * float(_talk <= 0.0)
 
@@ -90,6 +131,63 @@ func _comment() -> void:
 	_under = 0.0
 	_rest = 9.0
 	_speak("Vizinho" if here else "Vizinho, gritando lá de cima", Texts.VIZINHO[pick].fala)
+
+
+## Sobrancelhas e boca do humor atual.
+func _face_up() -> void:
+	var tilt: float = {"bravo": 0.5, "joga": 0.55, "susto": -0.45, "triste": -0.5}.get(mood, 0.0)
+	for b in _brows:
+		b.rotation.z = tilt * signf(b.position.x)
+		b.position.y = b.get_meta("y", b.position.y) + {"feliz": 0.05, "susto": 0.07}.get(mood, 0.0)
+		if not b.has_meta("y"):
+			b.set_meta("y", b.position.y)
+	var mouth: String = {"bravo": "boca_brava", "joga": "boca_brava", "susto": "boca_susto", "triste": "boca_susto"}.get(mood, "boca_ri")
+	for n: String in _mouths:
+		_mouths[n].visible = n == mouth
+
+
+## Próximo assunto da conversa.
+func ask() -> Dictionary:
+	topic = (topic + 1) % Texts.PAPOS.size()
+	mood = ""
+	_face_up()
+	_talk = 1.6
+	Sfx.play("fala", 0.5)
+	return Texts.PAPOS[topic]
+
+
+## Você escolheu a resposta `i`: ele muda de cara e devolve a réplica.
+func answer(i: int) -> String:
+	var r: Array = Texts.PAPOS[topic].respostas[i]
+	mood = r[2]
+	_mood_left = 5.0
+	_talk = 0.6 + r[3].length() * 0.045
+	_face_up()
+	Sfx.play("fala", 0.5, {"bravo": 0.8, "joga": 0.8, "susto": 1.35, "triste": 0.9}.get(mood, 1.1))
+	if mood == "joga":
+		_throw_mug()
+	return r[3]
+
+
+## A caneca voa até a câmera; uns segundos depois ele já serviu outra.
+func _throw_mug() -> void:
+	if not _mug.visible:
+		splashed.emit()
+		return
+	_toss = 0.5
+	var fly := _mug.duplicate() as Node3D
+	var from := _mug.global_position
+	get_parent().add_child(fly)
+	_mug.hide()
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		fly.global_position = from.lerp(player.camera.global_position, t) + Vector3.UP * sin(t * PI) * 0.7
+		fly.rotation = Vector3(t * 9.0, 0, t * 5.0), 0.0, 1.0, 0.5)
+	tw.tween_callback(func() -> void:
+		fly.queue_free()
+		splashed.emit())
+	tw.tween_interval(6.0)
+	tw.tween_callback(_mug.show)
 
 
 func _reached(line: Dictionary) -> bool:
@@ -120,13 +218,8 @@ func use() -> void:
 	if _talk > 0.0:
 		return
 	Feats.add("conversa")
-	if kind == "vizinho":   # repete algo que já disse, da mais nova para trás
-		var known: Array = Game.heard.keys()
-		if known.is_empty():
-			return
-		known.sort()
-		_line = known[posmod(known.find(_line) - 1, known.size())]
-		_speak("Vizinho", Texts.VIZINHO[_line].fala)
+	if kind == "vizinho":
+		chat.emit(self)
 	else:
 		_speak("Morador", Texts.MORADOR[_line])
 		_line = (_line + 1) % Texts.MORADOR.size()

@@ -11,7 +11,7 @@ var _air := {}
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS   # o menu de pausa também faz som
-	for n: String in ["colher", "pa", "picareta", "britadeira", "clique", "pedra", "terra", "passo", "queda", "item", "moeda", "corda", "venda", "compra", "fala", "porta", "tremor", "final", "cristal", "metal", "ladrilho", "passo_pedra", "sorte", "conquista", "recorde", "embalo", "bau", "boing", "abastece"]:
+	for n: String in ["colher", "pa", "picareta", "britadeira", "clique", "pedra", "terra", "passo", "queda", "item", "moeda", "corda", "venda", "compra", "fala", "porta", "tremor", "final", "cristal", "metal", "ladrilho", "passo_pedra", "sorte", "conquista", "recorde", "embalo", "bau", "boing", "abastece", "explosao", "molhado", "oferta", "cheia", "pancada"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/audio/%s.ogg" % n)
 		p.max_polyphony = 8
@@ -47,14 +47,14 @@ func play(n: String, volume := 0.6, pitch := 1.0) -> void:
 	p.play()
 
 
-## Som contínuo de máquina, preso a um lugar. Começa em silêncio.
-func loop_3d(n: String) -> AudioStreamPlayer3D:
+## Som contínuo, preso a um lugar. Começa em silêncio.
+func loop_3d(n: String, volume := 0.5, reach := 35.0) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.stream = load("res://assets/audio/%s.ogg" % n)
 	(p.stream as AudioStreamOggVorbis).loop = true
 	p.unit_size = 3.0
-	p.max_distance = 35.0
-	p.volume_linear = 0.5
+	p.max_distance = reach
+	p.volume_linear = volume
 	p.autoplay = true
 	p.stream_paused = true
 	p.add_to_group("maquinas_som")

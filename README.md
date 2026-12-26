@@ -2,7 +2,7 @@
 
 Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Godot 4.8, GDScript.
 
-**Estado: as 6 etapas prontas, com uma expansão.** Quatro ferramentas, seis camadas até 200 m, 30 melhorias, três máquinas, mochila a jato, 15 baús, 26 conquistas, até 4 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
+**Estado: as 6 etapas prontas, com uma expansão.** Quatro ferramentas, seis camadas até 200 m, 39 melhorias, três máquinas, loja com dinamite e enfeites, vizinho com quem conversar, mochila a jato, 15 baús, 26 conquistas, até 4 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
 
 ## Jogar
 
@@ -13,11 +13,12 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 | WASD, mouse | andar, olhar |
 | Shift, Espaço | correr, pular |
 | Botão esquerdo | cavar (segure) |
-| E | vender, abrir melhorias, conversar, pegar tralhas, ver a estante |
+| E | vender, abrir a loja (na banca, sem carga), melhorias, conversar, mandar carga pelo elevador |
 | Tab | melhorias, de qualquer lugar |
 | 1 a 4 | colher, pá, picareta, britadeira |
+| 5, 6, 7 | dinamite, energético, rojão (da loja) |
 | F | lanterna |
-| B | construir ou mudar uma máquina de lugar; clique coloca |
+| B | montar ou mudar uma máquina de lugar, pagando a obra; clique coloca |
 | Espaço na escada | subir (S desce, A/D solta) |
 | Segurar Espaço no ar | voar, com a mochila a jato e gasolina |
 | Segurar R no buraco | voltar ao quintal perdendo 30% da terra |
@@ -46,9 +47,16 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 - O jogo salva a cada 20 s, em cada compra, na pausa e ao sair, em outra thread. Grava só os pontos cavados e mantém uma cópia anterior, usada se o arquivo estragar.
 - A moeda foge quando fica exposta ou quando você chega bem perto, para ninguém passar por ela sem ver.
 - O elevador pende de um pórtico apoiado no gramado e abre o próprio poço, então cavar embaixo não o deixa no ar. Ele acompanha o que for cavado a até 6 m.
-- A cabine não desce em cima de ninguém. Quem está embaixo sobe nela com E: de mochila cheia não dá para cavar uma saída.
-- Com a esteira, E perto da cabine manda a carga para a venda sem você subir, e a cabine volta sozinha.
-- A broca cava embaixo de si e desce junto. Ninguém mais cava no chão que a sustenta. Se estiver a até 6 m do elevador com esteira, ela mesma despacha o que cavou; senão, guarda até 30 t para você buscar.
+- O elevador leva só carga. No buraco, a até 6 m dele e em qualquer profundidade, E joga a terra da mochila na cabine; se ela está fora, a terra espera no fundo do poço. A cabine não tem colisão, então não prende nem esmaga ninguém.
+- Sem a esteira, o elevador fica com 30% da carga como frete. Com ela, paga o preço cheio.
+- Montar ou mudar o elevador, a esteira e a broca custa dinheiro toda vez (`Balance.OBRA`).
+- A faixa branca marca os 16 x 16 m que cedem. A mira e um anel no chão dizem antes do golpe: anel inteiro cava; X não cava (fora da faixa, duro demais ou ocupado).
+- Nos menus só há um item aceso: passar o mouse leva o foco junto, como as setas.
+- A conversa com o vizinho é só visual. Assuntos, tons e reações ficam em `Texts.PAPOS`.
+- Acertar um amigo com a ferramenta o derruba por 2,4 s, e ele fica 2 s sem poder cair de novo. Ele não perde nada. Cada computador simula o boneco mole por conta própria, puxado para a posição real.
+- A dinamite quebra qualquer material, mas o que não cabe na mochila se perde.
+- Baú aberto encolhe e some.
+- A broca cava embaixo de si e desce junto. Ninguém mais cava no chão que a sustenta. Se estiver a até 6 m do elevador, ela mesma despacha o que cavou; senão, guarda até 60 t para você buscar.
 - Vetores do GDScript são compartilhados, não copiados: tudo que vai para outra thread leva `duplicate()`.
 - Visual de desenho animado: formas gordinhas, luz em degraus, cores fortes e contorno de tinta feito em tela cheia (`shaders/ink.gdshader`). O menu usa a mesma tinta.
 - Mãos em luvas de jardinagem, com risco de tinta entre os dedos, e ferramentas de cabeça grande e quinas claras. Elas têm luz própria, para não sumir no escuro nem estourar no sol. Os braços acompanham o golpe: as poses ficam em `scripts/hands.gd`. Na picareta, a mão direita fica perto da cabeça e escorrega até a esquerda na descida, como num golpe real. O pulso dobra no máximo 24°; passou disso, é o cotovelo que se mexe. Depois de mudar a pose "pronta", gere as ferramentas de novo no Blender: ela define por onde a mão segura.
@@ -61,7 +69,7 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 - Na cena final (uns 18 s), o jogador anda e olha sozinho, para ver a moeda cair. O jogo salva logo no começo dela: quem fechar no meio volta com a porta aberta. Depois do cartão final, a partida continua.
 - Uma parede invisível na beirada impede cair no magma. Ninguém cava o chão da porta nem monta máquina em cima dela.
 - Os ajustes ficam em `user://ajustes.cfg`, fora do jogo salvo, e sobrevivem a "Começar de novo". Valor estragado volta ao padrão.
-- Cada camada tem seu som de fundo, misturado pela profundidade. A música é o radinho do vizinho e só se ouve perto do muro.
+- Cada camada tem seu som de fundo, misturado pela profundidade. A música é o radinho do vizinho: só se ouve perto do muro e tem volume próprio nos ajustes.
 - O buraco passou de 120 para 200 m, com geleira (80 m) e selva (120 m). Jogos salvos da versão de 120 m não abrem: o mapa é outro.
 - Com gasolina, Espaço nunca agarra a escada; sem gasolina, ela volta a servir. O jato não passa do muro do quintal.
 - Um baú paga uma vez só e às vezes traz gasolina ou 25 s de fúria (cavar em dobro). A 6 m ele faz um bipe.
@@ -82,12 +90,12 @@ Presets em `export_presets.cfg`, com os modelos de exportação do Godot 4.8 ins
 
 | O quê | Resultado |
 |---|---|
-| Quintal parado | 404 FPS |
-| Britadeira na terra, 10 s | 318 FPS, pior quadro 9,9 ms |
-| Britadeira e as três máquinas nas cavernas, 14 s | 350 FPS, pior quadro 9,7 ms |
-| Beirada do magma, 5 s | 475 FPS, pior quadro 6,8 ms |
-| Refazer um bloco (outra thread) | máximo 4,5 ms |
-| Aplicar as malhas (thread principal) | máximo 3,7 ms |
+| Quintal parado, com a rua | 389 FPS |
+| Britadeira na terra, 10 s | 276 FPS, pior quadro 15,4 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 280 FPS, pior quadro 14,1 ms |
+| Beirada do magma, 5 s | 475 FPS, pior quadro 9,0 ms |
+| Refazer um bloco (outra thread) | máximo 6,0 ms |
+| Aplicar as malhas (thread principal) | máximo 3,5 ms |
 | Abrir até ver o jogo | cerca de 3 s |
 | Fechar, já salvo | 0,3 s |
 
@@ -99,23 +107,22 @@ Seis partidas inteiras de um robô, com sorteios diferentes: três sem hesitar (
 
 | Marco | Rápido | Lento |
 |---|---|---|
-| Pá | 12 s | 15 s |
-| Picareta | 1 min 46 s | 2 min 20 s |
-| Elevador | 3 min 10 s | 4 min 16 s |
-| Pedra, 15 m | 4 min 17 s | 5 min 48 s |
-| Esteira | 6 min 8 s | 7 min 49 s |
-| Mochila a jato | 7 min 1 s | 9 min 6 s |
-| Britadeira | 7 min 29 s | 9 min 37 s |
-| Cavernas, 45 m | 8 min 21 s | 10 min 24 s |
-| Broca automática | 9 min 44 s | 12 min 6 s |
-| Geleira, 80 m | 10 min 35 s | 12 min 48 s |
-| Selva, 120 m | 12 min 22 s | 14 min 48 s |
-| Cidade perdida, 160 m | 13 min 46 s | 16 min 28 s |
-| Última moeda, 195,8 m | 14 min 50 s | 19 min 45 s |
+| Pá | 11 s | 23 s |
+| Picareta | 2 min 2 s | 2 min 48 s |
+| Pedra, 15 m | 2 min 56 s | 4 min 17 s |
+| Elevador | 2 min 59 s | 4 min 7 s |
+| Esteira | 4 min 5 s | 6 min 31 s |
+| Cavernas, 45 m | 4 min 44 s | 7 min 40 s |
+| Britadeira | 4 min 47 s | 7 min 45 s |
+| Mochila a jato | 5 min 54 s | 10 min 20 s |
+| Geleira, 80 m | 6 min 18 s | 10 min 40 s |
+| Broca automática | 7 min 55 s | 12 min 57 s |
+| Selva, 120 m | 8 min 21 s | 13 min 33 s |
+| Cidade perdida, 160 m | 9 min 39 s | 15 min 45 s |
+| Última moeda, 195,8 m | 10 min 8 s | 16 min 54 s |
 
-- A meta é uma compra a cada 30 a 90 s. Das 180 compras, 179 vieram em até 90 s; a exceção levou 134 s, depois de dois resgates seguidos do robô.
-- Nos primeiros 3 minutos as compras vêm mais rápido que a meta, a cada 10 a 30 s. Ficou assim de propósito: é o que segura quem acabou de começar.
-- O robô não usa o jato e às vezes se enrosca (17 resgates nas seis partidas).
+- A meta é uma compra a cada 30 a 90 s. Das 205 compras, 204 vieram em até 90 s; a exceção levou 108 s. Muitas vêm antes dos 30 s (73 em menos de 15 s), porque o robô não erra nem passeia.
+- O robô não conversa, não usa a loja nem o jato, e às vezes se enrosca (4 resgates nas seis partidas).
 
 Para repetir: `tests/run.sh ritmo [lento] 1 > r1.txt` (o número é o sorteio) e `python tests/ritmo.py r1.txt r2.txt ...`.
 
@@ -133,7 +140,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 ## Testes
 
 - `tests/run.sh`: controles com teclas reais, máquinas e salvamento
-- `tests/run.sh quintal`: vizinho, morador, descobertas, estante e ruínas
+- `tests/run.sh quintal`: vizinho e conversa, loja, morador, descobertas, estante e ruínas
 - `tests/run.sh final`: da última moeda ao cartão final, e reabrir depois
 - `tests/run.sh novo`: baús, jato, cogumelos, embalo, conquistas, menus, gráficos e código da sala
 - `tests/run.sh coop [janela]`: dois jogos na mesma sala, da entrada ao final, conferindo que o buraco é igual nos dois

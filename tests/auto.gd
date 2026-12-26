@@ -93,10 +93,6 @@ func _pace() -> void:
 	Game.bought.connect(func(id: String) -> void:
 		print("%4d s  +%3d s  %-10s viagem %d, %.0f m" % [clock, clock - last_buy, id, trips, main.terrain.deepest])
 		last_buy = clock)
-	Game.bought.connect(func(id: String) -> void:
-		if id in Machines.ORDER:
-			var deep := minf(-main.terrain.deepest + 0.8, -2.0)
-			main.machines.place(id, Vector3(2.4, deep, 1.2) if id == "elevador" else Vector3(-2.4, deep, 1.6)))
 	Game.sold.connect(func(_v: float, _k: float) -> void:
 		trips += 1
 		if trips == 1:
@@ -122,7 +118,7 @@ func _physics_process(delta: float) -> void:
 	_release()
 	_stuck += delta
 	var under := player.position.y < -0.25
-	_leaving = _leaving + delta if Game.is_full() and not player.riding else 0.0
+	_leaving = _leaving + delta if Game.is_full() else 0.0
 	_pause -= delta
 	if _pause > 0.0:   # escolhendo na árvore
 		_stuck = 0.0
@@ -152,7 +148,15 @@ func _physics_process(delta: float) -> void:
 		else:
 			# Pela ponte: na diagonal cairia no buraco já alargado.
 			_visit(Vector3(-2.6, 0, -8.9) if player.position.z < -8.2 else Vector3(0, 0, -8.7))
-	elif (not under or main.machines.belt) and Game.next_offer() != "" and Game.buy(Game.next_offer()):
+	elif main.machines.unbuilt() != "":   # monta antes de comprar outra coisa
+		var plan: String = main.machines.unbuilt()
+		var deep := minf(-main.terrain.deepest + 0.8, -2.0)
+		if main.machines.pay_and_place(plan, Vector3(2.4, deep, 1.2) if plan == "elevador" else Vector3(-2.4, deep, 1.6)):
+			print("%4d s    montou %s" % [clock, plan])
+			_pause = 1.0
+		else:
+			_dig(delta)
+	elif (not under or main.machines.lift) and Game.next_offer() != "" and Game.buy(Game.next_offer()):
 		_pause = 5.0 if _slow else 2.0
 	else:
 		_dig(delta)
@@ -165,24 +169,10 @@ func _release() -> void:
 
 func _use_lift(under: bool) -> void:
 	var lift: Lift = main.machines.lift
-	if not under and not lift.has_belt:   # desce da passarela e dá a volta pelo gramado
-		if player.position.z < -8.2:
-			_visit(Vector3(-2.6, 0, -8.9))
-		elif player.position.x > 8.2:
-			_visit(Vector3(8.8, 0, -8.8))
-		elif player.position.x > 1.4:
-			_visit(Vector3(8.8, 0, lift.column.y))
-		else:
-			_visit(Vector3(0, 0, -8.7))
-	elif not under:
+	if not under:
 		_dig(0.0)
-	elif lift._blocked():
-		if lift._trapped():
-			lift.use()
 	elif lift.in_reach(player.position):
-		_stuck = 0.0   # esperar a cabine não é estar preso
-		if lift.target == 0 and lift.prompt()[1] and not player.riding:
-			lift.use()
+		lift.use()
 	elif _walk(Vector3(lift.column.x - 1.0, 0, lift.column.y)) > 0.0 and _stuck > 0.7:
 		Input.action_press("jump")
 
@@ -287,7 +277,7 @@ func _controls() -> void:
 	await _wait(0.1)
 	_check(player.rotation.y < yaw, "o mouse vira a câmera")
 	# Venda e compra pela tecla E.
-	Game.collect({"terra": 800.0})
+	Game.collect({"terra": 1200.0})
 	_key(KEY_F, true)
 	_key(KEY_F, false)
 	player.position = Vector3(-2.6, 0.1, -8.9)
@@ -341,11 +331,23 @@ func _controls() -> void:
 	main.hud.menu.open("ajustes")
 	await _shot("ajustes")
 	_rects(main.hud.menu)
+	var rows: Array = main.hud.menu._pages.ajustes.find_children("*", "CheckButton", true, false)
+	var spot: Vector2 = (rows[1] as Control).get_global_rect().get_center()
+	Input.warp_mouse(spot)
+	var hover := InputEventMouseMotion.new()
+	hover.position = spot
+	hover.global_position = spot
+	Input.parse_input_event(hover)
+	await _wait(0.15)
+	_check((rows[1] as Control).has_focus() and rows[1].get_theme_color("font_color") == Ui.PAPER, "o mouse destaca o item embaixo dele")
+	await _shot("ajustes_mouse")
+	main.hud.menu._first.ajustes.grab_focus()
 	# Ajustes pelo teclado: valem na hora, ficam no arquivo e sobrevivem a uma partida nova.
-	for i in 3:
+	for i in 4:
 		await _tap(KEY_RIGHT)
 		await _tap(KEY_DOWN)
 	_check(is_equal_approx(Game.volume, 0.85) and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.85), "seta muda o volume")
+	_check(is_equal_approx(Game.music, 0.55) and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Musica")), 0.55), "seta muda o radinho")
 	_check(is_equal_approx(Game.mouse, 1.1) and player.camera.fov == 81.0, "seta muda o mouse e o campo de visão")
 	await _tap(KEY_ENTER)
 	_check(not Game.shake, "Enter desliga o tremor")
@@ -376,37 +378,32 @@ func _machines() -> void:
 	Game.refresh()
 	_look(Vector3(0.0, -7.0, 1.0), -PI / 2.0, -0.5)
 	await _wait(1.2)
+	Game.money = 400.0
 	await _tap(KEY_B)
+	await _click_once()
+	_check(m.lift == null and m.hint.begins_with("Montar custa"), "sem dinheiro não monta: %s" % m.hint)
+	Game.money = 20000.0
+	await _wait(0.1)
 	_check(m.building == "elevador" and m.hint == "", "B mostra o elevador (%s)" % m.hint)
 	await _shot("construir")
 	await _click_once()
-	_check(m.lift != null, "clique constrói o elevador")
+	_check(m.lift != null and Game.money == 20000.0 - Balance.OBRA.elevador, "clique monta o elevador e cobra a obra")
 	await _wait(2.0)
 	_check(m.lift.bottom < -7.0, "o elevador abriu o poço até %.1f m" % m.lift.bottom)
 	_check(m.lift.at_bottom(), "a cabine desce junto com o poço")
+	Game.collect({"terra": 1000.0})
+	var had := Game.money
+	var worth := Game.load_value() + 60.0
+	await _wait(0.1)
+	await _shot("elevador_pede")
 	await _tap(KEY_E)
-	await _wait(2.5)
-	_check(player.position.y > -0.1 and player.riding == null, "E sobe com o jogador até %s" % player.position)
-	await _shot("elevador")
-	await _tap(KEY_E)
-	await _wait(2.0)
-	_check(player.position.y < -7.0, "E desce até %.1f m" % player.position.y)
-	await _tap(KEY_E)
-	await _wait(2.5)
-	_look(Vector3(0.0, -7.8, 1.2), PI / 2.0, -0.4)
-	await _wait(0.4)
-	await _tap(KEY_E)
-	await _wait(2.0)
-	_check(m.lift.at_bottom() and player.riding == null, "E chama a cabine que ficou lá em cima")
-	m.lift.y = m.lift.bottom + 4.0
-	await _wait(0.2)
-	m.lift.target = -1
-	_look(Vector3(m.lift.column.x, m.lift.bottom + 0.1, m.lift.column.y), 0.0, 0.3)
-	await _wait(1.0)
-	_check(m.lift._blocked(), "a cabine não desce em cima de ninguém")
-	await _tap(KEY_E)
-	await _wait(1.5)
-	_check(m.lift.at_bottom() and player.riding == null and player.position.y > m.lift.y - 0.1, "E embaixo da cabine sobe nela")
+	_check(Game.load_kg() == 0.0 and player.position.y < -6.0, "E manda a carga e você fica")
+	await _shot("elevador_carga")
+	Game.collect({"terra": 500.0})   # a cabine está fora: a carga espera
+	m.lift.use()
+	await _until(func() -> bool: return m.lift.loads().is_empty() and m.lift.at_bottom())
+	_check(absf(Game.money - had - worth * 0.7) < 1.0, "a carga e a que esperou viram %s, já sem o frete" % Game.reais(Game.money - had))
+	Game.money = 40000.0
 	_look(Vector3(0.0, -7.8, 1.2), PI / 2.0, -0.4)
 	await _tap(KEY_B)
 	_check(m.building == "esteira", "B passa para a esteira")
@@ -427,16 +424,20 @@ func _machines() -> void:
 	m.drill.hopper = {}
 	Game.take_load()
 	Game.collect({"terra": 1000.0})
+	cash = Game.money
 	_look(Vector3(m.lift.column.x - 2.4, m.lift.bottom + 0.4, m.lift.column.y), -PI / 2.0, 0.0)
 	await _wait(0.3)
-	if not m.lift.at_bottom():
-		await _wait(3.0)
 	await _tap(KEY_E)
-	_check(Game.load_kg() == 0.0 and not m.lift.cargo.is_empty(), "E despacha a carga sem o jogador")
+	_check(Game.load_kg() == 0.0 and not m.lift.loads().is_empty(), "E despacha a carga com a esteira")
 	_look(Vector3(4.5, 0.1, -8.6), 0.1 - PI / 4.0, -0.2)
 	await _wait(3.5)
 	await _shot("esteira")
 	await _wait(8.0)
+	var line := Belt.bend(Belt.route(m.lift.column))
+	var sharp := 0.0
+	for i in range(1, line.size() - 1):
+		sharp = maxf(sharp, line[i - 1].direction_to(line[i]).angle_to(line[i].direction_to(line[i + 1])))
+	_check(sharp < 0.2, "a esteira faz curva: a maior quina tem %.0f graus" % rad_to_deg(sharp))
 	_check(absf(Game.money - cash - 120.0) < 1.0, "a esteira vendeu por %s" % Game.reais(Game.money - cash))
 	m.drill.set_physics_process(false)   # parada, para comparar o jogo salvo
 
@@ -450,7 +451,27 @@ func _yard() -> void:
 	await _wait(4.0)
 	main.hud._card.hide()
 	await _tap(KEY_E)
-	_check(main.hud._card.visible, "E conversa com o vizinho")
+	var talk: Talk = main.hud.talk
+	_check(talk.visible and Game.busy and not get_tree().paused, "E abre a conversa com o vizinho")
+	await _wait(0.6)
+	await _shot("conversa")
+	_rects(talk)
+	var npc: Npc = talk._npc
+	var bill := Game.money
+	for i in 4:   # cada tom dá uma cara diferente
+		await _tap(KEY_1 + i as Key)
+		await _wait(0.45)
+		await _shot("conversa_%s" % npc.mood)
+		_check(npc.mood == Texts.PAPOS[npc.topic].respostas[i][2] and talk._options.get_child_count() == 2, "resposta %d: %s" % [i + 1, npc.mood])
+		if npc.mood == "joga":
+			await _wait(0.4)
+			_check(main.hud._stain > 0.0 and not npc._mug.visible, "o café acerta a tela")
+			await _shot("conversa_cafe")
+		npc.topic = -1
+		if i < 3:
+			await _tap(KEY_1)
+	await _tap(KEY_ESCAPE)
+	_check(not talk.visible and not Game.busy and Game.money == bill, "Esc encerra a conversa e nada mudou no jogo")
 	var spot: Vector3 = Texts.ACHADOS[1].lugar
 	main.terrain.dig(spot, 1.6, 50.0)
 	_look(spot + Vector3(0.6, -0.8, 0.6), 0.0, 0.0)
@@ -556,6 +577,7 @@ func _news() -> void:
 	await _wait(0.8)
 	await _shot("novo_bau")
 	_check(player.near == c, "o baú está ao alcance")
+	Game._stats["premio"] = 1.0
 	var cash := Game.money
 	await _tap(KEY_E)
 	await _wait(0.7)
@@ -564,6 +586,9 @@ func _news() -> void:
 	_check(Feats.done.has("bau") and main.hud._toast.visible, "a primeira conquista aparece")
 	await _tap(KEY_E)
 	_check(Game.money == cash + Balance.chest_value(-c.position.y), "o baú só paga uma vez")
+	await _wait(1.6)
+	_check(not c.visible and player.near != c and (c._solid.get_child(0) as CollisionShape3D).disabled, "o baú aberto some")
+	await _items_and_offers()
 	for i in main._chests.size():
 		var at: Vector3 = main._chests[i].position
 		if absf(main.terrain.floor_below(at.x, at.z, at.y + 0.5) - at.y) > 0.3 or main.terrain.sample(at + Vector3.UP * 0.9) > 100.0:
@@ -671,6 +696,64 @@ func _news() -> void:
 	_check(Net.decode("").is_empty() and Net.decode("AAAA-0000-1111-OOOO").is_empty() and Net.decode("10.0.0.5") == [["10.0.0.5"], Net.PORT], "código vazio ou inventado é recusado e IP direto vale")
 
 
+## Loja da banca, dinamite, aviso de compra, mochila cheia e onde dá para cavar.
+func _items_and_offers() -> void:
+	var before := {"dinheiro": Game.money, "tem": Game.owned.duplicate(), "saco": Game.bag.duplicate()}
+	Game.money = 0.0
+	Game.bag = {}
+	Game.trinkets = {}
+	Game.owned = {"pa": true, "jato": true}
+	Game.refresh()
+	main.hud._told = {"pa": true}
+	_look(Vector3(-2.6, 0.1, -7.6), 0.0, -0.05)
+	await _wait(0.5)
+	Game.earn(2500.0)
+	await _wait(0.5)
+	_check(main.hud._deal.visible and "Picareta" in main.hud._deal_name.text, "avisa: %s" % main.hud._deal_name.text)
+	await _shot("oferta")
+	await _tap(KEY_E)
+	var stall: Stall = main.hud.stall
+	_check(stall.visible, "E na banca sem carga abre a loja")
+	await _tap(KEY_ENTER)
+	_check(Game.items.get("dinamite", 0) == 1 and Game.money == 1900.0, "Enter compra a dinamite")
+	stall._press("flamingo")
+	_check(Game.owned.has("flamingo") and main._bought.has("flamingo"), "o flamingo vai para o quintal")
+	stall._press("rojao")
+	await _wait(0.2)
+	await _shot("loja")
+	_rects(stall)
+	await _tap(KEY_ESCAPE)
+	_check(not stall.visible and not get_tree().paused, "Esc fecha a loja")
+	_look(Vector3(5.5, 0.1, 4.5), 0.6, -0.75)
+	await _wait(0.3)
+	_check(player.aim == "cava", "a mira diz que dá para cavar")
+	await _shot("mira_cava")
+	await _tap(KEY_5)
+	await _wait(0.4)
+	await _shot("dinamite")
+	await _until(func() -> bool: return Game.load_kg() > 0.0, 3.0)
+	await _shot("explosao")
+	_check(Game.is_full() and Game.items.dinamite == 0 and main.terrain.floor_below(4.3, 2.6) < -1.0, "a dinamite abre %.1f m e enche a mochila" % -main.terrain.floor_below(4.3, 2.6))
+	_check(main.hud._was_full and main.hud._big.visible, "mochila cheia grita na tela")
+	await _shot("mochila_cheia")
+	await _wait(2.5)
+	_look(Vector3(0.0, 0.1, 9.0), PI, -0.7)
+	await _wait(0.2)
+	_check(player.aim == "fora", "fora da faixa a mira vira X")
+	await _shot("mira_fora")
+	Game.bag = {}
+	Game.tool = "colher"
+	_look(Terrain.ROOMS[1][0] + Vector3(0, 0.2, 0), 0.0, -1.2)
+	await _wait(0.3)
+	_check(player.aim == "duro", "na pedra, a colher mostra X")
+	await _shot("mira_duro")
+	Game.money = before.dinheiro
+	Game.owned = before.tem
+	Game.bag = before.saco
+	Game.tool = "picareta"
+	Game.refresh()
+
+
 func _until(what: Callable, sec := 8.0) -> bool:
 	var end := Time.get_ticks_msec() + sec * 1000.0
 	while Time.get_ticks_msec() < end:
@@ -703,9 +786,20 @@ func _coop_host() -> void:
 	_check(await _until(func() -> bool: return Game.owned.has("picareta")), "[dono] a visita comprou a picareta e pagou: %s" % Game.reais(Game.money))
 	_check(await _until(func() -> bool: return Game.chests.has(0)), "[dono] a visita abriu o baú")
 	_check(await _until(func() -> bool: return Game.sold_kg >= 500.0), "[dono] a visita vendeu %.0f kg" % Game.sold_kg)
-	_check(await _until(func() -> bool: return guest.goal.y > -0.3 and main.machines.lift.at_top(), 20.0), "[dono] a visita subiu de elevador")
+	_check(await _until(func() -> bool: return Game.sold_kg >= 800.0, 20.0), "[dono] a carga da visita subiu pelo elevador")
 	main.machines.place("esteira", Vector3.ZERO)
 	_check(await _until(func() -> bool: return Game.coin_step == 1, 15.0), "[dono] a moeda fugiu da visita")
+	await _until(func() -> bool: return guest.goal.distance_to(Vector3(-3.4, 0, 6.6)) < 0.5)
+	_look(Vector3(-3.4, 0.1, 9.0), 0.0, -0.3)
+	await _wait(0.8)
+	Input.action_press("dig")
+	_check(await _until(func() -> bool: return guest.limp > 0.0, 4.0), "[dono] a ferramenta derruba a visita")
+	Input.action_release("dig")
+	if DisplayServer.get_name() != "headless":
+		for i in 6:
+			await _wait(0.22)
+			await _shot("tombo_%d" % i)
+	_check(await _until(func() -> bool: return guest.limp <= 0.0, 5.0) and guest._body.visible and guest._doll == null, "[dono] e ela levanta")
 	await _shot_if("coop_dono")
 	await _wait(2.0)
 	Game.coin_step = Balance.MOEDA.size() - 1   # pula para a última; quem abriu a sala está no quintal
@@ -752,24 +846,22 @@ func _coop_guest() -> void:
 	Game.sell()
 	_check(await _until(func() -> bool: return Game.sold_kg >= kg + 500.0), "[visita] vende para o caixa comum")
 	var lift: Lift = main.machines.lift
-	_check(await _until(func() -> bool: return lift.at_bottom() or lift.at_top()), "[visita] elevador parado em %.1f" % lift.y)
-	if lift.at_top():
-		_look(Vector3(lift.column.x - 2.4, lift.bottom + 0.4, lift.column.y), -PI / 2.0, 0.0)
-		lift.use()
-		await _until(func() -> bool: return lift.at_bottom())
 	_look(Vector3(lift.column.x - 2.0, lift.bottom + 0.4, lift.column.y), -PI / 2.0, 0.0)
+	Game.collect({"terra": 300.0})
 	await _wait(0.6)
+	_check(lift.in_reach(player.position), "[visita] alcança o elevador")
 	lift.use()
-	_check(player.riding == lift, "[visita] embarca")
-	_check(await _until(func() -> bool: return player.riding == null and player.position.y > 0.0, 15.0), "[visita] sobe de elevador até %s" % player.position)
-	await _wait(0.6)
-	_check(player.position.y > 0.0, "[visita] e fica em pé na cabine, em %.2f m" % player.position.y)
+	_check(Game.load_kg() == 0.0 and await _until(func() -> bool: return Game.sold_kg >= kg + 800.0, 15.0), "[visita] manda a carga e ela é vendida")
 	_check(await _until(func() -> bool: return main.machines.belt != null), "[visita] vê a esteira que o dono montou")
 	player.position = main.finds._coin.position + Vector3(0, 0.3, 0.4)
 	_check(await _until(func() -> bool: return Game.coin_step == 1), "[visita] espanta a moeda")
 	player.position = Vector3(-3.4, 0.1, 6.6)
 	player.rotation.y = -2.7
 	player.pitch = -0.1
+	_check(await _until(func() -> bool: return player.knocked > 0.0, 12.0) and not player._free(), "[visita] leva a ferramentada e cai")
+	await _wait(0.6)
+	await _shot_if("tombo_visita")
+	_check(await _until(func() -> bool: return player._free() and player._roll == 0.0, 6.0), "[visita] e levanta sozinha")
 	await _shot_if("coop_visita")
 	_check(await _until(func() -> bool: return main.finds.is_last_coin(), 15.0), "[visita] recebe a última moeda")
 	await _wait(0.3)
@@ -983,6 +1075,30 @@ func _photos() -> void:
 	_look(Vector3(5.5, 0.1, 6.5), 0.75, -0.25)
 	await _wait(0.8)
 	await _shot("quintal")
+	_look(Vector3(1.0, 0.1, -8.4), 0.0, 0.08)
+	await _wait(0.4)
+	await _shot("rua")
+	_look(Vector3(9.0, 0.1, 9.6), 0.72, -0.1)
+	await _wait(0.4)
+	await _shot("quintal_longe")
+	_look(Vector3(-1.9, 0.1, -7.4), 0.35, -0.05)
+	await _wait(0.4)
+	await _shot("vendedor")
+	for id: String in ["flamingo", "caramelo", "luzes", "piscina"]:
+		Game.owned[id] = true
+	Game.refresh()
+	_look(Vector3(-9.0, 0.1, -9.2), 3.9, -0.12)
+	await _wait(0.4)
+	await _shot("enfeites")
+	_look(Vector3(-7.8, 0.1, -6.6), 1.2, -0.45)
+	await _wait(0.4)
+	await _shot("cachorro")
+	_look(Vector3(8.6, 0.1, 1.0), -1.4, -0.25)
+	await _wait(0.4)
+	await _shot("enfeites2")
+	_look(Vector3(7.0, 0.1, -7.4), -0.5, -0.35)
+	await _wait(0.4)
+	await _shot("curva")
 	_look(Vector3(0, 0.1, -9.0), PI, -0.3)
 	await _wait(0.6)
 	await _shot("casa")
@@ -994,8 +1110,6 @@ func _photos() -> void:
 	await _shot("estante")
 	_look(Vector3(-13.6, 0.1, -5.2), PI / 2.0 + 0.25, 0.1)
 	await _wait(1.5)
-	await _tap(KEY_E)
-	await _wait(0.4)
 	await _shot("vizinho")
 	_rects(main.hud._root)
 	Game.found = {}

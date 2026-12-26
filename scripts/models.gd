@@ -30,14 +30,6 @@ static func many(parent: Node3D, id: String, places: Array[Transform3D]) -> Mult
 		var n := make(id)
 		_meshes[id] = (n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
 		n.free()
-		if id == "esteira":   # só a borracha anda
-			var mesh: Mesh = _meshes[id]
-			for i in mesh.get_surface_count():
-				if mesh.surface_get_material(i).resource_name == "borracha":
-					var moving := ShaderMaterial.new()
-					moving.shader = load("res://shaders/belt.gdshader")
-					moving.set_meta("desenho", true)
-					mesh.surface_set_material(i, moving)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _meshes[id]

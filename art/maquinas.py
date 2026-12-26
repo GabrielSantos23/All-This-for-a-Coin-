@@ -1,4 +1,4 @@
-"""Elevador, esteira e broca. As peças repetidas são módulos de 1 m que o jogo enfileira em x (ou z, na esteira)."""
+"""Elevador, esteira e broca. As peças repetidas são módulos de 1 m que o jogo enfileira em x ."""
 from formas import *
 
 
@@ -65,14 +65,6 @@ def elevador():
 
 
 def esteira():
-    m = Modelo("esteira")   # 1 m em z, topo da borracha em y = 0
-    m.caixa((0.62, 0.08, 1.0), (0, -0.04, 0), "borracha")
-    for x in (-0.36, 0.36):
-        m.caixa((0.09, 0.2, 1.0), (x, -0.02, 0), "amarelo", quina=0.0)
-        m.caixa((0.1, 0.06, 1.0), (x, 0.09, 0), "laranja")
-        for z in (-0.25, 0.25):
-            m.bola(0.045, (x * 1.12, -0.02, z), "ferro_velho", lados=8, aneis=4)
-
     m = Modelo("pe_esteira")   # do chão até 0,75 m
     for x in (-1, 1):
         m.tubo([(x * 0.4, 0.03, 0), (x * 0.3, 0.68, 0)], 0.045, "laranja", 7)
