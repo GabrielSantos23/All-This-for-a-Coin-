@@ -58,6 +58,7 @@ func _ready() -> void:
 	light.light_color = Color(1.0, 0.93, 0.8)
 	light.spot_attenuation = 0.7
 	light.spot_angle_attenuation = 1.6
+	light.light_cull_mask = ~2   # as mãos têm luz própria (hands.gd)
 	light.shadow_enabled = true
 	light.visible = Game.owned.has("lanterna")
 	camera.add_child(light)

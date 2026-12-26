@@ -38,6 +38,7 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 - A broca cava embaixo de si e desce junto. Ninguém mais cava no chão que a sustenta. Se estiver a até 6 m do elevador com esteira, ela mesma despacha o que cavou; senão, guarda até 30 t para você buscar.
 - Vetores do GDScript são compartilhados, não copiados: tudo que vai para outra thread leva `duplicate()`.
 - Visual de desenho animado: formas gordinhas, luz em degraus, cores fortes e contorno de tinta feito em tela cheia (`shaders/ink.gdshader`). O menu usa a mesma tinta.
+- Mãos em luvas de jardinagem, com risco de tinta entre os dedos, e ferramentas de cabeça grande e quinas claras. Elas têm luz própria, para não sumir no escuro nem estourar no sol. Os braços acompanham o golpe: as poses ficam em `scripts/hands.gd`.
 - O serrilhado é tratado com SMAA. Com MSAA, a profundidade sai listrada na RX 6500 XT e estraga o contorno.
 - Cada descoberta tem lugar fixo, entre 6 e 99 m. A 7 m dela, o jogo avisa que a ferramenta tremeu.
 - As falas ficam em `data/texts.gd`. Embaixo da terra, o vizinho grita de vez em quando.
@@ -49,9 +50,9 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 
 | O quê | Resultado |
 |---|---|
-| Quintal parado | 424 FPS |
-| Britadeira na terra, 10 s | 337 FPS, pior quadro 9,9 ms |
-| Britadeira e as três máquinas nas cavernas, 14 s | 388 FPS, pior quadro 18,6 ms (1 de 5.431 passou de 16,7 ms) |
+| Quintal parado | 409 FPS |
+| Britadeira na terra, 10 s | 323 FPS, pior quadro 9,1 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 387 FPS, pior quadro 18,7 ms (4 de 5.413 passaram de 16,7 ms) |
 | Salvar (thread principal) | 0,08 ms |
 | Refazer um bloco (outra thread, golpe de 1,5 m) | média 2,3 ms, máximo 7,4 ms |
 | Aplicar as malhas (thread principal) | média 1,8 ms, máximo 4,9 ms |
@@ -89,6 +90,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 
 - `tests/run.sh`: controles com teclas reais, máquinas e salvamento
 - `tests/run.sh quintal`: vizinho, morador, descobertas, estante e ruínas
+- `tests/run.sh maos`: cada ferramenta parada e em cada momento do golpe
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
 - `tests/run.sh ritmo [lento]`: tempo até cada compra
 - `tests/run.sh fps`: desempenho; rode sozinho

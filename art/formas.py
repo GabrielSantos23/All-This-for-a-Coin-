@@ -7,6 +7,7 @@ import random
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAIDA = os.path.join(RAIZ, "assets", "models")
@@ -16,6 +17,7 @@ PI = math.pi
 CORES = {
     # gente
     "pele": ("F2A878", 0, 0), "pele_clara": ("FFC59A", 0, 0), "unha": ("F2C9A6", 0, 0), "manga": ("2F7FC4", 0, 0), "punho": ("FFF1D6", 0, 0),
+    "luva": ("FFEFCF", 0, 0), "costura": ("C98F5C", 0, 0), "tinta": ("4A2A22", 0, 0), "manga2": ("5AA6E6", 0, 0),
     "bigode": ("4A3324", 0, 0), "regata": ("F0E9DA", 0, 0), "palha": ("E0BC6A", 0, 0), "fita": ("B5382F", 0, 0),
     "olho": ("FBF7EC", 0, 0), "preto": ("1D1B1E", 0, 0), "pele_funda": ("A6DCC0", 0, 0), "manto": ("E0603A", 0, 0), "barba": ("ECE7DB", 0, 0), "rosa": ("E58FA0", 0, 0),
     "iris": ("3FB6A8", 0, 0.6),
@@ -70,6 +72,7 @@ class Modelo:
         self.nome = nome
         self.partes = {}
         self.ordem = []
+        self.quina = 61   # graus: dobras mais abertas que isso ficam lisas
         self.quadro = Matrix.Identity(4)   # aplicado a tudo que for criado a seguir
         self.parte(nome)
         Modelo.todos.append(self)
@@ -189,6 +192,49 @@ class Modelo:
             f.append([a, b, b + n, a + n])
         return self.malha(v, f, mat, m)
 
+    def varre(self, pontos, secoes, mat, borda, lado=(1, 0, 0)):
+        """Barra de quinas chanfradas: cada seção é (largura, altura, chanfro). A cor `borda` pinta o chanfro."""
+        ps, l, v, f, mats = [Vector(p) for p in pontos], Vector(lado), [], [], []
+        for i, (w, h, c) in enumerate(secoes):
+            d = (ps[min(i + 1, len(ps) - 1)] - ps[max(i - 1, 0)]).normalized()
+            n = l.cross(d).normalized()
+            w, h = w / 2, h / 2
+            for a, b in ((w, -h + c), (w, h - c), (w - c, h), (c - w, h), (-w, h - c), (-w, c - h), (c - w, -h), (w - c, -h)):
+                v.append(ps[i] + l * a + n * b)
+        for i in range(len(ps) - 1):
+            for k in range(8):
+                j = (k + 1) % 8
+                f.append([i * 8 + k, i * 8 + j, i * 8 + 8 + j, i * 8 + 8 + k])
+                mats.append(borda if k % 2 else mat)
+        return self.malha(v, f + [list(range(8)), list(range(len(v) - 8, len(v)))], mats + [borda, borda])
+
+    def fundido(self, tubos, mat, grao=0.0035, alisa=5):
+        """Massa única e macia a partir de tubos [(pontos, raios)], como argila. Devolve uma árvore para achar a superfície."""
+        solto = Modelo.__new__(Modelo)
+        solto.quadro, solto.atual = Matrix.Identity(4), {"bm": bmesh.new(), "eixo": Vector(), "mats": []}
+        for pontos, raios in tubos:
+            solto.tubo(pontos, raios, "pele", 14)
+            for k in (0, -1):
+                solto.bola(raios[k], pontos[k], "pele", lados=14, aneis=8)
+        me = bpy.data.meshes.new("massa")
+        bmesh.ops.recalc_face_normals(solto.atual["bm"], faces=solto.atual["bm"].faces)
+        solto.atual["bm"].to_mesh(me)
+        solto.atual["bm"].free()
+        o = bpy.data.objects.new("massa", me)
+        bpy.context.scene.collection.objects.link(o)
+        r = o.modifiers.new("r", "REMESH")
+        r.mode, r.voxel_size = "VOXEL", grao
+        a = o.modifiers.new("s", "SMOOTH")
+        a.factor, a.iterations = 0.5, alisa
+        o.modifiers.new("d", "DECIMATE").ratio = 0.22
+        pronto = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        v = [Vector((w.co.x, w.co.z, -w.co.y)) for w in pronto.vertices]
+        f = [list(q.vertices) for q in pronto.polygons]
+        bpy.data.objects.remove(o)
+        bpy.data.meshes.remove(me)
+        self.malha(v, f, mat)
+        return BVHTree.FromPolygons(v, f)
+
     def pedra(self, r, at=(0, 0, 0), mat="pedra", semente=1, escala=(1, 1, 1), detalhe=1, torto=0.22, rot=(0, 0, 0)):
         rng = random.Random(semente)
         b = bmesh.new()
@@ -226,7 +272,7 @@ class Modelo:
                 me.materials.append(material(m))
             # Curvas lisas e quinas vivas: a luz em degraus do jogo pede superfícies limpas.
             me.shade_smooth()
-            me.set_sharp_from_angle(angle=math.radians(61))
+            me.set_sharp_from_angle(angle=math.radians(self.quina))
             o = bpy.data.objects.new(nome, me)
             col.objects.link(o)
             e = p["eixo"]

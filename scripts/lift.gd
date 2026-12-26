@@ -42,6 +42,7 @@ func _ready() -> void:
 	lamp.position.y = 1.7
 	lamp.light_color = Color(1.0, 0.85, 0.6)
 	lamp.light_energy = 1.4
+	lamp.light_cull_mask = ~2   # as mãos têm luz própria (hands.gd)
 	lamp.omni_range = 7.0
 	_cabin.add_child(lamp)
 	_cabin.add_child(_motor)

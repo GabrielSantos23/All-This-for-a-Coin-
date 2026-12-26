@@ -161,6 +161,7 @@ func _build_light() -> void:
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.directional_shadow_max_distance = 50.0
+	_sun.light_cull_mask = ~2   # as mãos têm luz própria (hands.gd)
 	add_child(_sun)
 
 
