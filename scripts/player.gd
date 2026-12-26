@@ -1,0 +1,231 @@
+class_name Player
+extends CharacterBody3D
+
+signal said(text: String, seconds: float)
+
+const RADIUS := 0.3
+
+var terrain: Terrain
+var fx: Fx
+var ladder: Ladder
+var stations: Array[Station] = []
+
+var sensitivity := 0.0022
+var pitch := -0.85
+var can_reach := false
+var near: Station          # banca ao alcance de E
+var rescue := 0.0          # 0..1 enquanto segura R
+var stunned := 0.0
+
+var camera := Camera3D.new()
+var hands := Hands.new()
+
+var _swing := -1.0         # andamento do golpe; -1 = parado
+var _landed := false       # o golpe atual já acertou
+var _shake := 0.0
+var _walk := 0.0
+var _fall := 0.0
+var _dip := 0.0            # joelhos ao cair
+var _climb_sound := 0.0
+var _climbing := false
+var _exit := Vector3.INF   # saindo do topo da escada
+
+
+func _ready() -> void:
+	floor_max_angle = deg_to_rad(58.0)
+	floor_snap_length = 0.35
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = RADIUS
+	capsule.height = 1.75
+	shape.shape = capsule
+	shape.position.y = 0.875
+	add_child(shape)
+	camera.fov = 80
+	camera.near = 0.05
+	camera.far = 220
+	add_child(camera)
+	camera.add_child(hands)
+	hands.show_tool(Game.tool)
+	Game.changed.connect(func() -> void: hands.show_tool(Game.tool))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotation.y -= event.screen_relative.x * sensitivity
+		pitch = clampf(pitch - event.screen_relative.y * sensitivity, -1.5, 1.5)
+		hands.sway += Vector2(-event.screen_relative.x, event.screen_relative.y)
+	elif event.is_action_pressed("use") and near and stunned <= 0.0:
+		near.use()
+	elif event.is_action_pressed("tool1"):
+		_pick("colher")
+	elif event.is_action_pressed("tool2"):
+		_pick("pa")
+
+
+func _pick(id: String) -> void:
+	if _swing < 0.0:
+		Game.pick_tool(id)
+
+
+func _physics_process(delta: float) -> void:
+	stunned = maxf(stunned - delta, 0.0)
+	_rescue(delta)
+	if _exit != Vector3.INF:
+		_leave_ladder(delta)
+	else:
+		_move(delta)
+	_dig(delta)
+	_find_station()
+	_view(delta)
+
+
+func _move(delta: float) -> void:
+	var input := Input.get_vector("left", "right", "forward", "back") if stunned <= 0.0 else Vector2.ZERO
+	var run := Input.is_action_pressed("run")
+	var jump := Input.is_action_pressed("jump") and stunned <= 0.0
+	if ladder.touches(position):
+		if jump and not _climbing:
+			_climbing = true
+		if _climbing:
+			_climb(input, jump, run, delta)
+			return
+	_climbing = false
+	if ladder.touches(position):   # escorrega pela corda em vez de cair
+		velocity.y = maxf(velocity.y, -7.0)
+
+	var wish := basis * Vector3(input.x, 0, input.y) * (Balance.JOGADOR.corre if run else Balance.JOGADOR.anda)
+	var grip := 12.0 if is_on_floor() else 4.0
+	var flat := Vector3(velocity.x, 0, velocity.z).lerp(wish, 1.0 - exp(-grip * delta))
+	velocity = Vector3(flat.x, velocity.y - 14.0 * delta, flat.z)
+	if is_on_floor() and jump:
+		velocity.y = Balance.JOGADOR.pulo
+	_fall = minf(velocity.y, 0.0)
+	move_and_slide()
+	if is_on_floor():
+		if _fall < -4.0:
+			_land(-_fall)
+		var before := _walk
+		_walk += flat.length() * delta / 1.6
+		if int(_walk) != int(before):
+			Sfx.play("passo", 0.16)
+	# Segurança: nunca atravessa o fundo nem sai do quintal.
+	if position.y < -121.0 or absf(position.x) > 17.0 or absf(position.z) > 17.0:
+		to_surface()
+
+
+func _climb(input: Vector2, jump: bool, run: bool, delta: float) -> void:
+	var up := 1.0 if jump or input.y < -0.1 else (-1.0 if input.y > 0.1 else 0.0)
+	if up < 0.0 and position.y <= ladder.bottom + 0.35 or absf(input.x) > 0.5 and not jump:
+		_climbing = false
+		return
+	var speed: float = Balance.JOGADOR.escada * (1.7 if run else 1.0)
+	velocity = Vector3((ladder.AT.x - position.x) * 5.0, up * speed, (ladder.AT.z + 0.32 - position.z) * 5.0)
+	move_and_slide()
+	_climb_sound -= absf(up) * speed * delta
+	if _climb_sound <= 0.0:
+		_climb_sound = 0.75
+		Sfx.play("corda", 0.25)
+	if position.y > 0.25 and up > 0.0:
+		_climbing = false
+		_exit = ladder.EXIT
+
+
+func _leave_ladder(delta: float) -> void:
+	position = position.move_toward(_exit, 5.0 * delta)
+	velocity = Vector3.ZERO
+	if position.distance_to(_exit) < 0.05:
+		_exit = Vector3.INF
+
+
+func _land(speed: float) -> void:
+	_dip = minf(speed * 0.02, 0.3)
+	Sfx.play("queda", clampf(speed * 0.05, 0.1, 0.8))
+	if speed > Balance.JOGADOR.queda_ruim:
+		stunned = Balance.JOGADOR.tonto
+		_shake = 1.0
+		if Game.load_kg() > 0.0:
+			Game.lose(Balance.JOGADOR.perde_queda)
+			said.emit("Caiu feio e espalhou parte da carga", 3.0)
+		else:
+			said.emit("Caiu feio, mas o orgulho amorteceu", 3.0)
+
+
+## Segurar R devolve à superfície, com parte da carga perdida.
+func _rescue(delta: float) -> void:
+	if not Input.is_action_pressed("rescue") or position.y > -0.5:
+		rescue = 0.0
+		return
+	rescue += delta / Balance.JOGADOR.segura_resgate
+	if rescue >= 1.0:
+		rescue = 0.0
+		Game.lose(Balance.JOGADOR.perde_resgate)
+		to_surface()
+		said.emit("De volta ao quintal. Parte da carga ficou pelo caminho", 4.0)
+
+
+func to_surface() -> void:
+	position = ladder.EXIT
+	velocity = Vector3.ZERO
+	_climbing = false
+
+
+func _dig(delta: float) -> void:
+	var tool: Dictionary = Balance.FERRAMENTAS[Game.tool]
+	var from := camera.global_position
+	var dir := -camera.global_basis.z
+	var hit := terrain.raycast(from, dir, tool.alcance)
+	can_reach = hit != Vector3.INF
+	if _swing < 0.0:
+		if not Input.is_action_pressed("dig") or stunned > 0.0 or _climbing:
+			return
+		_swing = 0.0
+		_landed = false
+	_swing += delta / tool.golpe
+	if not _landed and _swing >= tool.impacto:
+		_landed = true
+		if can_reach:
+			_strike(hit, dir, tool)
+	if _swing >= 1.0:
+		_swing = -1.0
+
+
+func _strike(hit: Vector3, dir: Vector3, tool: Dictionary) -> void:
+	var kind := terrain.kind_at(hit)
+	var stuff: String = Terrain.KINDS[kind]
+	var hard: bool = Balance.MATERIAIS[stuff].dureza > 3.0
+	fx.hit(hit, -dir, Terrain.COLORS[kind], tool.raio - 0.4)
+	_shake = maxf(_shake, tool.tremor)
+	Sfx.play("pedra" if hard else Game.tool, 0.5)
+	if Game.is_full():
+		said.emit("Mochila cheia. Suba e venda tudo na banca", 3.0)
+		return
+	var got := terrain.dig(hit + dir * tool.raio * 0.25, tool.raio, tool.forca, Game.room())
+	if got.is_empty():
+		return
+	Game.collect(got)
+	if Game.tool == "pa":
+		Sfx.play("terra", 0.3)
+	ladder.follow(hit)
+	if Game.is_full():
+		said.emit("Mochila cheia. Suba e venda tudo na banca", 4.0)
+
+
+func _find_station() -> void:
+	near = null
+	for s in stations:
+		if s.global_position.distance_to(global_position) < Balance.JOGADOR.alcance_uso:
+			near = s
+
+
+func _view(delta: float) -> void:
+	_shake = move_toward(_shake, 0.0, delta * 4.0)
+	_dip = move_toward(_dip, 0.0, delta * 0.9)
+	var moving := clampf(Vector2(velocity.x, velocity.z).length() / 4.0, 0.0, 1.5) if is_on_floor() else 0.0
+	camera.position.y = Balance.JOGADOR.olhos - _dip + absf(sin(_walk * PI)) * 0.03 * moving
+	camera.rotation.x = pitch
+	camera.rotation.z = sin(Time.get_ticks_msec() * 0.006) * 0.12 * minf(stunned, 1.0)
+	var amp := _shake * _shake * (1.0 if Game.shake else 0.0)
+	camera.h_offset = randf_range(-0.03, 0.03) * amp
+	camera.v_offset = randf_range(-0.03, 0.03) * amp
+	hands.pose(_swing, Balance.FERRAMENTAS[Game.tool].impacto, _walk, moving, delta)

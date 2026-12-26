@@ -1,0 +1,150 @@
+extends Node3D
+## Monta o quintal e liga as partes.
+
+const KEYS := {
+	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
+	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "pause": [KEY_ESCAPE],
+}
+
+var terrain := Terrain.new()
+var ladder := Ladder.new()
+var player := Player.new()
+var finds := Finds.new()
+var fx := Fx.new()
+var hud := Hud.new()
+
+var _env := Environment.new()
+var _mound: MeshInstance3D
+
+
+func _ready() -> void:
+	_bind_input()
+	_build_light()
+	# O buraquinho por onde a moeda caiu.
+	terrain.dig(Vector3(0, 0, 0.35), 0.75, 2.0)
+	add_child(terrain)
+	ladder.terrain = terrain
+	add_child(ladder)
+	add_child(fx)
+	_build_yard()
+	player.terrain = terrain
+	player.ladder = ladder
+	player.fx = fx
+	player.position = Vector3(0, 0.1, 1.8)
+	player.stations = [
+		Station.make(self, "venda", "VENDA", Vector3(-2.6, 0, -9.4), Color(0.82, 0.3, 0.22)),
+		Station.make(self, "bancada", "BANCADA", Vector3(2.6, 0, -9.4), Color(0.2, 0.45, 0.62))]
+	add_child(player)
+	finds.terrain = terrain
+	finds.player = player
+	add_child(finds)
+	hud.player = player
+	hud.finds = finds
+	add_child(hud)
+	Game.sold.connect(func(_v: float, _kg: float) -> void: _grow_mound())
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _process(delta: float) -> void:
+	# Lá embaixo a luz do céu não chega.
+	var dark := smoothstep(1.0, 16.0, -player.position.y)
+	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, lerpf(0.5, 0.24, dark), 1.0 - exp(-3.0 * delta))
+
+
+func _bind_input() -> void:
+	for action: String in KEYS:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action)
+		for key: Key in KEYS[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = key
+			InputMap.action_add_event(action, ev)
+	if not InputMap.has_action("dig"):
+		InputMap.add_action("dig")
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("dig", click)
+
+
+func _build_light() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.25, 0.52, 0.82)
+	sky_mat.sky_horizon_color = Color(0.86, 0.88, 0.82)
+	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+	sky_mat.ground_bottom_color = Color(0.35, 0.3, 0.22)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = sky
+	# Cor fixa: a luz do céu deixava o fundo do buraco azul.
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color(0.93, 0.9, 0.85)
+	_env.ambient_light_energy = 0.5
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = _env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.95, 0.6, 0)
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_energy = 1.0
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 50.0
+	add_child(sun)
+
+
+func _build_yard() -> void:
+	var grass := ShaderMaterial.new()
+	grass.shader = load("res://shaders/ground.gdshader")
+	# Quatro placas de gramado em volta do buraco de 16 x 16 m.
+	for b: Array in [[Vector3(36, 0.6, 10.25), Vector3(0, -0.3, -12.87)], [Vector3(36, 0.6, 10.25), Vector3(0, -0.3, 12.87)],
+			[Vector3(10.25, 0.6, 15.5), Vector3(-12.87, -0.3, 0)], [Vector3(10.25, 0.6, 15.5), Vector3(12.87, -0.3, 0)]]:
+		Shape.add(self, Shape.box(b[0]), grass, b[1])
+		Shape.solid(self, b[0], b[1])
+	var plank := Shape.mat(Color(0.72, 0.56, 0.36))
+	for side in 4:
+		var turn := Basis(Vector3.UP, side * PI / 2.0)
+		if side != 1:   # o lado direito é o muro do vizinho
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			var board := Shape.box(Vector3(0.42, 1.7, 0.06))
+			board.material = plank
+			mm.mesh = board
+			mm.instance_count = 68
+			for i in 68:
+				mm.set_instance_transform(i, Transform3D(turn, turn * Vector3(-16.75 + i * 0.5, 0.85 + sin(i * 2.1) * 0.04, -16.9)))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			add_child(mi)
+		Shape.solid(self, Vector3(34, 5, 0.4), Vector3.ZERO).transform = Transform3D(turn, turn * Vector3(0, 2.5, -17.0))
+	var brick := Shape.mat(Color(0.7, 0.42, 0.32))
+	Shape.add(self, Shape.box(Vector3(0.35, 2.1, 34)), brick, Vector3(-16.9, 1.05, 0))
+	# Casa.
+	var wall := Shape.mat(Color(0.93, 0.86, 0.7))
+	Shape.add(self, Shape.box(Vector3(12, 4, 5)), wall, Vector3(2, 2, 19.8))
+	var roof := Shape.mat(Color(0.68, 0.3, 0.2))
+	var prism := PrismMesh.new()
+	prism.size = Vector3(13, 2.4, 6)
+	Shape.add(self, prism, roof, Vector3(2, 5.2, 19.8))
+	Shape.add(self, Shape.box(Vector3(1.1, 2.1, 0.1)), Shape.mat(Color(0.35, 0.5, 0.42)), Vector3(0, 1.05, 17.25))
+	for x: float in [-2.4, 3.4, 6.2]:
+		Shape.add(self, Shape.box(Vector3(1.4, 1.2, 0.1)), Shape.mat(Color(0.45, 0.68, 0.8), 0.3), Vector3(x, 1.9, 17.25))
+	for t: Array in [[Vector3(12, 0, -13), 1.2], [Vector3(-13, 0, 12), 1.0], [Vector3(13, 0, 11), 0.8]]:
+		var s: float = t[1]
+		Shape.add(self, Shape.rod(0.28 * s, 0.18 * s, 2.6 * s), Shape.mat(Color(0.4, 0.26, 0.16)), t[0] + Vector3.UP * 1.3 * s)
+		for o: Vector3 in [Vector3(0, 3.4, 0), Vector3(1.0, 2.8, 0.3), Vector3(-0.8, 2.9, -0.5)]:
+			Shape.add(self, Shape.ball((1.5 if o.x == 0.0 else 1.0) * s), Shape.mat(Color(0.25, 0.46, 0.18)), t[0] + o * s)
+		Shape.solid(self, Vector3(0.5, 3, 0.5) * s, t[0] + Vector3.UP * 1.5 * s)
+	_mound = Shape.add(self, Shape.rod(1.0, 0.0, 0.75, 9), Shape.mat(Terrain.COLORS[0]), Vector3(-7.0, 0, -11.5))
+	_grow_mound()
+
+
+## O monte atrás da banca cresce com tudo que já foi vendido.
+func _grow_mound() -> void:
+	var size := pow(Game.sold_kg / 1000.0, 1.0 / 3.0) * 0.95
+	_mound.visible = size > 0.01
+	var tw := create_tween()
+	tw.tween_property(_mound, "scale", Vector3.ONE * maxf(size, 0.01), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_mound, "position:y", size * 0.37, 0.5)
