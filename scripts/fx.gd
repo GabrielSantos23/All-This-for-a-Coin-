@@ -5,9 +5,18 @@ extends Node3D
 var _bursts: Array[Dictionary] = []
 var _cracks: Array[Decal] = []
 var _next := 0
+var _air: GPUParticles3D       # o que paira no ar de cada camada
+var _air_layer := -1
+
+
+## Cor e movimento do que paira no ar: poeira, pó de pedra, esporos e ouro em pó.
+const AIR := [[Color(0.95, 0.8, 0.55, 0.5), -0.05], [Color(0.8, 0.86, 1.0, 0.45), -0.12], [Color(0.35, 1.0, 0.8, 0.9), 0.06], [Color(1.0, 0.82, 0.3, 0.8), -0.04]]
 
 
 func _ready() -> void:
+	_air = motes(70, Vector3(6, 3.5, 6), 7.0)
+	_air.emitting = false
+	add_child(_air)
 	var soft := GradientTexture2D.new()
 	var g := Gradient.new()
 	g.set_color(0, Color.WHITE)
@@ -27,6 +36,56 @@ func _ready() -> void:
 		d.visible = false
 		add_child(d)
 		_cracks.append(d)
+
+
+static func motes(count: int, reach: Vector3, life: float) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.018
+	mesh.height = 0.036
+	mesh.radial_segments = 5
+	mesh.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mesh.material = mat
+	p.draw_pass_1 = mesh
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = reach
+	m.spread = 180.0
+	m.initial_velocity_max = 0.18
+	m.scale_min = 0.5
+	m.scale_max = 1.4
+	var fade := Gradient.new()   # aparece e some devagar
+	fade.offsets = PackedFloat32Array([0.0, 0.2, 0.7, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	m.color_ramp = ramp
+	p.process_material = m
+	p.amount = count
+	p.lifetime = life
+	p.preprocess = life
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(-reach * 2.0, reach * 4.0).expand(Vector3.UP * 14.0)
+	return p
+
+
+static func tone(p: GPUParticles3D, color: Color, pull: Vector3) -> void:
+	var m := p.process_material as ParticleProcessMaterial
+	m.color = color.srgb_to_linear()
+	m.gravity = pull
+
+
+## O ar acompanha o jogador e muda com a camada; no quintal, nada.
+func breathe(at: Vector3, layer: int) -> void:
+	_air.global_position = at + Vector3.UP * 1.2
+	_air.emitting = at.y < -4.0
+	if layer != _air_layer:
+		_air_layer = layer
+		tone(_air, AIR[layer][0], Vector3(0, AIR[layer][1], 0))
 
 
 func _chips() -> GPUParticles3D:

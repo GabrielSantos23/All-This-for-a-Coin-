@@ -4,15 +4,19 @@ extends CharacterBody3D
 signal said(text: String, seconds: float)
 
 const RADIUS := 0.3
+const RING := {"cristal": "cristal", "ouro": "metal", "ferro": "metal", "cobre": "metal", "ladrilho": "ladrilho"}
 
 var terrain: Terrain
 var fx: Fx
 var ladder: Ladder
 var stations: Array[Node3D] = []   # tudo que responde a E: in_reach, center, prompt e use
 
-var sensitivity := 0.0022
+const SENSITIVITY := 0.0022
 var pitch := -0.85
 var can_reach := false
+var watch: Node3D          # cena final: o olhar segue isto e os controles esperam
+var guide := Vector3.INF   # cena final: para onde ele anda sozinho
+var rumble := 0.0          # tremor contínuo do chão
 var machines: Machines
 var riding: Lift
 var near: Node3D           # banca ao alcance de E
@@ -44,7 +48,7 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.875
 	add_child(shape)
-	camera.fov = 80
+	camera.fov = Game.fov
 	camera.near = 0.05
 	camera.far = 220
 	add_child(camera)
@@ -72,9 +76,11 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if watch:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotation.y -= event.screen_relative.x * sensitivity
-		pitch = clampf(pitch - event.screen_relative.y * sensitivity, -1.5, 1.5)
+		rotation.y -= event.screen_relative.x * SENSITIVITY * Game.mouse
+		pitch = clampf(pitch - event.screen_relative.y * SENSITIVITY * Game.mouse, -1.5, 1.5)
 		hands.sway += Vector2(-event.screen_relative.x, event.screen_relative.y)
 	elif event.is_action_pressed("use") and near and stunned <= 0.0:
 		near.use()
@@ -101,6 +107,8 @@ func _pick(id: String) -> void:
 func _physics_process(delta: float) -> void:
 	stunned = maxf(stunned - delta, 0.0)
 	_rescue(delta)
+	if watch:
+		_look_at(watch.global_position, delta)
 	if riding:
 		velocity = Vector3.ZERO
 		position = position.move_toward(Vector3(riding.column.x, riding.y, riding.column.y), delta * 40.0)
@@ -115,9 +123,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _move(delta: float) -> void:
-	var input := Input.get_vector("left", "right", "forward", "back") if stunned <= 0.0 else Vector2.ZERO
+	var input := Input.get_vector("left", "right", "forward", "back") if stunned <= 0.0 and not watch else Vector2.ZERO
 	var run := Input.is_action_pressed("run")
-	var jump := Input.is_action_pressed("jump") and stunned <= 0.0
+	var jump := Input.is_action_pressed("jump") and stunned <= 0.0 and not watch
 	if ladder.touches(position):
 		if jump and not _climbing:
 			_climbing = true
@@ -130,6 +138,9 @@ func _move(delta: float) -> void:
 		velocity.y = maxf(velocity.y, -Balance.JOGADOR.escorrega * Game.mult("escada"))
 
 	var wish := basis * Vector3(input.x, 0, input.y) * (Balance.JOGADOR.corre if run else Balance.JOGADOR.anda) * Game.mult("anda")
+	if guide != Vector3.INF:
+		var way := Vector3(guide.x - position.x, 0, guide.z - position.z)
+		wish = way.limit_length(1.0) * Balance.JOGADOR.anda * 0.7
 	var grip := 12.0 if is_on_floor() else 4.0
 	var flat := Vector3(velocity.x, 0, velocity.z).lerp(wish, 1.0 - exp(-grip * delta))
 	velocity = Vector3(flat.x, velocity.y - 14.0 * delta, flat.z)
@@ -143,7 +154,10 @@ func _move(delta: float) -> void:
 		var before := _walk
 		_walk += flat.length() * delta / 1.6
 		if int(_walk) != int(before):
-			Sfx.play("passo", 0.16)
+			if position.y > -15.0:
+				Sfx.play("passo", 0.16)
+			else:
+				Sfx.play("passo_pedra", 0.13)
 	# Segurança: nunca atravessa o fundo nem sai do quintal.
 	if position.y < -121.0 or absf(position.x) > 17.0 or absf(position.z) > 17.0:
 		to_surface()
@@ -188,7 +202,7 @@ func _land(speed: float) -> void:
 
 ## Segurar R devolve à superfície, com parte da carga perdida.
 func _rescue(delta: float) -> void:
-	if not Input.is_action_pressed("rescue") or position.y > -0.2 or riding:
+	if not Input.is_action_pressed("rescue") or position.y > -0.2 or riding or watch:
 		rescue = 0.0
 		return
 	rescue += delta / Balance.JOGADOR.segura_resgate
@@ -212,7 +226,7 @@ func _dig(delta: float) -> void:
 	var hit := terrain.raycast(from, dir, tool.alcance)
 	can_reach = hit != Vector3.INF
 	if _swing < 0.0:
-		if not Input.is_action_pressed("dig") or machines.building != "" or riding or stunned > 0.0 or _climbing:
+		if not Input.is_action_pressed("dig") or machines.building != "" or riding or stunned > 0.0 or _climbing or watch:
 			return
 		_swing = 0.0
 		_landed = false
@@ -232,6 +246,8 @@ func _strike(hit: Vector3, dir: Vector3, tool: Dictionary) -> void:
 	fx.hit(hit, -dir, Terrain.COLORS[kind], tool.raio - 0.4)
 	_shake = maxf(_shake, tool.tremor)
 	Sfx.play("pedra" if hard and tool.nivel == 1 else Game.tool, 0.5 if Game.tool != "britadeira" else 0.35)
+	if RING.has(stuff):   # cada material responde do seu jeito
+		Sfx.play(RING[stuff], 0.3 if Game.tool != "britadeira" else 0.12)
 	if Game.is_full():
 		_say_full()
 		return
@@ -252,6 +268,13 @@ func _say_full() -> void:
 	said.emit("Mochila cheia. Mande a carga pelo elevador" if machines.belt else "Mochila cheia. Suba e venda tudo na banca", 4.0)
 
 
+func _look_at(at: Vector3, delta: float) -> void:
+	var way := at - camera.global_position
+	var k := 1.0 - exp(-4.0 * delta)
+	rotation.y = lerp_angle(rotation.y, atan2(-way.x, -way.z), k)
+	pitch = lerpf(pitch, atan2(way.y, Vector2(way.x, way.z).length()), k)
+
+
 func _too_hard(stuff: String, nothing: bool) -> void:
 	if not nothing:
 		return
@@ -266,6 +289,8 @@ func _too_hard(stuff: String, nothing: bool) -> void:
 
 func _find_station() -> void:
 	near = null
+	if watch:
+		return
 	var best := -INF
 	for s in stations:
 		if not s.in_reach(position):
@@ -279,7 +304,7 @@ func _find_station() -> void:
 
 
 func _view(delta: float) -> void:
-	_shake = move_toward(_shake, 0.0, delta * 4.0)
+	_shake = maxf(move_toward(_shake, 0.0, delta * 4.0), rumble)
 	_dip = move_toward(_dip, 0.0, delta * 0.9)
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / 4.0, 0.0, 1.5) if is_on_floor() else 0.0
 	camera.position.y = Balance.JOGADOR.olhos - _dip + absf(sin(_walk * PI)) * 0.03 * moving

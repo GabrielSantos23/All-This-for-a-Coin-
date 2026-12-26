@@ -4,6 +4,7 @@ extends Node3D
 
 signal coin_fell(depth: float)
 signal discovered(id: int)
+signal cornered(coin: Node3D)   # a moeda chegou à porta gigante
 
 const SENSE := 7.0            # m para a ferramenta tremer perto de uma descoberta
 
@@ -11,7 +12,8 @@ var terrain: Terrain
 var player: Player
 var taken := {}               # id das tralhas já recolhidas
 
-var done := false
+var done: bool:                # a moeda já passou pela porta
+	get: return Game.ended
 
 var _items: Array[Dictionary] = []
 var _flying: Array[Dictionary] = []
@@ -54,6 +56,7 @@ func _ready() -> void:
 	Models.put(_coin, "moeda", Vector3.ZERO)
 	add_child(_coin)
 	_place_coin()
+	_coin.visible = not done
 	for i in Texts.ACHADOS.size():
 		if not Game.found.has(i):
 			_wonders[i] = Models.put(self, "achado%d" % (i + 1), Texts.ACHADOS[i].lugar, i * 1.3, 1.3)
@@ -94,6 +97,9 @@ func _place_coin() -> void:
 	var r := minf(Game.coin_step * 0.25, 0.9)
 	_coin.position = Vector3(cos(a) * r, -coin_depth(), 0.35 + sin(a) * r)
 	_coin.rotation = Vector3(0.4, 0, 0.5)
+	if is_last_coin():   # em pé, no adro da porta
+		_coin.position = Vector3(0, -coin_depth(), Gate.SPOT.z + 3.4)
+		_coin.rotation = Vector3.ZERO
 
 
 func _process(delta: float) -> void:
@@ -134,16 +140,16 @@ func _process(delta: float) -> void:
 	_look_for_wonders()
 	# Exposta, ou tão perto que você passaria ao lado sem ver.
 	var gap := _coin.position.distance_to(player.position + Vector3.UP * 0.8)
-	if not _coin_busy and (gap < 1.7 or gap < 4.5 and terrain.sample(_coin.position) < 110.0):
+	if not done and not _coin_busy and (gap < 1.7 or gap < 4.5 and terrain.sample(_coin.position) < 110.0):
 		_drop_coin()
 
 
 ## Quase! A moeda pula, tilinta e some mais fundo.
 func _drop_coin() -> void:
 	if is_last_coin():
-		if not done:   # a porta gigante chega na etapa 5
-			done = true
-			Game.changed.emit()
+		Game.ended = true   # salvo já: quem sair no meio volta com a porta aberta
+		Game.save()
+		cornered.emit(_coin)
 		return
 	_coin_busy = true
 	Sfx.play("moeda", 0.6)

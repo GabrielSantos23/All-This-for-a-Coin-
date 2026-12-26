@@ -30,6 +30,8 @@ func _ready() -> void:
 	# Nunca toca no jogo salvo de verdade.
 	Game.save_path = "user://teste_%d.save" % OS.get_process_id()
 	Game.erase_save()
+	Game.config_path = "user://teste_%d.cfg" % OS.get_process_id()
+	Game.load_config()   # começa nos padrões
 	_open()
 	var args := OS.get_cmdline_user_args()
 	if "ritmo" in args:
@@ -38,6 +40,8 @@ func _ready() -> void:
 		await _fps()
 	elif "quintal" in args:
 		await _yard()
+	elif "final" in args:
+		await _finale()
 	elif "maos" in args:
 		await _hands_photos()
 	elif "fotos" in args:
@@ -50,6 +54,10 @@ func _ready() -> void:
 	Game.world = Callable()
 	Game.erase_save()
 	Game.quit()
+
+
+func _exit_tree() -> void:
+	DirAccess.remove_absolute(Game.config_path)
 
 
 func _open() -> void:
@@ -306,7 +314,29 @@ func _controls() -> void:
 	await _wait(0.1)
 	_check(get_tree().paused, "Esc pausa")
 	await _shot("pausa")
+	_rects(main.hud._pause)
+	# Ajustes pelo teclado: valem na hora, ficam no arquivo e sobrevivem a uma partida nova.
+	for i in 3:
+		await _tap(KEY_DOWN)
+		await _tap(KEY_RIGHT)
+	_check(is_equal_approx(Game.volume, 0.85) and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.85), "seta muda o volume")
+	_check(is_equal_approx(Game.mouse, 1.1) and player.camera.fov == 81.0, "seta muda o mouse e o campo de visão")
+	await _tap(KEY_DOWN)
+	await _tap(KEY_ENTER)
+	_check(not Game.shake, "Enter desliga o tremor")
 	main.hud.set_paused(false)
+	Game.volume = 0.0
+	Game.fov = 80.0
+	Game.reset()
+	Game.load_config()
+	_check(is_equal_approx(Game.volume, 0.85) and Game.fov == 81.0 and not Game.shake, "os ajustes voltam do arquivo")
+	var f := FileAccess.open(Game.config_path, FileAccess.WRITE)
+	f.store_string("[ajustes]\nvolume=\"alto\"\nmouse=99\nfov=null\n")
+	f.close()
+	Game.load_config()
+	_check(Game.volume == 0.8 and Game.mouse == 3.0 and Game.fov == 80.0 and Game.shake, "ajuste estragado volta ao padrão")
+	DirAccess.remove_absolute(Game.config_path)
+	Game.load_config()
 
 
 ## Constrói as três com B e clique, anda, despacha e confere o apoio.
@@ -412,6 +442,64 @@ func _yard() -> void:
 	_check(ruin.position.y < high - 1.0 and main.decor.floating() == 0, "ruína sem chão cai %.1f m e nada flutua" % (high - ruin.position.y))
 
 
+## Da última moeda ao cartão final, e o que sobra depois.
+func _finale() -> void:
+	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true}
+	Game.tool = "britadeira"
+	Game.coin_step = Balance.MOEDA.size() - 1
+	Game.sold_kg = 512000.0
+	Game.played = 1130.0
+	Game.refresh()
+	main.finds._place_coin()
+	main.terrain.deepest = 116.0
+	player.light.show()
+	var g: Gate = main.gate
+	var hall := Vector3(0.6, -115.6, 1.8)
+	_look(hall, 0.0, 0.1)
+	await _wait(1.2)
+	await _shot("final_0_porta")
+	_check(g._open == 0.0 and not Game.ended, "a porta espera fechada")
+	_check(main.terrain.dig(Gate.SPOT + Vector3(0, -0.6, 2.0), 1.0, 50.0).is_empty(), "ninguém cava o chão da porta")
+	_check(main.machines._blocked("elevador", Vector3(2.4, -20, -5)) != "", "máquina em cima da porta: %s" % main.machines._blocked("elevador", Vector3(2.4, -20, -5)))
+	player.position = Vector3(0.3, -115.6, 0.4)
+	await _wait(0.2)
+	_check(player.watch != null and Game.ended, "chegar perto da última moeda começa o final")
+	await _tap(KEY_TAB)
+	_check(not main.hud.shop.visible, "a cena não abre a loja no meio")
+	for i in 34:
+		if main.hud._ending.visible:
+			break
+		await _shot("final_%02d" % i)
+		await _wait(0.55)
+	await _wait(0.2)
+	_check(main.hud._ending.visible and get_tree().paused and player.watch == null, "o cartão final aparece")
+	await _shot("final_cartao")
+	_rects(main.hud._ending)
+	await _tap(KEY_ENTER)
+	_check(not get_tree().paused and not main.hud._ending.visible, "Enter continua a partida")
+	var before := player.position
+	_look(before, 0.0, -0.45)
+	await _wait(0.4)
+	await _shot("final_magma")
+	Input.action_press("forward")
+	Input.action_press("run")
+	await _wait(1.5)
+	_check(player.position.y > -116.2 and player.position.z > Gate.SPOT.z + Gate.EDGE - 0.5, "ninguém cai no magma: %s" % player.position)
+	Input.action_release("run")
+	Input.action_release("forward")
+	_look(Vector3(1.0, -115.6, -10.5), PI, 0.15)
+	await _wait(0.4)
+	await _shot("final_volta")
+	_look(Vector3(0.3, -115.6, 0.5), 0.0, 0.05)
+	await _wait(0.4)
+	await _shot("final_aberta")
+	Game.save()
+	await _reopen()
+	await _wait(0.5)
+	_check(Game.ended and main.gate._open == 1.0 and not main.finds._coin.visible and player.watch == null and not main.hud._ending.visible, "reabrir mantém a porta aberta, sem repetir a cena")
+	_check(player.position.distance_to(Vector3(0.3, -116.0, 0.5)) < 0.5, "e o jogador no mesmo lugar")
+
+
 func _click_once() -> void:
 	_click(true)
 	await _wait(0.1)
@@ -514,6 +602,7 @@ func _hands_photos() -> void:
 			continue
 		Game.tool = id
 		Game.refresh()
+		player.camera.fov = Game.fov
 		_look(places[id], 0.6, -0.3)
 		player._view(0.016)
 		player.set_physics_process(false)
@@ -523,6 +612,12 @@ func _hands_photos() -> void:
 			player.hands.pose(i / 12.0, Balance.FERRAMENTAS[id].impacto, 0.0, 0.0, 0.05)
 			await _wait(0.05)
 			await _shot("mao_%s_%02d" % [id, i])
+			if i in [0, 5]:   # nos extremos do campo de visão
+				for wide: float in [70.0, 100.0]:
+					player.camera.fov = wide
+					await _wait(0.05)
+					await _shot("fov%d_%s_%d" % [wide, id, i])
+				player.camera.fov = Game.fov
 		player.set_physics_process(true)
 
 
@@ -660,6 +755,10 @@ func _fps() -> void:
 	main.terrain.stats = {"build_ms": [], "apply_ms": [], "wait_ms": []}
 	await _sample("britadeira e as três máquinas nas cavernas", 14.0)
 	_playing = false
+	main.gate._swing(1.0)
+	_look(Gate.SPOT + Vector3(0.5, 0.1, -3.5), 0.0, -0.5)
+	await _wait(1.0)
+	await _sample("na beirada do magma", 5.0)
 	for n: String in main.terrain.stats:
 		var l: Array = main.terrain.stats[n]
 		l.sort()

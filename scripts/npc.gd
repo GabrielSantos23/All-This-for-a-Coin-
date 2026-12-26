@@ -93,6 +93,8 @@ func _comment() -> void:
 
 
 func _reached(line: Dictionary) -> bool:
+	if line.has("fim"):
+		return Game.ended
 	return Game.owned.has(line.tem) if line.has("tem") else terrain.deepest >= line.fundo
 
 

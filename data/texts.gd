@@ -20,6 +20,7 @@ const VIZINHO := [
 	{"fundo": 80.0, "fala": "Ouvi sinos lá embaixo. É do seu gosto ou veio com a casa?"},
 	{"fundo": 100.0, "fala": "Alguém lá de baixo respondeu meu bom dia. Educadíssimo"},
 	{"fundo": 116.0, "fala": "O chão está quentinho. A gata não sai mais daqui"},
+	{"fim": true, "fala": "Bateu um ar quente aqui. Alguém deixou uma porta aberta?"},
 ]
 
 const MORADOR := [

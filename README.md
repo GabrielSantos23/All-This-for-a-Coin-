@@ -2,7 +2,7 @@
 
 Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Godot 4.8, GDScript.
 
-**Estado: etapa 4 de 6.** Quatro ferramentas, quatro camadas até 120 m, 22 melhorias, três máquinas, salvamento, modelos do Blender, vizinho, morador da cidade perdida e seis descobertas. Faltam a porta gigante, os ajustes de som e mouse e o `.exe`.
+**Estado: etapa 5 de 6.** Quatro ferramentas, quatro camadas até 120 m, 22 melhorias, três máquinas, salvamento, modelos do Blender, vizinho, morador da cidade perdida, seis descobertas, ambiente sonoro por camada, ajustes e o final na porta gigante. Faltam o balanceamento fino e o `.exe`.
 
 ## Jogar
 
@@ -20,7 +20,7 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 | B | construir ou mudar uma máquina de lugar; clique coloca |
 | Espaço na escada | subir (S desce, A/D solta) |
 | Segurar R no buraco | voltar ao quintal perdendo 30% da terra |
-| Esc | pausa, começar de novo, salvar e sair |
+| Esc | pausa e ajustes: volume, sensibilidade do mouse, campo de visão e tremor |
 
 ## Decisões
 
@@ -44,15 +44,21 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 - As falas ficam em `data/texts.gd`. Embaixo da terra, o vizinho grita de vez em quando.
 - Ninguém cava embaixo da casa do morador nem monta máquina em cima dela. Ruínas sem chão caem.
 - As malhas prontas entram no jogo aos poucos, até 3 ms por quadro. Entregar tudo de uma vez causava travadas de 13 ms.
+- A última moeda fica em pé a 115,8 m, na frente da porta, e não a 118 m: a porta tem 8 m e precisava do último salão inteiro.
+- Na cena final (uns 18 s), o jogador anda e olha sozinho, para ver a moeda cair. O jogo salva logo no começo dela: quem fechar no meio volta com a porta aberta. Depois do cartão final, a partida continua.
+- Uma parede invisível na beirada impede cair no magma. Ninguém cava o chão da porta nem monta máquina em cima dela.
+- Os ajustes ficam em `user://ajustes.cfg`, fora do jogo salvo, e sobrevivem a "Começar de novo". Valor estragado volta ao padrão.
+- Cada camada tem seu som de fundo, misturado pela profundidade. A música é o radinho do vizinho e só se ouve perto do muro.
 - Preços: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
 
 ## Medidas (RX 6500 XT, 1080p, sem vsync)
 
 | O quê | Resultado |
 |---|---|
-| Quintal parado | 409 FPS |
-| Britadeira na terra, 10 s | 323 FPS, pior quadro 9,1 ms |
-| Britadeira e as três máquinas nas cavernas, 14 s | 387 FPS, pior quadro 18,7 ms (4 de 5.413 passaram de 16,7 ms) |
+| Quintal parado | 412 FPS |
+| Britadeira na terra, 10 s | 318 FPS, pior quadro 9,1 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 373 FPS, pior quadro 19,0 ms (6 de 5.215 passaram de 16,7 ms) |
+| Beirada do magma, 5 s | 483 FPS, pior quadro 5,1 ms |
 | Salvar (thread principal) | 0,08 ms |
 | Refazer um bloco (outra thread, golpe de 1,5 m) | média 2,3 ms, máximo 7,4 ms |
 | Aplicar as malhas (thread principal) | média 1,8 ms, máximo 4,9 ms |
@@ -71,9 +77,9 @@ Robô rápido, sem hesitar. O lento cava metade do tempo e demora mais na loja. 
 | Britadeira | 6 min 37 s | 8 min 45 s |
 | Broca automática | 8 min 32 s | 10 min 52 s |
 | Broca nervosa (última) | 9 min 55 s | 13 min 27 s |
-| Fim da simulação, 119 m | 12 min 12 s | 14 min 33 s |
+| Última moeda, 115,8 m | 11 min 21 s a 12 min 42 s | 14 min 41 s a 14 min 45 s |
 
-A meta é até 90 s entre compras. Maior espera: 53 s no rápido; no lento, 72, 68 e 100 s em três rodadas. A de 100 s (a da tabela) veio de três resgates seguidos do robô, que se enrosca na escada. Rever na etapa 6.
+A tabela é da etapa 4; a última linha, da etapa 5. A meta é até 90 s entre compras. Nas duas rodadas de cada robô da etapa 5, a maior espera foi de 64 e 103 s no rápido e de 96 e 131 s no lento, quase sempre na última compra, a broca nervosa. O robô também se enrosca na escada e precisa de resgate. Rever os dois na etapa 6.
 
 ## Modelos
 
@@ -90,6 +96,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 
 - `tests/run.sh`: controles com teclas reais, máquinas e salvamento
 - `tests/run.sh quintal`: vizinho, morador, descobertas, estante e ruínas
+- `tests/run.sh final`: da última moeda ao cartão final, e reabrir depois
 - `tests/run.sh maos [ferramenta]`: o golpe de cada ferramenta em 12 quadros
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
 - `tests/run.sh ritmo [lento]`: tempo até cada compra

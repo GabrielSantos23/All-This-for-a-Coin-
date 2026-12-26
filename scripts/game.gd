@@ -14,13 +14,20 @@ var bag := {}                # material -> kg
 var trinkets := {}           # tralha -> quantidade
 var owned := {}              # id da melhoria -> true
 var tool := "colher"
-var shake := true
+var ended := false           # a moeda passou pela porta gigante
 var coin_step := 0
 var layer := 0               # camada mais funda já visitada
 var sold_kg := 0.0
 var found := {}              # descoberta (0 a 5) -> true
 var heard := {}              # fala do vizinho -> já dita
 var played := 0.0            # segundos de jogo
+
+## Ajustes de quem joga: ficam fora do jogo salvo e sobrevivem a "Começar de novo".
+var volume := 0.8
+var mouse := 1.0             # multiplica a sensibilidade
+var fov := 80.0
+var shake := true
+var config_path := "user://ajustes.cfg"
 
 var save_path := "user://buraco.save"   # os testes trocam, para não tocar no jogo salvo
 var world: Callable                     # devolve o estado do buraco para salvar
@@ -31,6 +38,31 @@ var _saving := -1
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	load_config()
+
+
+func load_config() -> void:
+	var c := ConfigFile.new()
+	c.load(config_path)   # sem arquivo, valem os padrões
+	volume = _between(c, "volume", 0.8, 0.0, 1.0)
+	mouse = _between(c, "mouse", 1.0, 0.2, 3.0)
+	fov = _between(c, "fov", 80.0, 70.0, 100.0)
+	shake = c.get_value("ajustes", "tremor", true) == true
+	AudioServer.set_bus_volume_linear(0, volume)
+
+
+func _between(c: ConfigFile, key: String, normal: float, low: float, high: float) -> float:
+	var v: Variant = c.get_value("ajustes", key, normal)
+	return clampf(v, low, high) if (v is float or v is int) and is_finite(v) else normal
+
+
+func save_config() -> void:
+	var c := ConfigFile.new()
+	for k: Array in [["volume", volume], ["mouse", mouse], ["fov", fov], ["tremor", shake]]:
+		c.set_value("ajustes", k[0], k[1])
+	var error := c.save(config_path)
+	if error != OK:
+		push_error("Não deu para salvar os ajustes: %s" % error_string(error))
 
 
 func _process(delta: float) -> void:
@@ -49,6 +81,7 @@ func reset() -> void:
 	owned = {}
 	tool = "colher"
 	coin_step = 0
+	ended = false
 	layer = 0
 	sold_kg = 0.0
 	found = {}
@@ -66,6 +99,7 @@ func refresh() -> void:
 ## Salva, para os sons e espera a thread de áudio soltá-los, senão o Godot acusa vazamento.
 func quit() -> void:
 	save()
+	save_config()
 	wait_save()
 	get_tree().paused = true
 	Sfx.stop_all()
@@ -180,6 +214,13 @@ func why_not(id: String) -> String:
 	return "caro" if money < m.custo else ""
 
 
+func spent() -> float:
+	var total := 0.0
+	for id: String in owned:
+		total += Balance.MELHORIAS[id].custo
+	return total
+
+
 ## A melhoria mais barata ao alcance; "" quando acabou.
 func next_offer() -> String:
 	var best := ""
@@ -214,7 +255,7 @@ func save() -> void:
 		return
 	wait_save()
 	var data := {"versao": SAVE_VERSION, "dinheiro": money, "mochila": bag.duplicate(), "tralhas": trinkets.duplicate(), "melhorias": owned.keys(),
-		"ferramenta": tool, "tremor": shake, "moeda": coin_step, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys()}
+		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys()}
 	var now: Dictionary = world.call()
 	# O que ainda está voando até o jogador já conta.
 	for kind: String in now.voando:
@@ -268,8 +309,8 @@ func load_save() -> Dictionary:
 				owned[id] = true
 		if data.ferramenta == "colher" or owned.has(data.ferramenta):
 			tool = data.ferramenta
-		shake = data.tremor
 		coin_step = clampi(data.moeda, 0, Balance.MOEDA.size() - 1)
+		ended = data.get("terminou", false)   # jogos salvos até a etapa 4 não têm
 		layer = data.camada
 		sold_kg = data.vendido
 		played = data.tempo
@@ -289,7 +330,7 @@ func _read(path: String) -> Dictionary:
 	if f == null or f.get_length() == 0:
 		return {}
 	var data: Variant = f.get_var()
-	if data is Dictionary and data.get("versao") == SAVE_VERSION and data.has_all(["dinheiro", "mochila", "tralhas", "melhorias", "ferramenta", "tremor", "moeda", "camada", "vendido", "tempo", "mundo"]):
+	if data is Dictionary and data.get("versao") == SAVE_VERSION and data.has_all(["dinheiro", "mochila", "tralhas", "melhorias", "ferramenta", "moeda", "camada", "vendido", "tempo", "mundo"]):
 		return data
 	return {}
 

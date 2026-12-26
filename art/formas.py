@@ -36,6 +36,7 @@ CORES = {
     "carvao": ("33304A", 0, 0), "carvao2": ("5A5678", 0.0, 0), "cobre": ("FF8A47", 0.0, 0), "azinhavre": ("4FA88F", 0, 0), "ferro": ("D2614C", 0.0, 0), "ferro2": ("9E4440", 0.0, 0),
     "cristal": ("63E3F0", 0, 0.9), "cristal2": ("2FB3D6", 0, 0.6), "pedra": ("8592B8", 0, 0), "rocha": ("7D62AE", 0, 0), "geodo": ("B06BF0", 0, 0.9),
     "talo": ("E4DDC4", 0, 0), "cogumelo_verde": ("3CE8BE", 0, 1.6), "cogumelo_roxo": ("8C7BFF", 0, 1.6), "lamela": ("C9FFF0", 0, 0.7),
+    "basalto": ("4A3040", 0, 0), "basalto2": ("633A42", 0, 0), "magma": ("FF7A1E", 0, 1.6),
     "calcario": ("DCC27E", 0, 0), "calcario2": ("BB9F5E", 0, 0), "ladrilho": ("3FA39C", 0, 0), "osso": ("DCCFAC", 0, 0), "minhoca": ("DE7378", 0, 0), "garrafa": ("3E9A63", 0.1, 0),
 }
 

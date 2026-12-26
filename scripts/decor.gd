@@ -24,7 +24,7 @@ var _ores := {}            # fatia -> [[MultiMesh, índice, lugar]]
 func _ready() -> void:
 	for h in Terrain.HALLS.size():
 		for i in RUINS.size():
-			if h == 0 and i in [2, 6]:   # ali mora alguém
+			if h == 0 and i in [2, 6] or h == 2 and i == 2:   # ali mora alguém; no último, fica a porta
 				continue
 			var r: Array = RUINS[i]
 			var flip := -1.0 if h == 1 else 1.0

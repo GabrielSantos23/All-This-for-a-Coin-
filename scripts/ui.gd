@@ -79,7 +79,22 @@ static func theme() -> Theme:
 		focus.set_border_width_all(6)
 		focus.border_color = INK
 		th.set_stylebox("focus", kind, focus)
+	var groove := inked(box(Color("e9d3a8"), 8, 0, 0), 3)
+	groove.content_margin_top = 8
+	groove.content_margin_bottom = 8
+	th.set_stylebox("slider", "HSlider", groove)
+	var filled := inked(box(Color("e07a3a"), 8, 0, 0), 3)
+	th.set_stylebox("grabber_area", "HSlider", filled)
+	th.set_stylebox("grabber_area_highlight", "HSlider", filled)
+	th.set_icon("grabber", "HSlider", _knob(ACTION, 3))
+	th.set_icon("grabber_highlight", "HSlider", _knob(Color("ffe08a"), 6))
 	return th
+
+
+static func _knob(color: Color, ink: int) -> ImageTexture:
+	var img := Image.new()
+	img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="%.1f" fill="#%s" stroke="#%s" stroke-width="%d"/></svg>' % [16.0 - ink / 2.0, color.to_html(false), INK.to_html(false), ink])
+	return ImageTexture.create_from_image(img)
 
 
 static func primary(b: Button) -> Button:

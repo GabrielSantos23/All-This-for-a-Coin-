@@ -10,7 +10,7 @@ import bpy
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 sys.dont_write_bytecode = True
-TODOS = ["ferramentas", "quintal", "gente", "maquinas", "fundo"]
+TODOS = ["ferramentas", "quintal", "gente", "maquinas", "fundo", "porta"]
 for n in ["formas"] + TODOS:
     sys.modules.pop(n, None)
 import formas
@@ -22,9 +22,9 @@ for linha, nome in enumerate(TODOS):
     formas.Modelo.todos.clear()
     importlib.import_module(nome)
     x = 0.0
-    passo = {"ferramentas": 1.2, "quintal": 6.0, "gente": 2.5, "maquinas": 4.0, "fundo": 1.6}[nome]
+    passo = {"ferramentas": 1.2, "quintal": 6.0, "gente": 2.5, "maquinas": 4.0, "fundo": 1.6, "porta": 30.0}[nome]
     for m in formas.Modelo.todos:
-        total[m.nome] = m.gravar((x, [0, 8, 24, 30, 36][linha]))
+        total[m.nome] = m.gravar((x, [0, 8, 24, 30, 36, 70][linha]))
         x += passo
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(AQUI, "modelos.blend"))
 print("triângulos:", total)

@@ -1,5 +1,5 @@
-"""Gera os sons do jogo por código e trata com FFmpeg. Uso: python tools/make_sounds.py"""
-import subprocess, tempfile, wave
+"""Gera os sons do jogo por código e trata com FFmpeg. Uso: python tools/make_sounds.py [nomes]"""
+import subprocess, sys, tempfile, wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -73,7 +73,147 @@ def talk():
     return out
 
 
+def loop(x, fade=1.5):
+    """Emenda o fim no começo, para repetir sem estalo."""
+    n = int(SR * fade)
+    k = np.sqrt(np.linspace(0, 1, n))
+    out = x[:-n].copy()
+    out[:n] = out[:n] * k + x[-n:] * k[::-1]
+    return out
+
+
+def band(sec, lo, hi, seed):
+    """Ruído só entre duas frequências."""
+    f = np.fft.rfft(noise(sec, seed))
+    hz = np.fft.rfftfreq(int(SR * sec), 1 / SR)
+    x = np.fft.irfft(f * np.exp(-((np.log(np.maximum(hz, 1)) - np.log((lo * hi) ** 0.5)) / np.log(hi / lo) * 2) ** 2), int(SR * sec))
+    return x / np.abs(x).max()
+
+
+def sway(sec, period, seed): return 0.6 + 0.4 * np.sin(2 * np.pi * t(sec) / period + seed)
+
+
+def put(out, x, at, gain=1.0):
+    """Soma um som no lugar; o que passa do fim volta ao começo."""
+    s = int(SR * at)
+    np.add.at(out, np.arange(s, s + x.size) % out.size, x * gain)
+
+
+def drip(f): return np.sin(2 * np.pi * np.cumsum(f * (1 + 0.5 * np.exp(-t(0.25) * 60))) / SR) * np.exp(-t(0.25) * 26)
+
+
+def birds():
+    sec, r = 21.5, np.random.default_rng(3)
+    out = loop(band(sec, 250, 1200, 21) * sway(sec, 7, 1)) * 0.13
+    for _ in range(13):   # cada passarinho repete seu motivo
+        at, f, n = r.uniform(0, 20), r.uniform(2300, 4300), r.integers(2, 6)
+        for i in range(n):
+            x = t(0.09)
+            put(out, np.sin(2 * np.pi * np.cumsum(f * (1 + 0.16 * np.sin(x * r.uniform(30, 60)))) / SR) * np.sin(np.pi * x / 0.09) ** 2, at + i * 0.13, r.uniform(0.06, 0.2))
+    return out
+
+
+def shaft():
+    sec, r = 17.5, np.random.default_rng(4)
+    out = loop(band(sec, 60, 240, 22) * sway(sec, 8, 0) + band(sec, 400, 900, 23) * sway(sec, 5.3, 2) * 0.15)
+    for _ in range(6): put(out, grains(0.5, 12, 400, int(r.integers(99))), r.uniform(0, 16), 0.12)
+    return out
+
+
+def cave():
+    sec, r = 21.5, np.random.default_rng(5)
+    x = t(sec)
+    out = loop(band(sec, 90, 320, 24) * sway(sec, 9, 1) * 0.5 + sum(np.sin(2 * np.pi * f * x + i) * sway(sec, 6 + i * 1.7, i) for i, f in enumerate([220, 329.6, 440, 659.3])) * 0.05)
+    for _ in range(16):
+        at, f = r.uniform(0, 20), r.uniform(700, 1900)
+        for e in range(3): put(out, drip(f), at + e * 0.21, 0.28 * 0.4 ** e)
+    return out
+
+
+def city():
+    sec = 21.5
+    x = t(sec)
+    choir = sum(np.sin(2 * np.pi * f * (1 + 0.003 * np.sin(2 * np.pi * 4.5 * x + i)) * 1.0 * x + i) / (1 + i * 0.3) * sway(sec, 7 + i * 1.3, i * 2) for i, f in enumerate([110, 164.8, 220, 261.6, 329.6]))
+    out = loop(choir * 0.16 + band(sec, 70, 200, 26) * 0.45)
+    for at in (3, 12.5): put(out, tone([523, 1318, 2100], 3.0, 1.6), at, 0.1)
+    return out
+
+
+def lava():
+    sec, r = 13.5, np.random.default_rng(6)
+    out = loop(band(sec, 35, 130, 27) * sway(sec, 4, 0) + band(sec, 200, 700, 28) * 0.15)
+    for _ in range(30): put(out, thump(0.3, r.uniform(160, 320), 60, 14), r.uniform(0, 12), r.uniform(0.1, 0.3))
+    return out
+
+
+def door():
+    """Pedra pesada raspando, com gemido de dobradiça."""
+    sec = 5.5
+    x = t(sec)
+    env = np.minimum(x * 3, 1) * np.minimum((sec - x) * 1.4, 1)
+    scrape = band(sec, 50, 260, 31) * (0.7 + 0.3 * np.sign(np.sin(2 * np.pi * 9 * x + 2 * np.sin(x * 3)))) + grains(sec, 420, 900, 32) * 0.35
+    f = 95 + 34 * np.sin(x * 1.7) + 12 * np.sin(x * 5)
+    hinge = sum(np.sin(2 * np.pi * np.cumsum(f * k) / SR) / k for k in range(1, 9)) * (0.5 + 0.5 * np.sin(x * 21) ** 2)
+    out = (scrape + hinge * 0.16) * env
+    put(out, thump(1.2, 90, 32, 4), 0.02, 1.0)
+    return out
+
+
+def quake(): return (band(3.0, 28, 95, 33) + band(3.0, 120, 400, 34) * 0.2) * np.minimum(t(3.0) * 4, 1) * np.exp(-t(3.0) * 1.0)
+def crystal(): return tone([2350, 3520, 4700, 6270], 0.5, 11) + grains(0.5, 10, 250, 35) * 0.3
+def ore(): return tone([1180, 1770, 2890], 0.35, 16) + noise(0.35, 36) * np.exp(-t(0.35) * 70) * 0.5
+def tile(): return tone([930, 1910, 3300], 0.16, 45) + grains(0.35, 18, 380, 37)[:int(SR * 0.16)] * 0.9
+def step_stone(): return noise(0.12, 38) * np.exp(-((t(0.12) - 0.02) / 0.013) ** 2) + tone([420, 910], 0.12, 60) * 0.4
+
+
+def pluck(f, sec, seed=1, bright=0.5):
+    """Corda beliscada (Karplus-Strong), um período por vez."""
+    n = int(SR / f)
+    y = np.random.default_rng(seed).uniform(-1, 1, n)
+    for _ in range(int(3 * (1 - bright))): y = (y + np.roll(y, 1)) / 2
+    out = [y]
+    for _ in range(int(sec * f)):
+        y = (y + np.roll(y, 1)) / 2 * 0.996
+        out.append(y)
+    x = np.concatenate(out)[:int(SR * sec)]
+    return x * np.minimum(np.arange(x.size)[::-1] / 2000, 1)
+
+
+NOTE = lambda n: 440 * 2 ** ((n - 69) / 12)   # número MIDI -> Hz
+
+
+def radio():
+    """O radinho do vizinho: violão, baixo e chocalho num sambinha preguiçoso de 16 compassos."""
+    beat = 60 / 92
+    out = np.zeros(int(SR * beat * 64))
+    chords = [(48, 64, 67, 71), (45, 64, 67, 72), (50, 65, 69, 72), (43, 65, 71, 74)] * 2 + [(53, 64, 69, 72), (52, 62, 67, 71), (50, 65, 69, 72), (43, 65, 71, 76)] * 2
+    tune = [(0, 76, 1), (1.5, 74, .5), (2, 71, 1), (3.5, 72, .5), (4, 72, 1.5), (6, 69, 1), (7, 67, 1), (8, 69, 1), (9.5, 72, .5), (10, 74, 1), (11.5, 77, .5), (12, 74, 2.5)]
+    tune2 = [(0, 81, 1), (1.5, 79, .5), (2, 76, 1.5), (4, 79, 1), (5.5, 76, .5), (6, 74, 1.5), (8, 72, .5), (8.5, 74, .5), (9, 77, 1), (10.5, 76, .5), (11, 74, 1), (12, 71, 1), (13, 74, .5), (13.5, 72, 2)]
+    for bar, (low, *high) in enumerate(chords):
+        b = bar * 4
+        for at, n in ((0, low), (1.5, low + 7), (2, low + (12 if low < 48 else 7)), (3.5, low)):
+            put(out, pluck(NOTE(n), 0.9, bar, 0.1), (b + at) * beat, 0.8)
+        for at in (0.5, 1, 1.75, 2.5, 3, 3.75):
+            for i, n in enumerate(high): put(out, pluck(NOTE(n), 0.55, bar * 7 + i, 0.4), (b + at) * beat + i * 0.007, 0.26)
+        for k in range(8): put(out, noise(0.05, k) * np.exp(-t(0.05) * 90), (b + k / 2) * beat, 0.09 if k % 2 else 0.05)
+    for start, line in ((0, tune), (16, tune), (32, tune2), (48, tune2)):
+        for at, n, d in line: put(out, pluck(NOTE(n), 0.35 + d * beat, n, 0.7), (start + at) * beat, 0.6)
+    return out
+
+
+def ending():
+    out = np.zeros(int(SR * 4.5))
+    for i, n in enumerate((55, 60, 64, 67, 72, 76, 79)):
+        put(out[:], tone([NOTE(n), NOTE(n) * 2, NOTE(n) * 3], 2.6, 1.8), 0.13 * i, 0.5)
+    put(out, thump(1.5, 80, 36, 3), 0.0, 1.2)
+    return out
+
+
+# Os contínuos saem com a mesma sonoridade; o jogo só mexe no volume.
+LOOPS = {"radio": (radio, "highpass=70,lowpass=8000"), "ar_quintal": (birds, "highpass=150"), "ar_pedra": (shaft, "lowpass=2500"), "ar_caverna": (cave, "lowpass=6000"), "ar_cidade": (city, "lowpass=5000"), "ar_magma": (lava, "lowpass=3000")}
 SOUNDS = {
+    "porta": (door, "lowpass=5000"), "tremor": (quake, "lowpass=900"), "final": (ending, "aecho=0.8:0.6:120|260:0.3|0.2"),
+    "cristal": (crystal, "highpass=900,aecho=0.8:0.5:50|110:0.3|0.15"), "metal": (ore, "highpass=500"), "ladrilho": (tile, "highpass=350"), "passo_pedra": (step_stone, "highpass=250,lowpass=5000"),
     "fala": (talk, "highpass=120,lowpass=4200"),
     "colher": (spoon, "highpass=300"), "pa": (shovel, "lowpass=5000"), "pedra": (stone, "highpass=400"),
     "picareta": (pick, "lowpass=7000"), "britadeira": (hammer, "lowpass=5000"), "motor": (motor, "lowpass=900"), "clique": (click, "highpass=500"),
@@ -83,18 +223,31 @@ SOUNDS = {
 }
 
 
+def gain_for(raw):
+    """Volume que leva um contínuo a -22 LUFS. Só ganho: um filtro mudaria a emenda."""
+    log = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(raw), "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
+    return -22.0 - float(log.rsplit("I:", 1)[1].split("LUFS")[0])
+
+
 def render(item):
     name, (make, filt) = item
     x = make()
     x = x / np.abs(x).max() * 0.8
+    if name in LOOPS:   # o filtro roda em três voltas e guarda a do meio: a emenda continua limpa
+        size = x.size
+        x = np.tile(x, 3)
     with tempfile.TemporaryDirectory() as d:
         raw = Path(d) / "a.wav"
         with wave.open(str(raw), "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
             w.writeframes((x * 32767).astype("<i2").tobytes())
+        if name in LOOPS:
+            filt += f",atrim=start_sample={size}:end_sample={size * 2},asetpts=N/SR/TB,volume={gain_for(raw):.1f}dB,alimiter=limit=0.8:level=0"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af", filt, "-c:a", "libvorbis", str(OUT / f"{name}.ogg")], check=True)
 
 
+only = set(sys.argv[1:])   # nomes soltos refazem só esses
+todo = [i for i in (SOUNDS | LOOPS).items() if not only or i[0] in only]
 with ThreadPoolExecutor(6) as pool:
-    list(pool.map(render, SOUNDS.items()))
-print(len(SOUNDS), "sons")
+    list(pool.map(render, todo))
+print(len(todo), "sons")

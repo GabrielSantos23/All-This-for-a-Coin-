@@ -84,6 +84,12 @@ func _noise(noise_seed: int, frequency: float) -> FastNoiseLite:
 
 ## Salões com colunas e muros quebrados de ladrilho.
 func _carve_city(i: int, x: int, z: int, h: float) -> void:
+	# Vão da porta gigante (gate.gd) e um adro livre na frente dela.
+	var side := absf(x * CELL - 8.0)
+	if h > HALLS[2].y and h <= HALLS[2].x and (z < 3 and side <= 3.5 and h < -108.0 or z >= 3 and z < 12 and side <= 5.0):
+		density[i] = 0
+		kinds[i] = 9
+		return
 	if x < 3 or z < 3 or x > NX - 4 or z > NX - 4:
 		return
 	for hall: Vector2 in HALLS:

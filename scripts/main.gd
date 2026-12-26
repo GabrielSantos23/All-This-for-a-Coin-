@@ -20,6 +20,7 @@ var machines := Machines.new()
 var decor := Decor.new()
 var shelf := Shelf.new()
 var fx := Fx.new()
+var gate := Gate.new()
 var hud := Hud.new()
 
 var _env := Environment.new()
@@ -70,12 +71,18 @@ func _ready() -> void:
 	decor.player = player
 	add_child(decor)
 	decor.settle(machines)
+	gate.terrain = terrain
+	gate.player = player
+	add_child(gate)
 	machines.home = decor.home
 	var neighbor := Npc.make(self, "vizinho", Vector3(-17.75, 0.35, -6.0), PI / 2.0, player, terrain)
 	player.stations.append(neighbor)
 	finds.terrain = terrain
 	finds.player = player
 	add_child(finds)
+	finds.cornered.connect(gate.play)
+	gate.said.connect(func(text: String, seconds: float) -> void: hud.say(text, seconds))
+	gate.finished.connect(func() -> void: hud.show_ending())
 	hud.player = player
 	hud.finds = finds
 	for who: Node in [neighbor, decor.resident, shelf]:
@@ -93,6 +100,8 @@ func _process(delta: float) -> void:
 	var depth := -player.position.y
 	_light(depth, 1.0 - exp(-3.0 * delta))
 	var layer := Hud.layer_at(depth)
+	Sfx.breathe(depth, gate.heat)
+	fx.breathe(player.position, layer)
 	if layer > Game.layer:
 		Game.layer = layer
 		hud.say(Balance.CAMADAS[layer].fala, 6.0)
@@ -195,6 +204,17 @@ func _build_yard() -> void:
 		Shape.solid(self, Vector3(0.6, 3, 0.6), t[1] + Vector3.UP * 1.5)
 	for t: Array in [["arvore", Vector3(-8, 0, -23), 1.5], ["bananeira", Vector3(3, 0, -20.5), 1.5], ["arvore", Vector3(23, 0, -4), 1.7], ["arvore", Vector3(-23, 0, 10), 1.4], ["bananeira", Vector3(20.5, 0, 8), 1.6]]:
 		Models.put(self, t[0], t[1], t[2] * 5.0, t[2])
+	# O radinho do vizinho, em cima do muro.
+	var radio := Sfx.loop_3d("radio")
+	radio.stream_paused = false
+	radio.position = Vector3(-17.0, 2.2, -3.9)
+	radio.volume_linear = 0.7
+	add_child(radio)
+	Shape.add(radio, Shape.box(Vector3(0.18, 0.32, 0.56)), Shape.mat(Color(0.9, 0.3, 0.25)), Vector3(0, 0.1, 0))
+	for z: float in [-0.15, 0.15]:
+		Shape.add(radio, Shape.rod(0.1, 0.1, 0.04, 14), Shape.mat(Color(0.98, 0.9, 0.72)), Vector3(0.1, 0.08, z), Vector3(0, 0, PI / 2.0))
+		Shape.add(radio, Shape.rod(0.045, 0.045, 0.05, 10), Shape.mat(Color(0.2, 0.13, 0.12)), Vector3(0.11, 0.08, z), Vector3(0, 0, PI / 2.0))
+	Shape.add(radio, Shape.rod(0.012, 0.012, 0.6, 5), Shape.mat(Color(0.75, 0.78, 0.85)), Vector3(0, 0.5, 0.33), Vector3(0.4, 0, 0))
 	Models.put(self, "varal", Vector3(-7.4, 0, 13.4), PI)
 	Models.put(self, "gnomo", Vector3(-3.6, 0, 9.3), PI - 0.3, 1.1)
 	for t: Array in [["churrasqueira", Vector3(7.6, 0, 14.2), 0.4, Vector3(0.9, 1.2, 0.9)], ["cadeira", Vector3(5.6, 0, 13.4), 2.6, Vector3(0.6, 0.9, 0.6)], ["casinha", Vector3(14.6, 0, 3.0), -PI / 2.0, Vector3(1.2, 1.3, 1.2)]]:

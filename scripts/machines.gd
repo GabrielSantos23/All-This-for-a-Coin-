@@ -134,6 +134,8 @@ func _blocked(id: String, at: Vector3) -> String:
 			return "Muito perto %s" % ("da broca" if id == "elevador" else "do elevador")
 	if Vector2(home.x - at.x, home.z - at.z).length() < CLEAR:
 		return "Tem gente morando aí embaixo"
+	if absf(at.x) < 6.0 and at.z < Gate.SPOT.z + 4.0:
+		return "Tem algo grande lá embaixo. Escolha outro canto"
 	if id == "broca" and Vector2(player.position.x - at.x, player.position.z - at.z).length() < 1.3:
 		return "Dê um passo para trás"
 	return ""

@@ -46,7 +46,10 @@ var _card_who := Ui.label("", 22, Ui.INK, 800)
 var _card_text := Ui.label("", 26, Ui.INK, 600)
 var _card_tween: Tween
 var _reticle := Control.new()
-var _pause := Control.new()
+var _pause: Control
+var _ending: Control
+var _ending_rows := GridContainer.new()
+var _keep: Button
 var _resume := Button.new()
 var _wipe := Button.new()
 var _wipe_sure := false
@@ -104,9 +107,11 @@ func _ready() -> void:
 
 	_root.add_child(shop)
 	_build_pause()
+	_build_ending()
 	Game.shop_opened.connect(shop.open_shop)
 	Game.changed.connect(_refresh)
 	Game.bought.connect(_on_bought)
+	Game.sold.connect(func(_v: float, _kg: float) -> void: _pop(_money))
 	Game.sold.connect(func(v: float, kg: float) -> void: say("Vendeu %s kg por %s. Tem gente para tudo" % [Game.milhar(kg), Game.reais(v)], 4.0))
 	player.said.connect(say)
 	finds.coin_fell.connect(func(_d: float) -> void: say(COIN_LINES[(Game.coin_step - 1) % COIN_LINES.size()], 4.0))
@@ -133,30 +138,73 @@ func _corner(preset: Control.LayoutPreset, content: Array) -> PanelContainer:
 	return p
 
 
-func _build_pause() -> void:
-	_pause.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_pause.hide()
-	_root.add_child(_pause)
+## Tela que cobre o jogo: devolve [tela, coluna do cartão].
+func _build_screen(heading: String) -> Array:
+	var screen := Control.new()
+	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen.hide()
+	_root.add_child(screen)
 	var shade := ColorRect.new()
 	shade.color = Color(0.09, 0.06, 0.03, 0.6)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_pause.add_child(shade)
+	screen.add_child(shade)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_pause.add_child(center)
+	screen.add_child(center)
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", Ui.sticker(Ui.PAPER, 20, 32, 32))
 	center.add_child(panel)
 	var col := VBoxContainer.new()
-	col.custom_minimum_size.x = 360
+	col.custom_minimum_size.x = 440
 	col.add_theme_constant_override("separation", 12)
 	panel.add_child(col)
-	var title := Ui.label("Jogo pausado", 40, Ui.INK, 800)
+	var title := Ui.label(heading, 40, Ui.INK, 800)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
+	return [screen, col]
+
+
+func _button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(action)
+	return b
+
+
+## Nome com o valor em cima da barra; vale na hora, sem confirmar.
+func _slider(col: Control, low: float, high: float, step: float, value: float, text: Callable, apply: Callable) -> void:
+	var group := VBoxContainer.new()
+	group.add_theme_constant_override("separation", 0)
+	var l := Ui.label(text.call(value), 22, Ui.INK, 700)
+	var s := HSlider.new()
+	s.min_value = low
+	s.max_value = high
+	s.step = step
+	s.value = value
+	s.custom_minimum_size.y = 44
+	s.value_changed.connect(func(v: float) -> void:
+		apply.call(v)
+		l.text = text.call(v))
+	group.add_child(l)
+	group.add_child(s)
+	col.add_child(group)
+
+
+func _build_pause() -> void:
+	var made := _build_screen("Jogo pausado")
+	_pause = made[0]
+	var col: VBoxContainer = made[1]
 	_resume.text = "Continuar"
 	_resume.pressed.connect(set_paused.bind(false))
 	col.add_child(Ui.primary(_resume))
+	_slider(col, 0.0, 1.0, 0.05, Game.volume, func(v: float) -> String: return "Volume: %d%%" % roundi(v * 100.0), func(v: float) -> void:
+		Game.volume = v
+		AudioServer.set_bus_volume_linear(0, v)
+		Sfx.play("moeda", 0.3))
+	_slider(col, 0.2, 3.0, 0.1, Game.mouse, func(v: float) -> String: return "Sensibilidade do mouse: %d%%" % roundi(v * 100.0), func(v: float) -> void: Game.mouse = v)
+	_slider(col, 70.0, 100.0, 1.0, Game.fov, func(v: float) -> String: return "Campo de visão: %d graus" % roundi(v), func(v: float) -> void:
+		Game.fov = v
+		player.camera.fov = v)
 	var shake := CheckButton.new()
 	var name_shake := func() -> void: shake.text = "Tremor da câmera: %s" % ("ligado" if Game.shake else "desligado")
 	name_shake.call()
@@ -165,12 +213,52 @@ func _build_pause() -> void:
 		Game.shake = on
 		name_shake.call())
 	col.add_child(shake)
+	col.add_child(_button("Salvar e sair", Game.quit))
 	_wipe.pressed.connect(_restart)
+	_wipe.add_theme_stylebox_override("normal", Ui.box(Color.TRANSPARENT, 12, 24, 8))   # apaga tudo: fica discreto
 	col.add_child(_wipe)
-	var quit := Button.new()
-	quit.text = "Salvar e sair"
-	quit.pressed.connect(Game.quit)
-	col.add_child(quit)
+
+
+func _build_ending() -> void:
+	var made := _build_screen("Sua moeda caiu no magma")
+	_ending = made[0]
+	var col: VBoxContainer = made[1]
+	var next := Ui.label("Próxima camada: magma. Em breve", 24, Ui.INK, 700)
+	next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(next)
+	_ending_rows.columns = 2
+	_ending_rows.add_theme_constant_override("h_separation", 24)
+	_ending_rows.add_theme_constant_override("v_separation", 8)
+	col.add_child(_ending_rows)
+	_keep = _button("Continuar cavando", _close_ending)
+	col.add_child(Ui.primary(_keep))
+	col.add_child(_button("Salvar e sair", Game.quit))
+
+
+## O balanço da história, em números que ninguém pediu.
+func show_ending() -> void:
+	shop.close_shop()
+	Ui.clear(_ending_rows)
+	for r: Array in [["Tempo de jogo", "%d min" % maxi(roundi(Game.played / 60.0), 1)], ["Fundo do buraco", Game.metros(player.terrain.deepest)], ["Terra vendida", "%s toneladas" % Game.milhar(Game.sold_kg / 1000.0)],
+			["Gasto em melhorias", Game.reais(Game.spent())], ["Valor da moeda", Game.reais(1.0)]]:
+		var name_label := Ui.label(r[0], 22, Ui.SOFT, 600)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_ending_rows.add_child(name_label)
+		var value := Ui.label(r[1], 22, Ui.INK, 800)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_ending_rows.add_child(value)
+	Game.save()
+	get_tree().paused = true
+	_ending.show()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_keep.grab_focus()
+
+
+func _close_ending() -> void:
+	_ending.hide()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	say("A moeda se foi. O buraco continua seu", 5.0)
 
 
 ## Pede um segundo clique: apaga o buraco inteiro.
@@ -181,6 +269,7 @@ func _restart() -> void:
 		return
 	Game.world = Callable()
 	Game.erase_save()
+	Game.save_config()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -190,6 +279,8 @@ func set_paused(on: bool) -> void:
 	_wipe.text = "Começar de novo"
 	if on:
 		Game.save()
+	else:
+		Game.save_config()
 	get_tree().paused = on
 	_pause.visible = on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
@@ -205,9 +296,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause"):
+	if _ending.visible:
+		if event.is_action_pressed("pause"):
+			_close_ending()
+	elif event.is_action_pressed("pause"):
 		set_paused(not get_tree().paused)
-	elif event.is_action_pressed("shop") and not get_tree().paused:
+	elif event.is_action_pressed("shop") and not get_tree().paused and not player.watch:
 		shop.open_shop()
 
 
@@ -255,7 +349,7 @@ func _draw_reticle() -> void:
 
 func _refresh() -> void:
 	_money.text = Game.reais(Game.money)
-	_goal.text = "Pegue a moeda, a %s" % Game.metros(finds.coin_depth()) if not finds.done else "A moeda está presa numa porta. A história continua em breve"
+	_goal.text = "Pegue a moeda, a %s" % Game.metros(finds.coin_depth()) if not finds.done else "Próxima camada: magma. Em breve"
 	var offer := Game.next_offer()
 	_next.visible = offer != ""
 	if offer != "":
@@ -269,6 +363,13 @@ func _refresh() -> void:
 	_bag.value = Game.load_kg()
 	_bag_text.text = "Mochila cheia" if Game.is_full() else "%s de %s kg" % [Game.milhar(Game.load_kg()), Game.milhar(Game.capacity())]
 	_bag_value.text = Game.reais(Game.load_value())
+
+
+## Um pulo rápido para o olho achar o que mudou.
+func _pop(c: Control) -> void:
+	c.pivot_offset = Vector2(c.size.x, c.size.y / 2.0)
+	c.scale = Vector2.ONE * 1.3
+	create_tween().tween_property(c, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _on_bought(id: String) -> void:
