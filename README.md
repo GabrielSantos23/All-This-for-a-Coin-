@@ -13,7 +13,7 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 | WASD, mouse | andar, olhar |
 | Shift, Espaço | correr, pular |
 | Botão esquerdo | cavar (segure) |
-| E | vender, abrir a loja (na banca, sem carga), melhorias, conversar, mandar carga pelo elevador |
+| E | vender, abrir a loja (na banca, sem carga) e as melhorias, conversar, mandar carga pelo elevador, pegar tralhas, ver a estante |
 | Tab | melhorias, de qualquer lugar |
 | 1 a 4 | colher, pá, picareta, britadeira |
 | 5, 6, 7 | dinamite, energético, rojão (da loja) |
