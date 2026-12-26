@@ -9,7 +9,7 @@ play() {
 		grep -q "SCRIPT ERROR" "$log" && kill $pid
 		sleep 0.3
 	done
-	grep -vE '^\s*$|^Godot Engine|^Vulkan' "$log" | head -${lines:-60}
+	grep -vE '^\s*$|^Godot Engine|^Vulkan' "$log" | head -${lines:-200}
 	rm -f "$log"
 }
 [ "$1" = ritmo ] && opts="--headless --fixed-fps 60"

@@ -782,6 +782,7 @@ func _dolls() -> void:
 		main.add_child(a)
 		all.append(a)
 	player.set_physics_process(false)
+	var eyes := player.camera.transform
 	for a in all:   # de perto, parado e em três momentos do golpe
 		a.yaw = PI
 		a._body.rotation.y = PI
@@ -796,6 +797,7 @@ func _dolls() -> void:
 				await _shot("braco_%s_%d_%s" % [a.tool, int(t * 100.0), eye[0]])
 			a._swing = -1.0
 		a.set_process(true)
+	player.camera.transform = eyes
 	player.set_physics_process(true)
 	_look(Vector3(0, 0.0, 14.6), 0.0, -0.1)
 	for side: Array in [["frente", PI], ["lado", PI / 2.0], ["costas", 0.0]]:
