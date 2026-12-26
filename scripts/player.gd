@@ -74,7 +74,7 @@ func _ready() -> void:
 	ink.extra_cull_margin = 16000.0
 	light.position = Vector3(-0.25, 0.1, 0.1)
 	light.light_color = Color(1.0, 0.93, 0.8)
-	light.spot_attenuation = 0.7
+	light.spot_attenuation = 0.45   # cai devagar: longe ainda clareia, perto não estoura
 	light.spot_angle_attenuation = 1.6
 	light.light_cull_mask = ~2   # as mãos têm luz própria (hands.gd)
 	light.shadow_enabled = true
@@ -120,7 +120,7 @@ func _set_light() -> void:
 	var far := Game.mult("luz")
 	light.spot_range = 16.0 * far
 	light.spot_angle = 44.0 if far == 1.0 else 54.0
-	light.light_energy = 3.0 * far
+	light.light_energy = 1.7 * far
 
 
 func _pick(id: String) -> void:

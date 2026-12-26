@@ -1,6 +1,12 @@
 class_name Models
 ## Modelos do Blender com a luz em degraus do jogo. Um material por cor, dividido entre todos.
 
+## Textura pintada de cada cor do Blender, pelo nome. Rosto, vidro e o que brilha ficam lisos.
+const WOOD := ["madeira", "madeira_clara", "madeira_escura", "cerca", "cerca2", "tronco", "palha"]
+const LEAF := ["folha", "folha2", "folha3"]
+const METAL := ["aco", "aco_escuro", "ferro_velho", "ouro", "prata", "amarelo", "laranja", "vermelho", "cobre", "vidro", "agua", "gelo"]
+const PLAIN := ["pele", "pele_clara", "pele_funda", "unha", "olho", "preto", "iris", "boca", "nuvem", "vidro", "agua", "tinta", "bigode", "barba"]
+
 static var _mats := {}
 static var _meshes := {}
 
@@ -80,12 +86,28 @@ static func _toon(raw: StandardMaterial3D, near: bool) -> StandardMaterial3D:
 	if not _mats.has(key):
 		var m := toon(raw.albedo_color, near)
 		m.resource_name = raw.resource_name
+		_dress(m, raw.resource_name, raw.emission_enabled)
 		if raw.emission_enabled:
 			m.emission_enabled = true
 			m.emission = raw.emission
 			m.emission_energy_multiplier = raw.emission_energy_multiplier
 		_mats[key] = m
 	return _mats[key]
+
+
+static func _dress(m: StandardMaterial3D, id: String, glows: bool) -> void:
+	if id in METAL:   # um brilho recortado, como no desenho
+		m.specular_mode = BaseMaterial3D.SPECULAR_TOON
+		m.metallic_specular = 0.12 if m.use_z_clip_scale else 0.4   # na mão, a luz fica colada: brilho menor
+	if glows or id in PLAIN:
+		return
+	if id in LEAF:
+		m.albedo_color = m.albedo_color.lightened(0.12) * 1.12
+	m.albedo_texture = load("res://assets/textures/%s.png" % ("madeira" if id in WOOD else ("folhas" if id in LEAF else "tinta")))
+	m.uv1_triplanar = true
+	m.uv1_triplanar_sharpness = 6.0
+	m.uv1_scale = Vector3.ONE * (1.1 if id in WOOD else (0.62 if id in LEAF else 0.5))
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 
 static func toon(color: Color, near := false) -> StandardMaterial3D:
@@ -96,6 +118,9 @@ static func toon(color: Color, near := false) -> StandardMaterial3D:
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	m.roughness = 0.3   # no modo toon, é a largura da passagem entre luz e sombra
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.rim_enabled = true   # borda clara que solta a forma do fundo
+	m.rim = 0.3
+	m.rim_tint = 0.7
 	if near:   # mãos e ferramentas: encolhe a profundidade para não atravessar paredes
 		m.use_z_clip_scale = true
 		m.z_clip_scale = 0.15

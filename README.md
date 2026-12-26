@@ -61,6 +61,10 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 - Vetores do GDScript são compartilhados, não copiados: tudo que vai para outra thread leva `duplicate()`.
 - Visual de desenho animado: formas gordinhas, luz em degraus, cores fortes e contorno de tinta feito em tela cheia (`shaders/ink.gdshader`). O menu usa a mesma tinta.
 - Mãos em luvas de jardinagem, com risco de tinta entre os dedos, e ferramentas de cabeça grande e quinas claras. Elas têm luz própria, para não sumir no escuro nem estourar no sol. Os braços acompanham o golpe: as poses ficam em `scripts/hands.gd`. Na picareta, a mão direita fica perto da cabeça e escorrega até a esquerda na descida, como num golpe real. O pulso dobra no máximo 24°; passou disso, é o cotovelo que se mexe. Depois de mudar a pose "pronta", gere as ferramentas de novo no Blender: ela define por onde a mão segura.
+- As formas são simples de propósito; a riqueza vem de textura, luz e vegetação. As texturas são pintadas por `tools/make_textures.py` e escolhidas pelo nome da cor do Blender (`scripts/models.gd`).
+- O tipo de cada ponto do terreno vai ao shader numa grade 3D (`shaders/ground.gdshader`): cada material tem o próprio desenho e a divisa entre dois é recortada, sem borrão.
+- O gramado são 24 mil tufos em 16 quadros. Some onde o chão de cima foi cavado e debaixo da passarela do elevador (`scripts/lawn.gd`).
+- Sombra de contato, brilho e neblina se ligam em "Efeitos de luz" nos ajustes. Cada profundidade tem cor de luz e de neblina em `AMBIENT` (`scripts/main.gd`).
 - O serrilhado é tratado com SMAA. Com MSAA, a profundidade sai listrada na RX 6500 XT e estraga o contorno.
 - Cada descoberta tem lugar fixo, entre 6 e 180 m. A 7 m dela, o jogo avisa que a ferramenta tremeu.
 - As falas ficam em `data/texts.gd`. Embaixo da terra, o vizinho grita de vez em quando.
@@ -89,18 +93,18 @@ Presets em `export_presets.cfg`, com os modelos de exportação do Godot 4.8 ins
 
 ## Medidas (executável, RX 6500 XT, 1080p, sem vsync)
 
-| O quê | Resultado |
-|---|---|
-| Quintal parado, com a rua | 389 FPS |
-| Britadeira na terra, 10 s | 276 FPS, pior quadro 15,4 ms |
-| Britadeira e as três máquinas nas cavernas, 14 s | 280 FPS, pior quadro 14,1 ms |
-| Beirada do magma, 5 s | 475 FPS, pior quadro 9,0 ms |
-| Refazer um bloco (outra thread) | máximo 6,0 ms |
-| Aplicar as malhas (thread principal) | máximo 3,5 ms |
-| Abrir até ver o jogo | cerca de 3 s |
-| Fechar, já salvo | 0,3 s |
+| O quê | Alta | Baixa |
+|---|---|---|
+| Quintal parado, com a rua | 162 FPS | 502 FPS |
+| Britadeira na terra, 10 s | 170 FPS, pior quadro 14,8 ms | 402 FPS, pior quadro 10,3 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 181 FPS, pior quadro 13,4 ms | 421 FPS, pior quadro 11,6 ms |
+| Beirada do magma, 5 s | 255 FPS, pior quadro 10,2 ms | 703 FPS, pior quadro 9,7 ms |
+| Refazer um bloco (outra thread) | máximo 10,0 ms | |
+| Aplicar as malhas (thread principal) | máximo 4,2 ms | |
+| Abrir até ver o jogo | cerca de 3 s | |
+| Fechar, já salvo | 0,3 s | |
 
-Um quadro de 60 FPS dura 16,7 ms: nenhum passou disso.
+Um quadro de 60 FPS dura 16,7 ms: nenhum passou disso. Alta: o pior de três rodadas; Baixa: uma rodada. Os tempos de abrir e fechar são de antes das texturas e do gramado.
 
 ## Ritmo simulado
 
@@ -150,7 +154,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh maos [ferramenta]`: o golpe de cada ferramenta em 12 quadros
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
 - `tests/run.sh ritmo [lento] [sorteio]`: tempo até cada compra; `tests/ritmo.py` resume várias rodadas
-- `tests/run.sh fps`: desempenho; rode sozinho
+- `tests/run.sh fps [baixa]`: desempenho na qualidade alta ou na baixa; rode sozinho
 - `godot --headless --path . --script res://tests/medir.gd`: custo de cavar e checagem da malha
 
 Fonte Baloo 2 sob licença OFL (`assets/fonts/OFL.txt`).

@@ -273,6 +273,7 @@ func _fill_video() -> void:
 	_name_quality()
 	Ui.slider(_video, 50.0, 100.0, 5.0, Game.video.escala * 100.0, func(v: float) -> String: return "Resolução do buraco: %d%%" % roundi(v), func(v: float) -> void: _set_video("escala", v / 100.0))
 	_cycle("Sombras", "sombras", [0, 1, 2], ["desligadas", "simples", "nítidas"])
+	_cycle("Efeitos de luz", "efeitos", [0, 1, 2], ["desligados", "simples", "completos"])
 	_cycle("Limite de quadros", "limite", Graphics.LIMITES, ["sem limite", "60 por segundo", "120 por segundo", "144 por segundo"])
 	for s: Array in [["Contorno de desenho", "contorno"], ["Bordas suaves", "suave"], ["Poeira e confete", "particulas"], ["Mato e flores", "mato"]]:
 		_switch(_video, s[0], Game.video[s[1]], func(on: bool) -> void: _set_video(s[1], on))

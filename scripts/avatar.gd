@@ -66,7 +66,7 @@ func _ready() -> void:
 	_lamp.light_color = Color(1.0, 0.93, 0.8)
 	_lamp.spot_range = 14.0
 	_lamp.spot_angle = 40.0
-	_lamp.light_energy = 2.0
+	_lamp.light_energy = 1.4
 	_lamp.light_cull_mask = ~2
 	_eyes.add_child(_lamp)
 	_tag = Station.plate(self, look.nome, Vector3(0, 2.35, 0), 0.0035)

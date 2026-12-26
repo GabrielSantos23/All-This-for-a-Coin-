@@ -48,9 +48,9 @@ func settle(machines: Machines) -> void:
 	var turn := 0.0 if home.x > 0.0 else PI / 2.0
 	var nook := Models.put(self, "cantinho", home, turn)
 	var lamp := OmniLight3D.new()
-	lamp.position = Vector3(0.45, 1.5, -0.4)
-	lamp.light_color = Color(1.0, 0.75, 0.42)
-	lamp.light_energy = 3.0
+	lamp.position = Vector3(0.45, 2.1, 1.5)   # na frente dele, senão o rosto fica no escuro
+	lamp.light_color = Color(1.0, 0.84, 0.62)
+	lamp.light_energy = 0.7
 	lamp.omni_range = 9.0
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 40.0

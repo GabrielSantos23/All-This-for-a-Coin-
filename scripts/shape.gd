@@ -2,7 +2,11 @@ class_name Shape
 ## Formas simples e colisões. O que tem forma de verdade vem do Blender, por Models.
 
 static func mat(color: Color) -> StandardMaterial3D:
-	return Models.toon(color)
+	var m := Models.toon(color)
+	m.albedo_texture = load("res://assets/textures/tinta.png")
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * 0.5
+	return m
 
 
 static func add(parent: Node3D, mesh: PrimitiveMesh, material: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:

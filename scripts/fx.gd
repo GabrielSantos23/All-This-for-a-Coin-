@@ -244,6 +244,7 @@ func _dust(tex: Texture2D) -> GPUParticles3D:
 	mesh.size = Vector2(0.55, 0.55)
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX   # placas sobrepostas na cara da câmera: por pixel dava 17 ms de GPU
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture = tex
@@ -257,7 +258,7 @@ func _dust(tex: Texture2D) -> GPUParticles3D:
 	m.damping_min = 1.0
 	m.damping_max = 1.5
 	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.32))
+	fade.set_color(0, Color(1, 1, 1, 0.5))
 	fade.set_color(1, Color(1, 1, 1, 0))
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = fade
@@ -299,7 +300,7 @@ func hit(at: Vector3, normal: Vector3, color: Color, size: float) -> void:
 		(p.process_material as ParticleProcessMaterial).direction = normal
 		(p.process_material as ParticleProcessMaterial).color = color.lightened(0.12).srgb_to_linear()
 	b.chips.amount = int(9 + 26 * size)
-	b.dust.amount = int(3 + 9 * size)
+	b.dust.amount = int(2 + 4 * size)
 	b.chips.restart()
 	b.dust.restart()
 	var d: Decal = _cracks[_next % _cracks.size()]

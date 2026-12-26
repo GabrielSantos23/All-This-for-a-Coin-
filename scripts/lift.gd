@@ -38,7 +38,7 @@ func _ready() -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position.y = 1.7
 	lamp.light_color = Color(1.0, 0.85, 0.6)
-	lamp.light_energy = 1.4
+	lamp.light_energy = 0.7
 	lamp.light_cull_mask = ~2   # as mãos têm luz própria (hands.gd)
 	lamp.omni_range = 7.0
 	_cabin.add_child(lamp)
@@ -57,6 +57,7 @@ func _build_frame() -> void:
 	var side := signf(column.x)
 	var from := column.x + side * (HALF + 0.05)
 	var length := absf(side * 9.0 - from)
+	terrain.paved[self] = Rect2(minf(from, side * 9.0) - 0.3, column.y - 1.0, length + 0.6, 2.0)   # sem grama entre as tábuas
 	Shape.solid(self, Vector3(length, 0.12, 1.5), Vector3((from + side * 9.0) / 2.0, 0.06, column.y))
 	_row("passarela", from, side * 9.0, 0.0)
 	_row("viga", column.x - side * 0.3, side * 8.6, 3.2)

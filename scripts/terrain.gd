@@ -35,6 +35,7 @@ var deepest := 0.0                   # m do ponto mais fundo já cavado
 var stats := {}                      # tempos em ms; só os testes preenchem
 
 var protected := {}                  # máquina -> AABB do chão que a sustenta
+var paved := {}                      # máquina -> Rect2 (x, z) do gramado que ela cobre
 var share := false                    # há amigos na sala: avisa o que mudou
 var blocked := -1                     # último material duro demais para a ferramenta; -1 = nenhum
 
@@ -42,7 +43,7 @@ var _original: PackedByteArray       # terreno intacto, para salvar só o que mu
 var _cells := PackedInt32Array()     # pontos já cavados
 var _palette := PackedColorArray()
 var _nodes := {}
-var _material := ShaderMaterial.new()
+var material := ShaderMaterial.new()   # o gramado em volta usa o mesmo
 var _body := StaticBody3D.new()
 var _dirty := {}
 var _batch: Array[Vector3i] = []
@@ -146,7 +147,7 @@ func _carve_city(i: int, x: int, z: int, h: float) -> void:
 
 
 func _ready() -> void:
-	_material.shader = load("res://shaders/ground.gdshader")
+	_paint()
 	add_child(_body)
 	for z in BLOCKS.z:
 		for x in BLOCKS.x:
@@ -154,6 +155,20 @@ func _ready() -> void:
 			for y in range(11, BLOCKS.y):   # cavernas e cidade já nascem abertas
 				_dirty[Vector3i(x, y, z)] = true
 	flush()
+
+
+## Entrega ao shader o tipo de cada ponto da grade: a divisa entre materiais é desenhada lá, sem borrão.
+func _paint() -> void:
+	material.shader = load("res://shaders/ground.gdshader")
+	material.set_shader_parameter("brush", load("res://assets/textures/pincel.png"))
+	material.set_shader_parameter("stones", load("res://assets/textures/pedras.png"))
+	material.set_shader_parameter("base", PackedColorArray(COLORS))
+	var floors: Array[Image] = []
+	for y in NY:
+		floors.append(Image.create_from_data(NX, NX, false, Image.FORMAT_R8, kinds.slice(y * LAYER, (y + 1) * LAYER)))
+	var grid := ImageTexture3D.new()
+	grid.create(Image.FORMAT_R8, NX, NX, NY, false, floors)
+	material.set_shader_parameter("kinds", grid)
 
 
 func _process(_delta: float) -> void:
@@ -237,7 +252,7 @@ func _apply_block(r: Dictionary) -> void:
 	arrays[Mesh.ARRAY_INDEX] = r.index
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _material)
+	mesh.surface_set_material(0, material)
 	node.mesh.mesh = mesh
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true

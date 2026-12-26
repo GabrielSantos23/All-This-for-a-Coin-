@@ -69,7 +69,8 @@ func load_config() -> void:
 	hat = int(_between(c, "chapeu", 0, 0, Avatar.CHAPEUS.size() - 1))
 	var raw := {}
 	for k: String in Graphics.PADRAO:
-		raw[k] = c.get_value("video", k, Graphics.PADRAO[k])
+		if c.has_section_key("video", k):   # sem valor, clean() decide
+			raw[k] = c.get_value("video", k)
 	video = Graphics.clean(raw)
 	AudioServer.set_bus_volume_linear(0, volume)
 	if AudioServer.get_bus_index("Musica") < 0:

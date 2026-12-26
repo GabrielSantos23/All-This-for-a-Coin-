@@ -738,9 +738,12 @@ func _news() -> void:
 	await _wait(0.2)
 	await _shot("menu_amigos_erro")
 	main.hud.menu.close()
+	_check(Graphics.clean({"sombras": 0}).efeitos == 0 and Graphics.clean({}).efeitos == 2, "ajuste salvo antes dos efeitos de luz segue as sombras")
+	var env: Environment = (get_tree().get_first_node_in_group("ambiente") as WorldEnvironment).environment
 	for q: String in Graphics.QUALIDADE:
 		Game.video.merge(Graphics.QUALIDADE[q], true)
 		Graphics.apply(get_tree(), Game.video)
+		_check(env.ssao_enabled == (q != "Baixa") and env.volumetric_fog_enabled == (q == "Alta"), "efeitos de luz em %s" % q)
 		_look(Vector3(5.5, 0.1, 6.5), 0.75, -0.25)
 		await _wait(0.4)
 		await _shot("grafico_" + q.to_lower())
@@ -1248,6 +1251,8 @@ func _rects(c: Control) -> void:
 
 func _fps() -> void:
 	await get_tree().process_frame   # Game aplica o vídeo no fim do primeiro quadro
+	if "baixa" in OS.get_cmdline_user_args():
+		Game.video.merge(Graphics.QUALIDADE["Baixa"], true)
 	Game.video.vsync = false
 	Graphics.apply(get_tree(), Game.video)
 	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true, "mochila4": true}

@@ -71,7 +71,7 @@ func _model(kind: String, id: int) -> Node3D:
 	n.scale = Vector3.ONE * (0.9 + (id % 5) * 0.22)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(0.25, 0.95, 0.75) if green else Color(0.6, 0.5, 1.0)
-	lamp.light_energy = 1.8
+	lamp.light_energy = 1.3
 	lamp.omni_range = 6.5
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 25.0

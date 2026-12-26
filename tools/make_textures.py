@@ -1,0 +1,109 @@
+"""Pinta as texturas do jogo, todas sem emenda. Uso: python tools/make_textures.py"""
+import os
+import numpy as np
+from PIL import Image
+
+SAIDA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "textures")
+N = 512
+rng = np.random.default_rng(7)
+Y, X = np.mgrid[0:N, 0:N] / N
+
+
+def fbm(base, oitavas=5, queda=0.55, sx=1, sy=1):
+    """Ruído de valor que se repete na borda, de 0 a 1."""
+    total, peso = np.zeros((N, N)), 1.0
+    for o in range(oitavas):
+        fx, fy = base * sx * 2 ** o, base * sy * 2 ** o
+        g = rng.random((fy, fx))
+        x, y = X * fx, Y * fy
+        xi, yi = x.astype(int), y.astype(int)
+        u, v = x - xi, y - yi
+        u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+        p = lambda a, b: g[(yi + b) % fy, (xi + a) % fx]
+        total += peso * ((p(0, 0) * (1 - u) + p(1, 0) * u) * (1 - v) + (p(0, 1) * (1 - u) + p(1, 1) * u) * v)
+        peso *= queda
+    return (total - total.min()) / (total.max() - total.min())
+
+
+def celulas(n, torto=None):
+    """Voronoi que se repete: distância até a borda da célula, número da célula e distância ao centro."""
+    pts = np.array([((i + 0.15 + 0.7 * rng.random()) / n, (j + 0.15 + 0.7 * rng.random()) / n) for j in range(n) for i in range(n)])
+    x, y = (X, Y) if torto is None else (X + torto[0], Y + torto[1])
+    d1, d2, qual = np.full((N, N), 9.0), np.full((N, N), 9.0), np.zeros((N, N), int)
+    for i, (px, py) in enumerate(pts):
+        dx, dy = np.abs((x - px + 0.5) % 1 - 0.5), np.abs((y - py + 0.5) % 1 - 0.5)
+        d = np.hypot(dx, dy)
+        perto = d < d1
+        d2 = np.where(perto, d1, np.minimum(d2, d))
+        qual = np.where(perto, i, qual)
+        d1 = np.where(perto, d, d1)
+    return (d2 - d1) * n, rng.random(n * n)[qual], d1 * n
+
+
+def suave(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def relevo(h, forca):
+    """Inclinação do relevo em x e y, de 0 a 1 (0,5 = plano)."""
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * forca
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * forca
+    return np.clip(0.5 - gx, 0, 1), np.clip(0.5 - gy, 0, 1)
+
+
+def grava(nome, *canais):
+    img = (np.clip(np.dstack(canais), 0, 1) * 255 + 0.5).astype(np.uint8)
+    Image.fromarray(img[:, :, 0] if img.shape[2] == 1 else img).save(os.path.join(SAIDA, nome + ".png"), optimize=True)
+
+
+def pedras():
+    # Lajes quebradas: rg = relevo, b = altura (0 na rachadura), a = número da laje.
+    torto = ((fbm(6, 3) - 0.5) * 0.09, (fbm(6, 3) - 0.5) * 0.09)
+    borda, qual, _ = celulas(5, torto)
+    alto = suave(0.0, 0.22, borda) * (0.75 + 0.25 * qual) + 0.18 * np.floor(fbm(5, 4) * 5) / 5
+    r, g = relevo(alto, 2.2)
+    grava("pedras", r, g, suave(0.0, 0.16, borda), qual)
+
+
+def pincel():
+    # r = manchas largas, g = pinceladas deitadas, b = seixos, a = veios finos.
+    veio = 1 - np.abs(fbm(4, 4) * 2 - 1)
+    borda, qual, meio = celulas(9)
+    seixo = suave(0.34 * (0.5 + qual), 0.24 * (0.5 + qual), meio) * suave(0.06, 0.2, borda) * (qual > 0.4) * (0.65 + 0.35 * qual)
+    grava("pincel", fbm(4, 5), np.floor(fbm(3, 4, 0.6, 1, 6) * 7) / 7 * 0.6 + fbm(6, 3, 0.6, 1, 8) * 0.4, seixo, suave(0.9, 0.985, veio))
+
+
+def folhas():
+    """Folhas sobrepostas, claras na ponta."""
+    img = np.full((N, N), 0.55)
+    for k in range(1500):
+        cx, cy, a = rng.random() * N, rng.random() * N, rng.uniform(-0.9, 0.9)
+        c, l = rng.uniform(17, 27), rng.uniform(7, 11)
+        dx, dy = (X * N - cx + N / 2) % N - N / 2, (Y * N - cy + N / 2) % N - N / 2
+        u, v = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a)
+        t = np.clip((v + c) / (2 * c), 0, 1)   # 0 na ponta de cima
+        dentro = np.abs(u) < l * np.sin(np.pi * t) ** 0.8
+        dentro &= np.abs(v) < c
+        tom = 0.66 + 0.34 * k / 1500 + rng.uniform(-0.08, 0.08)
+        cor = tom * (1.08 - 0.38 * t) - 0.12 * (np.abs(u) < 0.9)
+        img = np.where(dentro, cor, img)
+    grava("folhas", img)
+
+
+def madeira():
+    veios = np.sin((X * 9 + (fbm(2, 4, 0.5, 2, 1) - 0.5) * 2.6) * 2 * np.pi) * 0.5 + 0.5
+    # A onda usa um número inteiro de voltas para fechar na borda.
+    grava("madeira", 0.8 + 0.2 * suave(0.08, 0.35, veios) - 0.1 * (fbm(24, 2, 0.5, 2, 1) > 0.62) + 0.08 * (fbm(3, 4) - 0.5))
+
+
+def tinta():
+    # Pinceladas largas para paredes, metais e tecidos.
+    grava("tinta", 0.86 + 0.14 * np.floor(fbm(4, 5, 0.6) * 6) / 6 + 0.05 * (fbm(8, 3, 0.6, 5, 1) - 0.5))
+
+
+if __name__ == "__main__":
+    os.makedirs(SAIDA, exist_ok=True)
+    for f in (pedras, pincel, folhas, madeira, tinta):
+        f()
+        print(f.__name__)

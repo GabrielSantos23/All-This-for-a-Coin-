@@ -2,10 +2,11 @@ extends Node3D
 ## Monta o quintal e liga as partes.
 
 const AUTOSAVE := 20.0
-## Luz ambiente em cada profundidade: [metros, cor, energia].
+## O clima de cada profundidade: [metros, luz ambiente, energia, cor da neblina, densidade da neblina].
 const AMBIENT := [
-	[0.0, Color(0.93, 0.9, 0.85), 0.5], [12.0, Color(0.93, 0.85, 0.75), 0.26], [20.0, Color(0.85, 0.87, 0.95), 0.09],
-	[48.0, Color(0.55, 0.6, 1.0), 0.06], [78.0, Color(0.5, 0.6, 1.0), 0.06], [84.0, Color(0.62, 0.82, 1.0), 0.17], [118.0, Color(0.62, 0.82, 1.0), 0.15], [125.0, Color(0.5, 0.95, 0.7), 0.1], [158.0, Color(0.5, 0.95, 0.7), 0.1], [166.0, Color(1.0, 0.8, 0.5), 0.09]]
+	[0.0, Color(0.8, 0.87, 1.0), 0.46, Color(0.7, 0.88, 0.98), 0.0], [10.0, Color(0.9, 0.88, 0.9), 0.3, Color(0.42, 0.27, 0.2), 0.018], [20.0, Color(0.72, 0.8, 1.0), 0.2, Color(0.2, 0.24, 0.38), 0.03],
+	[48.0, Color(0.7, 0.6, 1.0), 0.17, Color(0.2, 0.12, 0.38), 0.035], [78.0, Color(0.7, 0.6, 1.0), 0.17, Color(0.2, 0.12, 0.38), 0.035], [84.0, Color(0.62, 0.82, 1.0), 0.28, Color(0.3, 0.55, 0.75), 0.035],
+	[118.0, Color(0.62, 0.82, 1.0), 0.26, Color(0.3, 0.55, 0.75), 0.035], [125.0, Color(0.55, 0.95, 0.75), 0.2, Color(0.08, 0.32, 0.22), 0.045], [158.0, Color(0.55, 0.95, 0.75), 0.2, Color(0.08, 0.32, 0.22), 0.045], [166.0, Color(1.0, 0.82, 0.55), 0.2, Color(0.42, 0.27, 0.1), 0.03]]
 
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
@@ -86,6 +87,9 @@ func _ready() -> void:
 	decor.player = player
 	add_child(decor)
 	decor.settle(machines)
+	var lawn := Lawn.new()
+	lawn.terrain = terrain
+	add_child(lawn)
 	gate.terrain = terrain
 	gate.player = player
 	add_child(gate)
@@ -221,6 +225,14 @@ func _light(depth: float, blend: float) -> void:
 	var t := clampf(inverse_lerp(AMBIENT[i][0], AMBIENT[i + 1][0], depth), 0.0, 1.0)
 	_env.ambient_light_color = _env.ambient_light_color.lerp((AMBIENT[i][1] as Color).lerp(AMBIENT[i + 1][1], t), blend)
 	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, lerpf(AMBIENT[i][2], AMBIENT[i + 1][2], t), blend)
+	var mist: Color = (AMBIENT[i][3] as Color).lerp(AMBIENT[i + 1][3], t)
+	var under := smoothstep(1.0, 9.0, depth)
+	_env.fog_light_color = _env.fog_light_color.lerp(mist, blend)
+	_env.fog_depth_begin = lerpf(_env.fog_depth_begin, lerpf(26.0, 5.0, under), blend)
+	_env.fog_depth_end = lerpf(_env.fog_depth_end, lerpf(170.0, 42.0, under), blend)
+	_env.volumetric_fog_albedo = _env.fog_light_color
+	_env.volumetric_fog_density = lerpf(_env.volumetric_fog_density, lerpf(AMBIENT[i][4], AMBIENT[i + 1][4], t), blend)
+	_env.volumetric_fog_enabled = Game.video.efeitos > 1   # sempre: ligar só ao descer travava um quadro de 19 ms
 	_sun.light_energy = lerpf(1.0, 0.0, smoothstep(30.0, 44.0, depth))
 	_sun.visible = _sun.light_energy > 0.01
 
@@ -247,23 +259,44 @@ func _bind_input() -> void:
 
 
 func _build_light() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.16, 0.55, 0.95)
-	sky_mat.sky_horizon_color = Color(0.74, 0.92, 1.0)
-	sky_mat.sun_angle_max = 6.0
-	sky_mat.sun_curve = 0.02
-	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
-	sky_mat.ground_bottom_color = Color(0.36, 0.62, 0.24)
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
+	sky_mat.set_shader_parameter("brush", load("res://assets/textures/pincel.png"))
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	_env.background_mode = Environment.BG_SKY
 	_env.sky = sky
 	# Cor fixa: a luz do céu deixava o fundo do buraco azul.
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color(0.93, 0.9, 0.85)
-	_env.ambient_light_energy = 0.5
+	_env.ambient_light_color = AMBIENT[0][1]   # sombra fria contra o sol quente
+	_env.ambient_light_energy = AMBIENT[0][2]
 	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR   # cores chapadas, como tinta
+	_env.adjustment_enabled = true
+	_env.adjustment_contrast = 1.06
+	_env.adjustment_saturation = 1.05
+	# Sombra de contato: escurece cantos e onde as coisas encostam.
+	_env.ssao_radius = 1.1
+	_env.ssao_intensity = 2.6
+	_env.ssao_light_affect = 0.3
+	# Só o que passa do branco (cristal, lâmpada, sol) espalha luz.
+	_env.glow_intensity = 0.7
+	_env.glow_bloom = 0.02
+	_env.glow_hdr_threshold = 1.15
+	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	_env.fog_enabled = true
+	_env.fog_mode = Environment.FOG_MODE_DEPTH
+	_env.fog_density = 0.75
+	_env.fog_sky_affect = 0.0
+	_env.fog_light_color = AMBIENT[0][3]
+	_env.fog_depth_begin = 26.0
+	_env.fog_depth_end = 170.0
+	_env.volumetric_fog_density = 0.0
+	_env.volumetric_fog_length = 32.0
+	_env.volumetric_fog_ambient_inject = 0.6
+	_env.volumetric_fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
+	we.add_to_group("ambiente")
 	we.environment = _env
 	add_child(we)
 	_sun.rotation = Vector3(-0.95, 0.6, 0)
@@ -278,8 +311,7 @@ func _build_light() -> void:
 
 
 func _build_yard() -> void:
-	var grass := ShaderMaterial.new()
-	grass.shader = load("res://shaders/ground.gdshader")
+	var grass := terrain.material
 	# Quatro placas de gramado em volta do buraco de 16 x 16 m, até bem depois da cerca.
 	for b: Array in [[Vector3(140, 0.6, 62.25), Vector3(0, -0.3, -38.87)], [Vector3(140, 0.6, 62.25), Vector3(0, -0.3, 38.87)],
 			[Vector3(62.25, 0.6, 15.5), Vector3(-38.87, -0.3, 0)], [Vector3(62.25, 0.6, 15.5), Vector3(38.87, -0.3, 0)]]:

@@ -86,6 +86,20 @@ def muro():
         m.chapa([(-0.07, 0), (0.07, 0), (0.05, h * 0.6), (rng.uniform(-0.04, 0.04), h), (-0.05, h * 0.5)], 0.03, (x, 2.12, rng.uniform(-0.1, 0.1)), rng.choice(("caco", "caco2", "vidro")), (0, rng.uniform(-0.8, 0.8), 0))
 
 
+def folhagem(m, bolas, quantas, tam, semente):
+    """Folhas soltas por cima das bolas da copa, caindo para fora: o contorno deixa de ser um círculo."""
+    rng = random.Random(semente)
+    for _ in range(quantas):
+        x, y, z, r = rng.choice(bolas)
+        giro, alto = rng.uniform(0, 2 * PI), math.asin(rng.uniform(-0.55, 1))
+        n = (math.sin(giro) * math.cos(alto), math.sin(alto), math.cos(giro) * math.cos(alto))
+        p = (x + n[0] * r * 0.95, y + n[1] * r * 0.82, z + n[2] * r * 0.95)
+        if any(math.dist(p, (a, b, c)) < s * 0.84 for a, b, c, s in bolas if (a, b, c, s) != (x, y, z, r)):
+            continue
+        t = tam * rng.uniform(0.75, 1.3)
+        m.chapa([(0, 0), (t * 0.24, t * 0.4), (0, t), (-t * 0.24, t * 0.4)], 0.015, p, rng.choice(("folha", "folha3", "folha2")), (PI / 2 - alto + rng.uniform(0.35, 1.0), giro, rng.uniform(-0.5, 0.5)))
+
+
 def arvore():
     m = Modelo("arvore")   # mangueira
     m.tubo([(0, 0, 0), (0.05, 0.35, 0), (0.0, 1.2, 0.05), (0.18, 2.1, 0), (0.1, 3.0, 0)], [0.5, 0.32, 0.26, 0.24, 0.16], "tronco", 9)
@@ -93,7 +107,9 @@ def arvore():
         t = a * 2 * PI / 5
         m.tubo([(math.cos(t) * 0.15, 0.32, math.sin(t) * 0.15), (math.cos(t) * 0.45, 0.08, math.sin(t) * 0.45), (math.cos(t) * 0.75, -0.05, math.sin(t) * 0.75)], [0.18, 0.13, 0.05], "tronco", 6)
     m.tubo([(0.05, 1.6, 0), (-0.6, 2.3, 0.2), (-1.0, 2.8, 0.3)], [0.17, 0.13, 0.08], "tronco", 7)
-    for i, (x, y, z, r) in enumerate([(0.1, 3.9, 0, 1.45), (1.2, 3.2, 0.3, 1.05), (-1.15, 3.2, 0.35, 1.1), (0.1, 3.1, 1.05, 1.0), (0.1, 3.3, -1.1, 1.05), (0.5, 4.75, -0.2, 0.85)]):
+    copa = [(0.1, 3.9, 0, 1.45), (1.2, 3.2, 0.3, 1.05), (-1.15, 3.2, 0.35, 1.1), (0.1, 3.1, 1.05, 1.0), (0.1, 3.3, -1.1, 1.05), (0.5, 4.75, -0.2, 0.85)]
+    folhagem(m, copa, 330, 0.42, 5)
+    for i, (x, y, z, r) in enumerate(copa):
         m.pedra(r, (x, y, z), ("folha", "folha2")[i % 2], i + 3, (1, 0.85, 1), 2, 0.05)
     for i, (x, y, z) in enumerate([(1.5, 2.3, 0.9), (-1.2, 2.15, 1.1), (0.4, 2.1, 1.7), (-0.7, 2.25, -1.4), (1.1, 2.3, -1.2)]):
         m.tubo([(x, y + 0.35, z), (x, y + 0.1, z)], 0.02, "tronco", 5)
@@ -111,7 +127,7 @@ def bananeira():
             meia = 0.36 * math.sin(min(v * 1.12 + 0.06, 1) * PI) ** 0.6
             dist = v * 1.9
             return (s * meia, 2.4 + alto * math.sin(v * PI * 0.75) - v * v * 0.95 + abs(s) * 0.12, dist)
-        m.grade(folha, 4, 7, 0.03, "folha" if i % 2 else "folha3", lugar(rot=(0, a, 0)))
+        m.grade(folha, 4, 7, 0.03, "palma" if i % 2 else "palma2", lugar(rot=(0, a, 0)))
     m.tubo([(0.1, 2.3, 0.1), (0.35, 2.15, 0.3), (0.42, 1.7, 0.36), (0.42, 1.45, 0.36)], [0.05, 0.05, 0.04, 0.03], "folha2", 6)
     for k in range(3):
         for i in range(6):
@@ -124,7 +140,9 @@ def bananeira():
 
 def plantas():
     m = Modelo("arbusto")
-    for i, (x, y, z, r) in enumerate([(0, 0.42, 0, 0.55), (0.5, 0.3, 0.1, 0.4), (-0.48, 0.3, 0.12, 0.42), (0.1, 0.28, 0.42, 0.36)]):
+    moita = [(0, 0.42, 0, 0.55), (0.5, 0.3, 0.1, 0.4), (-0.48, 0.3, 0.12, 0.42), (0.1, 0.28, 0.42, 0.36)]
+    folhagem(m, moita, 130, 0.2, 9)
+    for i, (x, y, z, r) in enumerate(moita):
         m.pedra(r, (x, y, z), ("folha", "folha2", "folha3")[i % 3], i, (1, 0.9, 1), 2, 0.06)
     for i in range(9):
         a = i * 2.4
