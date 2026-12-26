@@ -2,6 +2,8 @@ class_name Player
 extends CharacterBody3D
 
 signal said(text: String, seconds: float)
+signal gained(value: float, lucky: bool)   # um golpe rendeu isto
+signal warmed(stage: int)                  # o embalo subiu de degrau: 1, 2 ou 3
 
 const RADIUS := 0.3
 const RING := {"cristal": "cristal", "ouro": "metal", "ferro": "metal", "cobre": "metal", "ladrilho": "ladrilho"}
@@ -27,6 +29,14 @@ var camera := Camera3D.new()
 var hands := Hands.new()
 var light := SpotLight3D.new()
 
+var flying := false        # mochila a jato ligada
+var warm := 0.0            # embalo, de 0 a 1
+
+var _cool := 0.0           # s de folga antes de o embalo cair
+var _stage := 0
+var _air := 0.0            # s sem pisar no chão
+var _flame := Fx.flame()
+var _jet_sound := Sfx.loop_3d("jato")
 var _swing := -1.0         # andamento do golpe; -1 = parado
 var _landed := false       # o golpe atual já acertou
 var _shake := 0.0
@@ -64,6 +74,12 @@ func _ready() -> void:
 	light.spot_angle_attenuation = 1.6
 	light.light_cull_mask = ~2   # as mãos têm luz própria (hands.gd)
 	light.shadow_enabled = true
+	light.add_to_group("sombra")
+	ink.add_to_group("contorno")
+	_flame.position = Vector3(0, 0.75, 0.3)
+	add_child(_flame)
+	add_child(_jet_sound)
+	hands.color = Avatar.CORES[Game.shirt]
 	light.visible = Game.owned.has("lanterna")
 	camera.add_child(light)
 	_set_light()
@@ -76,7 +92,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if watch:
+	if watch or Game.busy:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotation.y -= event.screen_relative.x * SENSITIVITY * Game.mouse
@@ -118,15 +134,30 @@ func _physics_process(delta: float) -> void:
 	else:
 		_move(delta)
 	_dig(delta)
+	_flame.emitting = flying
+	_jet_sound.stream_paused = not flying
 	_find_station()
 	_view(delta)
 
 
+## Tonto, na cena final ou com um menu aberto, ninguém anda.
+func _free() -> bool:
+	return stunned <= 0.0 and not watch and not Game.busy
+
+
+func can_fly() -> bool:
+	return Game.owned.has("jato") and Game.fuel > 0.0
+
+
+func is_digging() -> bool:
+	return _swing >= 0.0
+
+
 func _move(delta: float) -> void:
-	var input := Input.get_vector("left", "right", "forward", "back") if stunned <= 0.0 and not watch else Vector2.ZERO
+	var input := Input.get_vector("left", "right", "forward", "back") if _free() else Vector2.ZERO
 	var run := Input.is_action_pressed("run")
-	var jump := Input.is_action_pressed("jump") and stunned <= 0.0 and not watch
-	if ladder.touches(position):
+	var jump := Input.is_action_pressed("jump") and _free()
+	if ladder.touches(position) and not can_fly():
 		if jump and not _climbing:
 			_climbing = true
 		if _climbing:
@@ -144,10 +175,14 @@ func _move(delta: float) -> void:
 	var grip := 12.0 if is_on_floor() else 4.0
 	var flat := Vector3(velocity.x, 0, velocity.z).lerp(wish, 1.0 - exp(-grip * delta))
 	velocity = Vector3(flat.x, velocity.y - 14.0 * delta, flat.z)
+	_air = 0.0 if is_on_floor() else _air + delta
 	if is_on_floor() and jump:
 		velocity.y = Balance.JOGADOR.pulo * Game.mult("pulo")
+	_fly(jump, delta)
 	_fall = minf(velocity.y, 0.0)
 	move_and_slide()
+	if _bounce():
+		return
 	if is_on_floor():
 		if _fall < -4.0:
 			_land(minf(-_fall, Balance.JOGADOR.queda_ruim) if on_rope else -_fall)
@@ -159,8 +194,39 @@ func _move(delta: float) -> void:
 			else:
 				Sfx.play("passo_pedra", 0.13)
 	# Segurança: nunca atravessa o fundo nem sai do quintal.
-	if position.y < -121.0 or absf(position.x) > 17.0 or absf(position.z) > 17.0:
+	if position.y < -201.0 or absf(position.x) > 17.0 or absf(position.z) > 17.0:
 		to_surface()
+
+
+## Segurar Espaço no ar liga o jato.
+func _fly(jump: bool, delta: float) -> void:
+	flying = jump and _air > 0.18 and can_fly()
+	if not flying:
+		return
+	Game.fuel -= Balance.JATO.gasta * delta
+	Feats.add("voo", delta)
+	var top: float = Balance.JATO.sobe * Game.mult("jato") if position.y < 4.0 else 0.0   # não passa do muro
+	velocity.y = move_toward(velocity.y, top, 34.0 * delta)
+	_shake = maxf(_shake, 0.3)
+	if Game.fuel <= 0.0:
+		Game.fuel = 0.0
+		Feats.add("pane")
+		said.emit("Acabou a gasolina. Boa sorte com a parte de baixo", 4.0)
+		Sfx.play("clique", 0.6, 0.6)
+
+
+## Cogumelo gigante: devolve a queda para cima.
+func _bounce() -> bool:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if _fall < -2.0 and c.get_normal().y > 0.5 and (c.get_collider() as Node).is_in_group("trampolim"):
+			velocity.y = clampf(-_fall * 0.95, 7.5, 15.0)
+			_dip = 0.15
+			_air = 0.0
+			Feats.add("quique")
+			Sfx.play("boing", 0.3)
+			return true
+	return false
 
 
 func _climb(input: Vector2, jump: bool, run: bool, delta: float) -> void:
@@ -191,6 +257,7 @@ func _land(speed: float) -> void:
 	_dip = minf(speed * 0.02, 0.3)
 	Sfx.play("queda", clampf(speed * 0.05, 0.1, 0.8))
 	if speed > Balance.JOGADOR.queda_ruim:
+		Feats.add("queda")
 		stunned = Balance.JOGADOR.tonto
 		_shake = 1.0
 		if Game.load_kg() > 0.0:
@@ -202,7 +269,7 @@ func _land(speed: float) -> void:
 
 ## Segurar R devolve à superfície, com parte da carga perdida.
 func _rescue(delta: float) -> void:
-	if not Input.is_action_pressed("rescue") or position.y > -0.2 or riding or watch:
+	if not Input.is_action_pressed("rescue") or position.y > -0.2 or riding or watch or Game.busy:
 		rescue = 0.0
 		return
 	rescue += delta / Balance.JOGADOR.segura_resgate
@@ -225,8 +292,12 @@ func _dig(delta: float) -> void:
 	var dir := -camera.global_basis.z
 	var hit := terrain.raycast(from, dir, tool.alcance)
 	can_reach = hit != Vector3.INF
+	_cool -= delta
+	if _cool <= 0.0:
+		warm = move_toward(warm, 0.0, delta * 0.35)
+		_stage = mini(_stage, int(warm * 3.0))
 	if _swing < 0.0:
-		if not Input.is_action_pressed("dig") or machines.building != "" or riding or stunned > 0.0 or _climbing or watch:
+		if not Input.is_action_pressed("dig") or machines.building != "" or riding or _climbing or not _free():
 			return
 		_swing = 0.0
 		_landed = false
@@ -245,23 +316,45 @@ func _strike(hit: Vector3, dir: Vector3, tool: Dictionary) -> void:
 	var hard: bool = Balance.MATERIAIS[stuff].dureza > 3.0
 	fx.hit(hit, -dir, Terrain.COLORS[kind], tool.raio - 0.4)
 	_shake = maxf(_shake, tool.tremor)
-	Sfx.play("pedra" if hard and tool.nivel == 1 else Game.tool, 0.5 if Game.tool != "britadeira" else 0.35)
+	Sfx.play("pedra" if hard and tool.nivel == 1 else Game.tool, 0.5 if Game.tool != "britadeira" else 0.35, 1.0 + warm * 0.18)
 	if RING.has(stuff):   # cada material responde do seu jeito
 		Sfx.play(RING[stuff], 0.3 if Game.tool != "britadeira" else 0.12)
 	if Game.is_full():
 		_say_full()
 		return
-	var got := terrain.dig(hit + dir * tool.raio * 0.25, tool.raio, tool.forca * Game.mult("forca"), Game.room(), tool.nivel)
+	_warm_up(tool.golpe / Game.mult("ritmo"))
+	var lucky: bool = randf() < Balance.RECOMPENSA.sorte * tool.golpe * Game.mult("sorte")
+	var force: float = tool.forca * Game.mult("forca") * (1.0 + Balance.RECOMPENSA.bonus * warm) * (2.0 if Game.fury > 0.0 else 1.0)
+	var got := terrain.dig(hit + dir * tool.raio * 0.25, tool.raio * (1.35 if lucky else 1.0), force * (3.0 if lucky else 1.0), Game.room(), tool.nivel)
 	if terrain.blocked >= 0:
 		_too_hard(Terrain.KINDS[terrain.blocked], got.is_empty())
 	if got.is_empty():
 		return
 	Game.collect(got)
+	if lucky:
+		Feats.add("sorte")
+		fx.confetti(hit - dir * 0.3, true)
+		Sfx.play("sorte", 0.5)
+		_shake = 1.0
+	gained.emit(Game.value_of(got, {}), lucky)
 	if Game.tool != "colher":
 		Sfx.play("terra", 0.3 if Game.tool != "britadeira" else 0.12)
 	ladder.follow(hit)
 	if Game.is_full():
 		_say_full()
+
+
+## Cavar sem parar dá embalo: mais força e um som que vai subindo.
+func _warm_up(sec: float) -> void:
+	_cool = 1.6
+	warm = minf(warm + sec / Balance.RECOMPENSA.enche, 1.0)
+	var stage := 3 if warm >= 1.0 else int(warm * 3.0)
+	if stage > _stage:
+		_stage = stage
+		Sfx.play("embalo", 0.3 + stage * 0.08, 0.8 + stage * 0.2)
+		warmed.emit(stage)
+		if stage == 3:
+			Feats.add("chamas")
 
 
 func _say_full() -> void:

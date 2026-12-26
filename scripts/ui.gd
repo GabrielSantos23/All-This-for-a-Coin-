@@ -79,6 +79,14 @@ static func theme() -> Theme:
 		focus.set_border_width_all(6)
 		focus.border_color = INK
 		th.set_stylebox("focus", kind, focus)
+	th.set_stylebox("normal", "LineEdit", inked(box(Color.WHITE, 12, 16, 8), 3))
+	th.set_stylebox("focus", "LineEdit", inked(box(Color.TRANSPARENT, 12, 16, 8), 6))
+	th.set_font_size("font_size", "LineEdit", 24)
+	th.set_font("font", "LineEdit", font(700))
+	th.set_color("font_color", "LineEdit", INK)
+	th.set_color("caret_color", "LineEdit", INK)
+	th.set_color("selection_color", "LineEdit", Color("ffdc93"))
+	th.set_color("font_placeholder_color", "LineEdit", Color("8a6a55"))
 	var groove := inked(box(Color("e9d3a8"), 8, 0, 0), 3)
 	groove.content_margin_top = 8
 	groove.content_margin_bottom = 8
@@ -102,6 +110,97 @@ static func primary(b: Button) -> Button:
 	b.add_theme_stylebox_override("hover", inked(box(ACTION.lightened(0.3), 12, 24, 8), 3))
 	b.add_theme_stylebox_override("pressed", inked(box(ACTION.darkened(0.12), 12, 24, 8), 3))
 	return b
+
+
+## Ação que não deve chamar atenção.
+static func quiet(b: Button) -> Button:
+	b.add_theme_stylebox_override("normal", box(Color.TRANSPARENT, 12, 24, 8))
+	return b
+
+
+static func button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(action)
+	return b
+
+
+## Texto de apoio, que quebra linha na largura que tiver.
+static func note(text: String, color := SOFT) -> Label:
+	var l := label(text, 20, color, 500)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 120
+	return l
+
+
+## Nome com o valor em cima da barra; vale na hora, sem confirmar.
+static func slider(col: Control, low: float, high: float, step: float, value: float, text: Callable, apply: Callable) -> HSlider:
+	var group := VBoxContainer.new()
+	group.add_theme_constant_override("separation", 0)
+	var l := label(text.call(value), 22, INK, 700)
+	var s := HSlider.new()
+	s.min_value = low
+	s.max_value = high
+	s.step = step
+	s.value = value
+	s.custom_minimum_size.y = 44
+	s.value_changed.connect(func(v: float) -> void:
+		apply.call(v)
+		l.text = text.call(v))
+	group.add_child(l)
+	group.add_child(s)
+	col.add_child(group)
+	return s
+
+
+## Tela que cobre o jogo: devolve [tela, coluna do cartão]. O título é o primeiro da coluna.
+static func screen(parent: Control, heading: String, width: float) -> Array:
+	var cover := Control.new()
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.hide()
+	parent.add_child(cover)
+	var shade := ColorRect.new()
+	shade.color = Color(0.09, 0.06, 0.03, 0.6)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", sticker(PAPER, 20, 32, 32))
+	center.add_child(panel)
+	var col := VBoxContainer.new()
+	col.custom_minimum_size.x = width
+	col.add_theme_constant_override("separation", 12)
+	panel.add_child(col)
+	var title := label(heading, 40, INK, 800)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	return [cover, col]
+
+
+## Medalha de fita: dourada se já é sua, apagada se ainda falta.
+static func medal(won: bool, px: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(px, px)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		var u := px / 44.0
+		var ink := INK if won else Color(INK, 0.35)
+		for side: float in [-1.0, 1.0]:
+			var ribbon := PackedVector2Array([Vector2(22 + side * 3, 24) * u, Vector2(22 + side * 14, 22) * u, Vector2(22 + side * 15, 43) * u, Vector2(22 + side * 9, 38) * u, Vector2(22 + side * 3, 43) * u])
+			c.draw_colored_polygon(ribbon, Color("e8473a") if won else Color("cdb48a"))
+			ribbon.append(ribbon[0])
+			c.draw_polyline(ribbon, ink, 2.0 * u, true)
+		c.draw_circle(Vector2(22, 17) * u, 16.0 * u, ink, true, -1.0, true)
+		c.draw_circle(Vector2(22, 17) * u, 13.0 * u, ACTION if won else Color("dcc597"), true, -1.0, true)
+		if won:
+			var star := PackedVector2Array()
+			for i in 10:
+				star.append((Vector2(22, 17) + Vector2.from_angle(-PI / 2.0 + i * PI / 5.0) * (9.0 if i % 2 == 0 else 4.0)) * u)
+			c.draw_colored_polygon(star, Color("fff4c4")))
+	return c
 
 
 static func key(text: String) -> PanelContainer:

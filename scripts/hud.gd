@@ -16,6 +16,10 @@ const COIN_LINES := [
 	"Ela caiu numa caverna. Claro que caiu",
 	"Os cogumelos viram para onde ela foi",
 	"Já dá para pagar aluguel aqui embaixo",
+	"A moeda patinou no gelo com muita elegância",
+	"Ela já fez amizade com o mamute",
+	"Um sapo engoliu a moeda. E devolveu",
+	"Ela quicou num cogumelo e foi embora",
 	"Alguém varreu este chão. Não pergunte",
 	"A moeda entrou na cidade sem pagar pedágio",
 	"Aqui ela talvez valha dois reais",
@@ -46,13 +50,21 @@ var _card_who := Ui.label("", 22, Ui.INK, 800)
 var _card_text := Ui.label("", 26, Ui.INK, 600)
 var _card_tween: Tween
 var _reticle := Control.new()
-var _pause: Control
+var menu := Menu.new()
+var _fuel := ProgressBar.new()
+var _fuel_text := Ui.label("", 22, Ui.INK, 700)
+var _big := Ui.label("", 72, Color.WHITE, 800)      # recorde e embalo
+var _big_tween: Tween
+var _toast := PanelContainer.new()
+var _toast_who := Ui.label("", 24, Ui.INK, 800)
+var _toast_text := Ui.label("", 20, Ui.SOFT, 600)
+var _waiting: Array[String] = []        # conquistas na fila
+var _shown_money := 0.0
+var _gain := 0.0
+var _gain_in := 0.0
 var _ending: Control
 var _ending_rows := GridContainer.new()
 var _keep: Button
-var _resume := Button.new()
-var _wipe := Button.new()
-var _wipe_sure := false
 
 
 func _ready() -> void:
@@ -75,7 +87,10 @@ func _ready() -> void:
 	_bag_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_bag_text)
 	top.add_child(_bag_value)
-	_corner(Control.PRESET_BOTTOM_LEFT, [top, _bag])
+	_fuel.show_percentage = false
+	_fuel.custom_minimum_size = Vector2(260, 20)
+	_fuel.max_value = 1.0
+	_corner(Control.PRESET_BOTTOM_LEFT, [_fuel_text, _fuel, top, _bag])
 
 	var middle := VBoxContainer.new()
 	middle.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 32)
@@ -105,20 +120,58 @@ func _ready() -> void:
 	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_card.hide()
 
+	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_big.add_theme_constant_override("outline_size", 20)
+	_big.add_theme_color_override("font_outline_color", Ui.INK)
+	_big.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	_big.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_big.offset_top = 230
+	_big.hide()
+	_root.add_child(_big)
+	var prize := HBoxContainer.new()
+	prize.add_child(Ui.medal(true, 56))
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 0)
+	words.add_child(_toast_who)
+	words.add_child(_toast_text)
+	prize.add_child(words)
+	_toast.add_child(prize)
+	_root.add_child(_toast)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 32)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_toast.hide()
+
 	_root.add_child(shop)
-	_build_pause()
+	menu.player = player
+	_root.add_child(menu)
 	_build_ending()
 	Game.shop_opened.connect(shop.open_shop)
 	Game.changed.connect(_refresh)
 	Game.bought.connect(_on_bought)
-	Game.sold.connect(func(_v: float, _kg: float) -> void: _pop(_money))
+	Game.sold.connect(func(_v: float, _kg: float) -> void:
+		_pop(_money)
+		_cheer())
+	Feats.earned.connect(func(id: String) -> void:
+		_waiting.append(id)
+		if _waiting.size() == 1:
+			_next_toast())
+	Net.said.connect(say)
+	player.warmed.connect(func(stage: int) -> void: _shout(["Embalo!", "Que embalo!", "Em chamas!"][stage - 1], 0.7, 48 + stage * 6))
+	player.gained.connect(_on_gain)
+	_shown_money = Game.money
 	Game.sold.connect(func(v: float, kg: float) -> void: say("Vendeu %s kg por %s. Tem gente para tudo" % [Game.milhar(kg), Game.reais(v)], 4.0))
 	player.said.connect(say)
 	finds.coin_fell.connect(func(_d: float) -> void: say(COIN_LINES[(Game.coin_step - 1) % COIN_LINES.size()], 4.0))
 	finds.discovered.connect(func(i: int) -> void:
 		tell("Descoberta %d de %d: %s" % [Game.found.size(), Texts.ACHADOS.size(), Texts.ACHADOS[i].nome], Texts.ACHADOS[i].fala))
 	_refresh()
-	if Game.played < 5.0:
+	if Net.news != "":
+		say(Net.news, 7.0)
+		Net.news = ""
+	elif Net.guest:
+		say("Você entrou no buraco de %s" % Net.people[1].nome, 6.0)
+	elif Game.played < 5.0:
 		say("Sua moeda caiu no buraquinho. Segure o botão esquerdo para cavar")
 	else:
 		say("O buraco esperou por você", 4.0)
@@ -138,89 +191,8 @@ func _corner(preset: Control.LayoutPreset, content: Array) -> PanelContainer:
 	return p
 
 
-## Tela que cobre o jogo: devolve [tela, coluna do cartão].
-func _build_screen(heading: String) -> Array:
-	var screen := Control.new()
-	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-	screen.hide()
-	_root.add_child(screen)
-	var shade := ColorRect.new()
-	shade.color = Color(0.09, 0.06, 0.03, 0.6)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	screen.add_child(shade)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	screen.add_child(center)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Ui.sticker(Ui.PAPER, 20, 32, 32))
-	center.add_child(panel)
-	var col := VBoxContainer.new()
-	col.custom_minimum_size.x = 440
-	col.add_theme_constant_override("separation", 12)
-	panel.add_child(col)
-	var title := Ui.label(heading, 40, Ui.INK, 800)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
-	return [screen, col]
-
-
-func _button(text: String, action: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.pressed.connect(action)
-	return b
-
-
-## Nome com o valor em cima da barra; vale na hora, sem confirmar.
-func _slider(col: Control, low: float, high: float, step: float, value: float, text: Callable, apply: Callable) -> void:
-	var group := VBoxContainer.new()
-	group.add_theme_constant_override("separation", 0)
-	var l := Ui.label(text.call(value), 22, Ui.INK, 700)
-	var s := HSlider.new()
-	s.min_value = low
-	s.max_value = high
-	s.step = step
-	s.value = value
-	s.custom_minimum_size.y = 44
-	s.value_changed.connect(func(v: float) -> void:
-		apply.call(v)
-		l.text = text.call(v))
-	group.add_child(l)
-	group.add_child(s)
-	col.add_child(group)
-
-
-func _build_pause() -> void:
-	var made := _build_screen("Jogo pausado")
-	_pause = made[0]
-	var col: VBoxContainer = made[1]
-	_resume.text = "Continuar"
-	_resume.pressed.connect(set_paused.bind(false))
-	col.add_child(Ui.primary(_resume))
-	_slider(col, 0.0, 1.0, 0.05, Game.volume, func(v: float) -> String: return "Volume: %d%%" % roundi(v * 100.0), func(v: float) -> void:
-		Game.volume = v
-		AudioServer.set_bus_volume_linear(0, v)
-		Sfx.play("moeda", 0.3))
-	_slider(col, 0.2, 3.0, 0.1, Game.mouse, func(v: float) -> String: return "Sensibilidade do mouse: %d%%" % roundi(v * 100.0), func(v: float) -> void: Game.mouse = v)
-	_slider(col, 70.0, 100.0, 1.0, Game.fov, func(v: float) -> String: return "Campo de visão: %d graus" % roundi(v), func(v: float) -> void:
-		Game.fov = v
-		player.camera.fov = v)
-	var shake := CheckButton.new()
-	var name_shake := func() -> void: shake.text = "Tremor da câmera: %s" % ("ligado" if Game.shake else "desligado")
-	name_shake.call()
-	shake.button_pressed = Game.shake
-	shake.toggled.connect(func(on: bool) -> void:
-		Game.shake = on
-		name_shake.call())
-	col.add_child(shake)
-	col.add_child(_button("Salvar e sair", Game.quit))
-	_wipe.pressed.connect(_restart)
-	_wipe.add_theme_stylebox_override("normal", Ui.box(Color.TRANSPARENT, 12, 24, 8))   # apaga tudo: fica discreto
-	col.add_child(_wipe)
-
-
 func _build_ending() -> void:
-	var made := _build_screen("Sua moeda caiu no magma")
+	var made := Ui.screen(_root, "Sua moeda caiu no magma", 440)
 	_ending = made[0]
 	var col: VBoxContainer = made[1]
 	var next := Ui.label("Próxima camada: magma. Em breve", 24, Ui.INK, 700)
@@ -230,9 +202,9 @@ func _build_ending() -> void:
 	_ending_rows.add_theme_constant_override("h_separation", 24)
 	_ending_rows.add_theme_constant_override("v_separation", 8)
 	col.add_child(_ending_rows)
-	_keep = _button("Continuar cavando", _close_ending)
+	_keep = Ui.button("Continuar cavando", _close_ending)
 	col.add_child(Ui.primary(_keep))
-	col.add_child(_button("Salvar e sair", Game.quit))
+	col.add_child(Ui.button("Sair do jogo" if Net.guest else "Salvar e sair", Game.quit))
 
 
 ## O balanço da história, em números que ninguém pediu.
@@ -248,44 +220,15 @@ func show_ending() -> void:
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_ending_rows.add_child(value)
 	Game.save()
-	get_tree().paused = true
+	Game.halt(true)
 	_ending.show()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_keep.grab_focus()
 
 
 func _close_ending() -> void:
 	_ending.hide()
-	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.halt(false)
 	say("A moeda se foi. O buraco continua seu", 5.0)
-
-
-## Pede um segundo clique: apaga o buraco inteiro.
-func _restart() -> void:
-	if not _wipe_sure:
-		_wipe_sure = true
-		_wipe.text = "Clique de novo para apagar tudo"
-		return
-	Game.world = Callable()
-	Game.erase_save()
-	Game.save_config()
-	get_tree().paused = false
-	get_tree().reload_current_scene()
-
-
-func set_paused(on: bool) -> void:
-	_wipe_sure = false
-	_wipe.text = "Começar de novo"
-	if on:
-		Game.save()
-	else:
-		Game.save_config()
-	get_tree().paused = on
-	_pause.visible = on
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
-	if on:
-		_resume.grab_focus()
 
 
 ## Antes dos botões, que usariam Tab para trocar o foco.
@@ -299,14 +242,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _ending.visible:
 		if event.is_action_pressed("pause"):
 			_close_ending()
-	elif event.is_action_pressed("pause"):
-		set_paused(not get_tree().paused)
-	elif event.is_action_pressed("shop") and not get_tree().paused and not player.watch:
+	elif event.is_action_pressed("pause") and not player.watch:
+		if menu.is_open():
+			menu.back()
+		else:
+			menu.open()
+	elif event.is_action_pressed("shop") and not Game.busy and not player.watch:
 		shop.open_shop()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_reticle.queue_redraw()
+	if _shown_money != Game.money:   # os números correm até o valor novo
+		_shown_money = lerpf(_shown_money, Game.money, 1.0 - exp(-7.0 * delta))
+		if absf(_shown_money - Game.money) < maxf(Game.money * 0.001, 0.02):
+			_shown_money = Game.money
+		_money.text = Game.reais(_shown_money)
+	var jet := Game.owned.has("jato")
+	_fuel.visible = jet
+	_fuel_text.visible = jet
+	if jet:
+		_fuel.value = Game.fuel / Game.tank()
+		_fuel_text.text = "Gasolina: %s L" % ("%.1f" % Game.fuel).replace(".", ",") if Game.fuel > 0.0 else "Sem gasolina"
+	_gain_in -= delta
+	if _gain > 0.0 and _gain_in <= 0.0:
+		_float("+" + Game.reais(_gain), Color.WHITE, 26)
+		_gain = 0.0
+		_gain_in = 0.45
 	var under := maxf(-player.position.y, 0.0)
 	_depth.text = "%s, %s" % [Game.metros(under), Balance.CAMADAS[layer_at(under)].nome] if under > 0.3 else "No quintal"
 	var state := []
@@ -317,6 +279,8 @@ func _process(_delta: float) -> void:
 		state = ["Clique", "Colocar %s. B troca ou cancela" % (Balance.MELHORIAS[m.building].nome as String).to_lower(), true] if m.hint == "" else ["B", m.hint, false]
 	elif player.near:
 		state = ["E"] + player.near.prompt()
+	elif player.can_fly() and Game.is_full() and under > 1.0 and not player.flying:
+		state = ["Espaço", "Segure no ar para voar até a venda", true]
 	elif player.ladder.touches(player.position) and (Game.is_full() or player._climbing):
 		state = ["Espaço", "Subir pela escada", true]
 	elif Game.is_full() and under > 1.0:
@@ -344,11 +308,16 @@ static func layer_at(depth: float) -> int:
 func _draw_reticle() -> void:
 	var r := 4.0 if player.can_reach else 2.5
 	_reticle.draw_circle(Vector2.ZERO, r + 2.0, Color(0.1, 0.06, 0.03, 0.7))
+	if player.warm > 0.02:   # o embalo enche um anel em volta da mira
+		var hot := Ui.ACTION.lerp(Color("ff5a2a"), player.warm)
+		_reticle.draw_arc(Vector2.ZERO, 22.0, 0.0, TAU, 40, Color(0.1, 0.06, 0.03, 0.45), 9.0, true)
+		_reticle.draw_arc(Vector2.ZERO, 22.0, -PI / 2.0, -PI / 2.0 + TAU * player.warm, 40, hot, 5.0, true)
+	if Game.fury > 0.0:
+		_reticle.draw_arc(Vector2.ZERO, 32.0, -PI / 2.0, -PI / 2.0 + TAU * Game.fury / Balance.RECOMPENSA.furia, 48, Color("ff4a3a"), 5.0, true)
 	_reticle.draw_circle(Vector2.ZERO, r, Color.WHITE if player.can_reach else Color(1, 1, 1, 0.6))
 
 
 func _refresh() -> void:
-	_money.text = Game.reais(Game.money)
 	_goal.text = "Pegue a moeda, a %s" % Game.metros(finds.coin_depth()) if not finds.done else "Próxima camada: magma. Em breve"
 	var offer := Game.next_offer()
 	_next.visible = offer != ""
@@ -372,12 +341,97 @@ func _pop(c: Control) -> void:
 	create_tween().tween_property(c, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## Letras grandes no meio da tela, por pouco tempo.
+func _shout(text: String, seconds: float, px := 72) -> void:
+	if _big_tween:
+		_big_tween.kill()
+	_big.text = text
+	_big.add_theme_font_size_override("font_size", px)
+	_big.reset_size()
+	_big.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	_big.offset_top += 230
+	_big.offset_bottom += 230
+	_big.show()
+	_big.modulate.a = 1.0
+	_big.pivot_offset = _big.size / 2.0
+	_big.scale = Vector2.ONE * 0.6
+	_big_tween = create_tween()
+	_big_tween.tween_property(_big, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_big_tween.tween_interval(seconds)
+	_big_tween.tween_property(_big, "modulate:a", 0.0, 0.35)
+	_big_tween.tween_callback(_big.hide)
+
+
+func _cheer() -> void:
+	player.fx.confetti(player.camera.global_position - player.camera.global_basis.z * 1.8)
+
+
+func celebrate_record(depth: float, value: float) -> void:
+	_shout("%d metros!\n+%s" % [depth, Game.reais(value)], 1.6)
+	Sfx.play("recorde", 0.5)
+	_cheer()
+
+
+func celebrate_chest(who: String, value: float, extra: String) -> void:
+	_shout("+" + Game.reais(value), 1.8)
+	var bonus: String = {"furia": "E deu fúria: cavar rende o dobro por %d segundos" % Balance.RECOMPENSA.furia, "gasolina": "E havia gasolina: tanque cheio", "": "Alguém guardou isso e esqueceu"}[extra]
+	say(bonus if who == "" else "%s abriu um baú para a turma" % who, 5.0)
+
+
+## Cada golpe mostra quanto rendeu; os muito rápidos se somam.
+func _on_gain(value: float, lucky: bool) -> void:
+	if lucky:
+		_float("Golpe de sorte! +" + Game.reais(value + _gain), Color("ffd84a"), 34)
+		_gain = 0.0
+		_gain_in = 0.6
+	else:
+		_gain += value
+
+
+func _float(text: String, color: Color, px: int) -> void:
+	var l := Ui.label(text, px, color, 800)
+	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_color_override("font_outline_color", Ui.INK)
+	_reticle.add_child(l)
+	l.position = Vector2(48 + randf_range(0, 16), -30)
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", -120.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.35).set_delay(0.55)
+	tw.tween_callback(l.queue_free)
+
+
+func _next_toast() -> void:
+	if _waiting.is_empty():
+		_toast.hide()
+		return
+	var f: Dictionary = FeatList.TODAS[_waiting[0]]
+	_toast_who.text = "Conquista: %s" % f.nome
+	_toast_text.text = f.texto
+	_toast.reset_size()
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 32)
+	_toast.show()
+	_toast.pivot_offset = _toast.size
+	_toast.scale = Vector2.ONE * 0.6
+	_toast.modulate.a = 1.0
+	Sfx.play("conquista", 0.5)
+	var tw := create_tween()
+	tw.tween_property(_toast, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(3.6)
+	tw.tween_property(_toast, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func() -> void:
+		_waiting.pop_front()
+		_next_toast())
+
+
 func _on_bought(id: String) -> void:
+	_cheer()
 	var info: Dictionary = Balance.MELHORIAS[id]
 	if id in Machines.ORDER:
 		say("%s: aperte B para colocar" % info.nome, 8.0)
 	elif Balance.FERRAMENTAS.has(id):
 		say("%s na mão. Troque de ferramenta com 1 a 4" % info.nome, 5.0)
+	elif id == "jato":
+		say("Pule e segure Espaço no ar para voar. A bomba de gasolina fica no quintal", 9.0)
 	else:
 		say(info.efeito, 5.0)
 

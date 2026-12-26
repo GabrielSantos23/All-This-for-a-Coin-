@@ -18,6 +18,9 @@ var y := TOP_Y
 var target := 0             # 1 = subindo, -1 = descendo, 0 = parado
 var cargo := {}             # {"mochila", "tralhas"} despachados sem o jogador
 
+var net_y := TOP_Y          # na sala de um amigo: altura que ele mandou
+var _rode := false          # já andou desde que você embarcou
+var _stood := 0.0           # s a bordo sem sair do lugar
 var _goal := 0.0
 var _wait := 0.0
 var _cabin := AnimatableBody3D.new()
@@ -95,7 +98,32 @@ func at_top() -> bool:
 	return target == 0 and y >= TOP_Y - 0.01
 
 
+## A bordo quando ela anda, você vai junto, mesmo que outra pessoa tenha chamado.
+func _carry(delta: float) -> void:
+	if player.riding == null and target != 0 and _over(player.position) and absf(player.position.y - y) < 0.6:
+		player.riding = self
+		_stood = 0.0
+	if player.riding != self:
+		_rode = false
+		return
+	_rode = _rode or target != 0
+	_stood = 0.0 if target != 0 else _stood + delta
+	# Chegou de verdade, e não só no aviso: solto antes, você atravessaria o piso. Ou o dono da sala não ouviu.
+	if Net.guest and (_rode and target == 0 and absf(y - net_y) < 0.02 or _stood > 2.0):
+		y = net_y
+		player.position = Vector3(column.x, y + 0.02, column.y)
+		player.riding = null
+		if _rode and has_belt and at_top() and Game.load_value() > 0.0:
+			Net.lift_send.rpc_id(1, Game.take_load(), false)
+
+
 func _physics_process(delta: float) -> void:
+	_carry(delta)
+	if Net.guest:
+		y = net_y if absf(net_y - y) > 4.0 else lerpf(y, net_y, 1.0 - exp(-16.0 * delta))
+		_motor.stream_paused = target == 0
+		_move_cabin()
+		return
 	if bottom > _goal + 0.1:
 		var resting := at_bottom()
 		bottom = maxf(bottom - 0.12, _goal)
@@ -129,7 +157,7 @@ func _travel(delta: float) -> void:
 
 
 func _blocked() -> bool:
-	return target < 0 and player.position.y < y - 0.1 and player.position.y > y - 2.4 and _over(player.position, HALF + 0.3)
+	return target < 0 and Net.bodies().any(func(p: Vector3) -> bool: return p.y < y - 0.1 and p.y > y - 2.4 and _over(p, HALF + 0.3))
 
 
 func _arrive() -> void:
@@ -155,12 +183,25 @@ func _move_cabin() -> void:
 	_cable.position = Vector3(column.x, 3.0 - length / 2.0, column.y)
 
 
+func show_load(on: bool) -> void:
+	_load_mesh.visible = on
+
+
 func _over(p: Vector3, half := HALF) -> bool:
 	return absf(p.x - column.x) < half and absf(p.z - column.y) < half
 
 
 func _on_board() -> bool:
-	return _over(player.position) and absf(player.position.y - y) < 0.6
+	return Net.bodies().any(func(p: Vector3) -> bool: return _over(p) and absf(p.y - y) < 0.6)
+
+
+## Pedido para subir (1) ou descer (-1).
+func go(way: int) -> void:
+	if Net.guest:
+		Net.lift_go.rpc_id(1, way)
+	elif target == 0:
+		target = way
+		_wait = maxf(_wait, 0.2)
 
 
 ## Manda uma carga para cima sem ninguém a bordo.
@@ -206,10 +247,13 @@ func use() -> void:
 		return
 	Sfx.play("clique", 0.5)
 	if not _cabin_near():
-		target = 1 if player.position.y > y else -1
+		go(1 if player.position.y > y else -1)
 	elif _can_dispatch():
-		dispatch(Game.take_load())
+		if Net.guest:
+			Net.lift_send.rpc_id(1, Game.take_load(), true)
+		else:
+			dispatch(Game.take_load())
 	else:
 		player.riding = self
-		target = -1 if at_top() else 1
-	_wait = maxf(_wait, 0.2)
+		_stood = 0.0
+		go(-1 if at_top() else 1)

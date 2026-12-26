@@ -7,7 +7,7 @@ signal sold(value: float, kg: float)
 @warning_ignore("unused_signal")   # emitido pela bancada
 signal shop_opened
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2      # 2: o buraco passou de 120 para 200 m
 
 var money := 0.0
 var bag := {}                # material -> kg
@@ -19,6 +19,11 @@ var coin_step := 0
 var layer := 0               # camada mais funda já visitada
 var sold_kg := 0.0
 var found := {}              # descoberta (0 a 5) -> true
+var chests := {}             # baú -> já aberto
+var record := 0.0            # última marca de profundidade premiada
+var fuel := 0.0              # litros na mochila a jato
+var fury := 0.0              # s de cavar em dobro, prêmio de baú
+var busy := false            # há um menu na frente: os controles esperam
 var heard := {}              # fala do vizinho -> já dita
 var played := 0.0            # segundos de jogo
 
@@ -27,6 +32,10 @@ var volume := 0.8
 var mouse := 1.0             # multiplica a sensibilidade
 var fov := 80.0
 var shake := true
+var nick := ""               # como os amigos veem você
+var shirt := 0
+var hat := 0
+var video := Graphics.PADRAO.duplicate()
 var config_path := "user://ajustes.cfg"
 
 var save_path := "user://buraco.save"   # os testes trocam, para não tocar no jogo salvo
@@ -39,6 +48,7 @@ var _saving := -1
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	load_config()
+	Graphics.apply.call_deferred(get_tree(), video)
 
 
 func load_config() -> void:
@@ -48,6 +58,13 @@ func load_config() -> void:
 	mouse = _between(c, "mouse", 1.0, 0.2, 3.0)
 	fov = _between(c, "fov", 80.0, 70.0, 100.0)
 	shake = c.get_value("ajustes", "tremor", true) == true
+	nick = clean_nick(str(c.get_value("ajustes", "nome", "")))
+	shirt = int(_between(c, "camisa", 0, 0, Avatar.CORES.size() - 1))
+	hat = int(_between(c, "chapeu", 0, 0, Avatar.CHAPEUS.size() - 1))
+	var raw := {}
+	for k: String in Graphics.PADRAO:
+		raw[k] = c.get_value("video", k, Graphics.PADRAO[k])
+	video = Graphics.clean(raw)
 	AudioServer.set_bus_volume_linear(0, volume)
 
 
@@ -58,15 +75,34 @@ func _between(c: ConfigFile, key: String, normal: float, low: float, high: float
 
 func save_config() -> void:
 	var c := ConfigFile.new()
-	for k: Array in [["volume", volume], ["mouse", mouse], ["fov", fov], ["tremor", shake]]:
+	for k: Array in [["volume", volume], ["mouse", mouse], ["fov", fov], ["tremor", shake], ["nome", nick], ["camisa", shirt], ["chapeu", hat]]:
 		c.set_value("ajustes", k[0], k[1])
+	for k: String in video:
+		c.set_value("video", k, video[k])
 	var error := c.save(config_path)
 	if error != OK:
 		push_error("Não deu para salvar os ajustes: %s" % error_string(error))
 
 
+## Nome curto e sem quebra de linha: ele vai para a tela dos outros.
+func clean_nick(raw: String) -> String:
+	return raw.strip_edges().strip_escapes().left(14)
+
+
 func _process(delta: float) -> void:
 	played += delta
+	fury = maxf(fury - delta, 0.0)
+
+
+## Abre ou fecha um menu. Sozinho, o jogo para; com amigos, só os seus controles param.
+func halt(on: bool) -> void:
+	busy = on
+	get_tree().paused = on and not Net.on
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+
+
+func playing() -> bool:
+	return not busy
 
 
 func _notification(what: int) -> void:
@@ -85,6 +121,10 @@ func reset() -> void:
 	layer = 0
 	sold_kg = 0.0
 	found = {}
+	chests = {}
+	record = 0.0
+	fuel = 0.0
+	fury = 0.0
 	heard = {}
 	played = 0.0
 	refresh()
@@ -100,6 +140,8 @@ func refresh() -> void:
 func quit() -> void:
 	save()
 	save_config()
+	Feats.save_file()
+	Net.close()
 	wait_save()
 	get_tree().paused = true
 	Sfx.stop_all()
@@ -162,13 +204,28 @@ func trinket_price(kind: String) -> float:
 	return Balance.TRALHAS[kind].preco * mult("tralha")
 
 
+func tank() -> float:
+	var best: float = Balance.JATO.tanque
+	for id: String in owned:
+		best = maxf(best, Balance.MELHORIAS[id].get("tanque", 0.0))
+	return best
+
+
 func collect(got: Dictionary) -> void:
+	Feats.add("kg", weight(got))
+	if Net.on and Net.people.size() > 1:
+		Feats.add("kg_turma", weight(got))
 	for k: String in got:
 		bag[k] = bag.get(k, 0.0) + got[k]
 	changed.emit()
 
 
 func add_trinket(kind: String) -> void:
+	Feats.add("tralha")
+	if Balance.TRALHAS[kind].has("litros"):   # galão: vai direto para o tanque
+		fuel = minf(fuel + Balance.TRALHAS[kind].litros, tank())
+		changed.emit()
+		return
 	trinkets[kind] = trinkets.get(kind, 0) + 1
 	changed.emit()
 
@@ -184,6 +241,7 @@ func sell() -> bool:
 	if value <= 0.0:
 		return false
 	var kg := load_kg()
+	Feats.add("venda", value)
 	sell_cargo(take_load())
 	sold.emit(value, kg)
 	return true
@@ -198,7 +256,18 @@ func take_load() -> Dictionary:
 	return cargo
 
 
+## Entra (ou sai) dinheiro. Na sala de um amigo, o caixa é dele.
+func earn(value: float) -> void:
+	if Net.guest:
+		Net.earn.rpc_id(1, value)
+	money = maxf(money + value, 0.0)
+	changed.emit()
+
+
 func sell_cargo(cargo: Dictionary) -> void:
+	if Net.guest:
+		Net.sell.rpc_id(1, cargo)
+		return
 	money += value_of(cargo.mochila, cargo.tralhas)
 	sold_kg += weight(cargo.mochila)
 	changed.emit()
@@ -233,14 +302,75 @@ func next_offer() -> String:
 func buy(id: String) -> bool:
 	if why_not(id) != "":
 		return false
+	if Net.guest:   # quem confirma é o dono da sala
+		Net.buy.rpc_id(1, id)
+		return true
 	money -= Balance.MELHORIAS[id].custo
-	owned[id] = true
-	if Balance.FERRAMENTAS.has(id):
-		tool = id
-	bought.emit(id)
-	refresh()
+	grant(id, true)
+	if Net.on:
+		Net.bought.rpc(id, 1)
 	save()
 	return true
+
+
+## Passa a ter a melhoria. A ferramenta só pula para a mão de quem comprou.
+func grant(id: String, mine: bool) -> void:
+	owned[id] = true
+	if mine and Balance.FERRAMENTAS.has(id):
+		tool = id
+	if id in ["jato", "tanque"]:
+		fuel = tank()
+	bought.emit(id)
+	refresh()
+
+
+## O que todos na sala dividem.
+func shared() -> Dictionary:
+	return {"dinheiro": money, "melhorias": owned.keys(), "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "descobertas": found.keys(), "baus": chests.keys(), "recorde": record}
+
+
+func take_shared(d: Dictionary) -> void:
+	money = d.dinheiro
+	for id: String in d.melhorias:
+		if Balance.MELHORIAS.has(id):
+			owned[id] = true
+	coin_step = clampi(d.moeda, coin_step, Balance.MOEDA.size() - 1)   # nunca volta atrás
+	layer = clampi(d.camada, layer, Balance.CAMADAS.size() - 1)
+	sold_kg = d.vendido
+	record = d.recorde
+	for i: int in d.descobertas:
+		if i >= 0 and i < Texts.ACHADOS.size():
+			found[i] = true
+	for i: int in d.baus:
+		chests[i] = true
+	refresh()
+
+
+## Entra no buraco de um amigo: mochila e tanque vazios, melhorias dele.
+func visit(d: Dictionary) -> void:
+	world = Callable()
+	reset()
+	take_shared(d)
+	ended = d.terminou
+	for id: String in Balance.FERRAMENTAS:
+		if id == "colher" or owned.has(id):
+			tool = id
+	fuel = tank() if owned.has("jato") else 0.0
+	refresh()
+
+
+## Aceita só material e tralha que existem, em quantidades possíveis.
+func clean_cargo(raw: Dictionary) -> Dictionary:
+	var safe := {"mochila": {}, "tralhas": {}}
+	for part: Array in [["mochila", Balance.MATERIAIS, 200000.0], ["tralhas", Balance.TRALHAS, 100.0]]:
+		var given: Variant = raw.get(part[0])
+		if not given is Dictionary:
+			continue
+		for k: Variant in given:
+			var v: Variant = given[k]
+			if part[1].has(k) and (v is float or v is int) and is_finite(v):
+				safe[part[0]][k] = clampf(v, 0.0, part[2])
+	return safe
 
 
 func pick_tool(id: String) -> void:
@@ -254,15 +384,20 @@ func save() -> void:
 	if not world.is_valid():
 		return
 	wait_save()
+	_saving = WorkerThreadPool.add_task(_write.bind(snapshot(), save_path))
+
+
+## Tudo que é preciso para abrir este buraco de novo, aqui ou na casa de um amigo.
+func snapshot() -> Dictionary:
 	var data := {"versao": SAVE_VERSION, "dinheiro": money, "mochila": bag.duplicate(), "tralhas": trinkets.duplicate(), "melhorias": owned.keys(),
-		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys()}
+		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys(), "baus": chests.keys(), "recorde": record, "gasolina": fuel}
 	var now: Dictionary = world.call()
 	# O que ainda está voando até o jogador já conta.
 	for kind: String in now.voando:
 		data.tralhas[kind] = data.tralhas.get(kind, 0) + 1
 	now.erase("voando")
 	data.mundo = now
-	_saving = WorkerThreadPool.add_task(_write.bind(data, save_path))
+	return data
 
 
 func wait_save() -> void:
@@ -318,6 +453,10 @@ func load_save() -> Dictionary:
 			found[i] = true
 		for i: int in data.get("ouvidas", []):
 			heard[i] = true
+		for i: int in data.get("baus", []):
+			chests[i] = true
+		record = data.get("recorde", 0.0)
+		fuel = clampf(data.get("gasolina", 0.0), 0.0, tank())
 		refresh()
 		return data.mundo
 	return {}

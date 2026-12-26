@@ -119,6 +119,7 @@ func prompt() -> Array:
 func use() -> void:
 	if _talk > 0.0:
 		return
+	Feats.add("conversa")
 	if kind == "vizinho":   # repete algo que já disse, da mais nova para trás
 		var known: Array = Game.heard.keys()
 		if known.is_empty():

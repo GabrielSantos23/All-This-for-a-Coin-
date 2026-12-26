@@ -2,7 +2,7 @@
 
 Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Godot 4.8, GDScript.
 
-**Estado: etapa 5 de 6.** Quatro ferramentas, quatro camadas até 120 m, 22 melhorias, três máquinas, salvamento, modelos do Blender, vizinho, morador da cidade perdida, seis descobertas, ambiente sonoro por camada, ajustes e o final na porta gigante. Faltam o balanceamento fino e o `.exe`.
+**Estado: etapa 5 de 6, com uma expansão.** Quatro ferramentas, seis camadas até 200 m, 30 melhorias, três máquinas, mochila a jato, 15 baús, 26 conquistas, até 4 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante. Faltam o balanceamento fino e o `.exe`.
 
 ## Jogar
 
@@ -19,8 +19,20 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 | F | lanterna |
 | B | construir ou mudar uma máquina de lugar; clique coloca |
 | Espaço na escada | subir (S desce, A/D solta) |
+| Segurar Espaço no ar | voar, com a mochila a jato e gasolina |
 | Segurar R no buraco | voltar ao quintal perdendo 30% da terra |
-| Esc | pausa e ajustes: volume, sensibilidade do mouse, campo de visão e tremor |
+| Esc | menu: jogar com amigos, conquistas, ajustes e gráficos |
+
+## Jogar com amigos
+
+1. Quem empresta o buraco abre **Esc > Jogar com amigos > Abrir sala** e manda o código de 16 letras.
+2. Os outros digitam o código na mesma tela e entram. Cabem 4 pessoas, com a mesma versão do jogo.
+
+- **O código é o endereço de quem abriu**, escrito em letras. Não há servidor nem cadastro, mas quem recebe o código consegue descobrir o IP: mande só para conhecidos.
+- Para valer pela internet, o jogo pede ao roteador que abra a porta UDP 24565 (UPnP) e a fecha ao sair. Se ele recusar, ou se o provedor dividir o IP entre casas (CGNAT), a tela avisa que o código só vale na mesma rede. Saídas: abrir a porta à mão no roteador, ou usar uma rede virtual como Radmin VPN ou Tailscale e digitar o IP dela no lugar do código.
+- Na primeira vez, o Windows pode perguntar se o jogo pode usar a rede: é preciso permitir.
+- De todos: dinheiro, melhorias, máquinas, buraco e moeda. De cada um: mochila, ferramenta na mão, gasolina e conquistas.
+- O buraco da visita fica salvo e volta intacto quando ela sai. Só o dono da sala salva o buraco dividido.
 
 ## Decisões
 
@@ -40,25 +52,31 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 - Visual de desenho animado: formas gordinhas, luz em degraus, cores fortes e contorno de tinta feito em tela cheia (`shaders/ink.gdshader`). O menu usa a mesma tinta.
 - Mãos em luvas de jardinagem, com risco de tinta entre os dedos, e ferramentas de cabeça grande e quinas claras. Elas têm luz própria, para não sumir no escuro nem estourar no sol. Os braços acompanham o golpe: as poses ficam em `scripts/hands.gd`. Na picareta, a mão direita fica perto da cabeça e escorrega até a esquerda na descida, como num golpe real. O pulso dobra no máximo 24°; passou disso, é o cotovelo que se mexe. Depois de mudar a pose "pronta", gere as ferramentas de novo no Blender: ela define por onde a mão segura.
 - O serrilhado é tratado com SMAA. Com MSAA, a profundidade sai listrada na RX 6500 XT e estraga o contorno.
-- Cada descoberta tem lugar fixo, entre 6 e 99 m. A 7 m dela, o jogo avisa que a ferramenta tremeu.
+- Cada descoberta tem lugar fixo, entre 6 e 180 m. A 7 m dela, o jogo avisa que a ferramenta tremeu.
 - As falas ficam em `data/texts.gd`. Embaixo da terra, o vizinho grita de vez em quando.
 - Ninguém cava embaixo da casa do morador nem monta máquina em cima dela. Ruínas sem chão caem.
 - As malhas prontas entram no jogo aos poucos, até 3 ms por quadro. Entregar tudo de uma vez causava travadas de 13 ms.
-- A última moeda fica em pé a 115,8 m, na frente da porta, e não a 118 m: a porta tem 8 m e precisava do último salão inteiro.
+- A última moeda fica em pé a 195,8 m, na frente da porta.
 - Na cena final (uns 18 s), o jogador anda e olha sozinho, para ver a moeda cair. O jogo salva logo no começo dela: quem fechar no meio volta com a porta aberta. Depois do cartão final, a partida continua.
 - Uma parede invisível na beirada impede cair no magma. Ninguém cava o chão da porta nem monta máquina em cima dela.
 - Os ajustes ficam em `user://ajustes.cfg`, fora do jogo salvo, e sobrevivem a "Começar de novo". Valor estragado volta ao padrão.
 - Cada camada tem seu som de fundo, misturado pela profundidade. A música é o radinho do vizinho e só se ouve perto do muro.
+- O buraco passou de 120 para 200 m, com geleira (80 m) e selva (120 m). Jogos salvos da versão de 120 m não abrem: o mapa é outro.
+- Com gasolina, Espaço nunca agarra a escada; sem gasolina, ela volta a servir. O jato não passa do muro do quintal.
+- Um baú paga uma vez só e às vezes traz gasolina ou 25 s de fúria (cavar em dobro). A 6 m ele faz um bipe.
+- As conquistas ficam em `user://conquistas.cfg`, por computador, e sobrevivem a "Começar de novo".
+- Com amigos na sala o menu não para o jogo: só os seus controles esperam.
+- Em rede, cada um cava na hora e avisa os outros. Um ponto do terreno só diminui, então a ordem das mensagens não importa e todos chegam ao mesmo buraco. Dinheiro, compras, baús e máquinas quem decide é o dono da sala.
 - Preços: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
 
 ## Medidas (RX 6500 XT, 1080p, sem vsync)
 
 | O quê | Resultado |
 |---|---|
-| Quintal parado | 412 FPS |
-| Britadeira na terra, 10 s | 318 FPS, pior quadro 9,1 ms |
-| Britadeira e as três máquinas nas cavernas, 14 s | 373 FPS, pior quadro 19,0 ms (6 de 5.215 passaram de 16,7 ms) |
-| Beirada do magma, 5 s | 483 FPS, pior quadro 5,1 ms |
+| Quintal parado | 396 FPS |
+| Britadeira na terra, 10 s | 307 FPS, pior quadro 11,2 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 317 FPS, pior quadro 15,0 ms |
+| Beirada do magma, 5 s | 463 FPS, pior quadro 10,2 ms |
 | Salvar (thread principal) | 0,08 ms |
 | Refazer um bloco (outra thread, golpe de 1,5 m) | média 2,3 ms, máximo 7,4 ms |
 | Aplicar as malhas (thread principal) | média 1,8 ms, máximo 4,9 ms |
@@ -70,16 +88,16 @@ Robô rápido, sem hesitar. O lento cava metade do tempo e demora mais na loja. 
 
 | Compra | Rápido | Lento |
 |---|---|---|
-| Pá | 14 s | 23 s |
-| Picareta | 1 min 44 s | 2 min 35 s |
-| Elevador | 3 min 9 s | 4 min 3 s |
-| Esteira | 5 min 38 s | 6 min 56 s |
-| Britadeira | 6 min 37 s | 8 min 45 s |
-| Broca automática | 8 min 32 s | 10 min 52 s |
-| Broca nervosa (última) | 9 min 55 s | 13 min 27 s |
-| Última moeda, 115,8 m | 11 min 21 s a 12 min 42 s | 14 min 41 s a 14 min 45 s |
+| Pá | 12 s | 23 s |
+| Picareta | 1 min 42 s | 2 min 20 s |
+| Elevador | 3 min 24 s | 4 min 13 s |
+| Esteira | 6 min 29 s | 8 min 16 s |
+| Mochila a jato | 7 min 28 s | 9 min 36 s |
+| Britadeira | 7 min 51 s | 10 min 8 s |
+| Broca automática | 10 min 46 s | 12 min 32 s |
+| Última moeda, 195,8 m | 16 min 34 s | cerca de 18 min |
 
-A tabela é da etapa 4; a última linha, da etapa 5. A meta é até 90 s entre compras. Nas duas rodadas de cada robô da etapa 5, a maior espera foi de 64 e 103 s no rápido e de 96 e 131 s no lento, quase sempre na última compra, a broca nervosa. O robô também se enrosca na escada e precisa de resgate. Rever os dois na etapa 6.
+Uma rodada de cada. A maior espera entre compras foi de 91 s no rápido e 88 s no lento; a meta é 90 s. O robô não usa o jato e às vezes se enrosca na escada e precisa de resgate (7 vezes no rápido). Rever na etapa 6.
 
 ## Modelos
 
@@ -97,6 +115,9 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh`: controles com teclas reais, máquinas e salvamento
 - `tests/run.sh quintal`: vizinho, morador, descobertas, estante e ruínas
 - `tests/run.sh final`: da última moeda ao cartão final, e reabrir depois
+- `tests/run.sh novo`: baús, jato, cogumelos, embalo, conquistas, menus, gráficos e código da sala
+- `tests/run.sh coop [janela]`: dois jogos na mesma sala, da entrada ao final, conferindo que o buraco é igual nos dois
+- `tests/run.sh bonecos`: os bonecos com cada ferramenta
 - `tests/run.sh maos [ferramenta]`: o golpe de cada ferramenta em 12 quadros
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
 - `tests/run.sh ritmo [lento]`: tempo até cada compra

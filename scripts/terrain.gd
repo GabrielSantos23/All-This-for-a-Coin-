@@ -1,25 +1,33 @@
 class_name Terrain
 extends Node3D
-## Buraco de 16 x 16 x 120 m como grade de densidade (0 = ar, 255 = cheio), em blocos de 4 m.
+## Buraco de 16 x 16 x 200 m como grade de densidade (0 = ar, 255 = cheio), em blocos de 4 m.
 
 signal changed(center: Vector3, radius: float)
+signal carved(center: Vector3, radius: float, cells: PackedInt32Array, values: PackedByteArray)   # só com amigos na sala
 
 const NX := Mesher.NX
 const LAYER := Mesher.LAYER
-const NY := 242
+const NY := 402
 const CELL := 0.5
 const APPLY_MS := 3.0                # tempo por quadro para entregar malhas novas
 const TOP := 0.75                    # altura do primeiro ponto; a superfície fica em y = 0
-const BLOCKS := Vector3i(4, 31, 4)
+const BLOCKS := Vector3i(4, 51, 4)
 const CELL_LITERS := CELL * CELL * CELL
-const KINDS := ["terra", "argila", "pedra", "carvão", "cobre", "rocha", "ferro", "cristal", "calcário", "ladrilho", "ouro"]
+const KINDS := ["terra", "argila", "pedra", "carvão", "cobre", "rocha", "ferro", "cristal", "calcário", "ladrilho", "ouro", "gelo", "safira", "musgo", "âmbar"]
 ## Alfa menor que 1 faz o material brilhar.
 const COLORS := [
 	Color(0.66, 0.4, 0.22), Color(0.88, 0.48, 0.26), Color(0.5, 0.57, 0.74), Color(0.2, 0.19, 0.3), Color(1.0, 0.53, 0.26),
 	Color(0.5, 0.39, 0.7), Color(0.82, 0.38, 0.3), Color(0.35, 0.9, 0.98, 0.55), Color(0.84, 0.74, 0.5), Color(0.25, 0.63, 0.6),
-	Color(1.0, 0.8, 0.2, 0.8)]
+	Color(1.0, 0.8, 0.2, 0.8), Color(0.72, 0.9, 1.0), Color(0.24, 0.42, 1.0, 0.6), Color(0.36, 0.62, 0.36), Color(1.0, 0.62, 0.14, 0.6)]
 ## Salões da cidade perdida: teto e chão, em metros.
-const HALLS := [Vector2(-83.0, -91.0), Vector2(-95.0, -104.0), Vector2(-108.0, -116.0)]
+const HALLS := [Vector2(-163.0, -171.0), Vector2(-175.0, -184.0), Vector2(-188.0, -196.0)]
+const BOTTOM := -199.0
+## Câmaras fechadas, cada uma com um baú: [meio do chão, raio]. A de raio 3,4 guarda o mamute.
+const ROOMS := [
+	[Vector3(4.6, -9.0, 3.8), 1.8], [Vector3(-4.8, -19.0, -3.4), 1.9], [Vector3(4.8, -38.0, -4.4), 1.9], [Vector3(-4.6, -52.0, 4.4), 2.1], [Vector3(4.8, -63.0, 2.4), 2.1], [Vector3(-4.8, -74.0, -4.4), 2.1],
+	[Vector3(4.6, -87.0, 4.4), 2.2], [Vector3(-3.6, -102.0, 3.4), 3.4], [Vector3(4.8, -113.0, -4.4), 2.2], [Vector3(-4.6, -127.0, -4.4), 2.3], [Vector3(4.6, -140.0, 4.2), 2.3], [Vector3(-4.8, -153.0, 3.6), 2.3]]
+## Galeria da mina abandonada: corre em x, com o chão a 30 m.
+const MINE := AABB(Vector3(-7.0, -30.0, 3.4), Vector3(14.0, 2.6, 2.4))
 
 var density := PackedByteArray()
 var kinds := PackedByteArray()
@@ -27,6 +35,7 @@ var deepest := 0.0                   # m do ponto mais fundo já cavado
 var stats := {}                      # tempos em ms; só os testes preenchem
 
 var protected := {}                  # máquina -> AABB do chão que a sustenta
+var share := false                    # há amigos na sala: avisa o que mudou
 var blocked := -1                     # último material duro demais para a ferramenta; -1 = nenhum
 
 var _original: PackedByteArray       # terreno intacto, para salvar só o que mudou
@@ -67,12 +76,42 @@ func _init() -> void:
 				elif level > -80.0:
 					kinds[i] = 6 if v > 0.33 else (7 if v < -0.4 else 5)
 					# A borda fica sempre cheia: é a parede do buraco.
-					if h > -79.0 and h < -48.0 and x > 1 and z > 1 and x < NX - 2 and z < NX - 2:
+					if h > -79.0 and h < -48.0 and _inside(x, z):
 						density[i] = clampi(int(128.0 + (0.2 - cave.get_noise_3d(x, y * 1.5, z)) * 1300.0), 0, 255)
+				elif level > -120.0:   # geleira: fendas altas e estreitas
+					kinds[i] = 12 if v > 0.33 else 11
+					if h > -118.0 and h < -83.0 and _inside(x, z):
+						density[i] = clampi(int(128.0 + (absf(cave.get_noise_3d(x, y * 0.5, z)) - 0.07) * 1500.0), 0, 255)
+				elif level > -160.0:   # selva: vãos enormes de chão macio
+					kinds[i] = 14 if v > 0.34 else (13 if n > -0.12 else 5)
+					if h > -157.0 and h < -123.0 and _inside(x, z):
+						density[i] = clampi(int(128.0 + (0.07 - cave.get_noise_3d(x * 0.8, y * 1.1, z * 0.8)) * 1300.0), 0, 255)
 				else:
 					kinds[i] = 10 if v > 0.36 else 8
 					_carve_city(i, x, z, h)
+	for room: Array in ROOMS:
+		_hollow(AABB(room[0] - Vector3(room[1], 0, room[1]), Vector3(room[1] * 2.0, room[1] * 1.3, room[1] * 2.0)), true)
+	_hollow(MINE, false)
 	_original = density.duplicate()   # atribuir só dividiria o mesmo vetor
+
+
+static func _inside(x: int, z: int) -> bool:
+	return x > 1 and z > 1 and x < NX - 2 and z < NX - 2
+
+
+## Abre uma câmara redonda ou uma galeria reta, com chão firme embaixo.
+func _hollow(box: AABB, rounded: bool) -> void:
+	var mid := box.position + box.size * Vector3(0.5, 0.0, 0.5)
+	var cell := func(p: Vector3) -> Vector3i: return Vector3i(clampi(int((p.x + 8.0) / CELL), 0, NX - 1), int((TOP - p.y) / CELL), clampi(int((p.z + 8.0) / CELL), 0, NX - 1))
+	_mark(cell.call(Vector3(box.position.x, box.end.y, box.position.z)), cell.call(Vector3(box.end.x, box.position.y - 1.0, box.end.z)) + Vector3i.ONE)
+	for y in range(int((TOP - box.end.y) / CELL), int((TOP - box.position.y) / CELL) + 4):
+		var h := TOP - y * CELL
+		for z in range(maxi(int((box.position.z + 8.0) / CELL), 2), mini(int((box.end.z + 8.0) / CELL) + 1, NX - 2)):
+			for x in range(maxi(int((box.position.x + 8.0) / CELL), 2), mini(int((box.end.x + 8.0) / CELL) + 1, NX - 2)):
+				var way := Vector3(x * CELL - 8.0, h, z * CELL - 8.0) - mid
+				if rounded and Vector3(way.x / box.size.x * 2.0, maxf(way.y, 0.0) / box.size.y, way.z / box.size.z * 2.0).length() > 1.0:
+					continue
+				density[x + z * NX + y * LAYER] = 0 if way.y > 0.0 else 255
 
 
 func _noise(noise_seed: int, frequency: float) -> FastNoiseLite:
@@ -86,7 +125,7 @@ func _noise(noise_seed: int, frequency: float) -> FastNoiseLite:
 func _carve_city(i: int, x: int, z: int, h: float) -> void:
 	# Vão da porta gigante (gate.gd) e um adro livre na frente dela.
 	var side := absf(x * CELL - 8.0)
-	if h > HALLS[2].y and h <= HALLS[2].x and (z < 3 and side <= 3.5 and h < -108.0 or z >= 3 and z < 12 and side <= 5.0):
+	if h > HALLS[2].y and h <= HALLS[2].x and (z < 3 and side <= 3.5 and h < HALLS[2].x or z >= 3 and z < 12 and side <= 5.0):
 		density[i] = 0
 		kinds[i] = 9
 		return
@@ -268,6 +307,8 @@ func dig(center: Vector3, radius: float, power: float, limit_kg := INF, tool_lev
 	var got := {}
 	var total := 0.0
 	var touched := false
+	var cells := PackedInt32Array()
+	var values := PackedByteArray()
 	for y in range(lo.y, hi.y + 1):
 		for z in range(lo.z, hi.z + 1):
 			for x in range(lo.x, hi.x + 1):
@@ -290,6 +331,9 @@ func dig(center: Vector3, radius: float, power: float, limit_kg := INF, tool_lev
 					_cells.append(i)
 				density[i] = left
 				touched = true
+				if share:
+					cells.append(i)
+					values.append(left)
 				var kg: float = (d - left) / 255.0 * CELL_LITERS * info.peso
 				kg = minf(kg, limit_kg - total)
 				got[KINDS[kinds[i]]] = got.get(KINDS[kinds[i]], 0.0) + kg
@@ -299,7 +343,28 @@ func dig(center: Vector3, radius: float, power: float, limit_kg := INF, tool_lev
 	if touched:
 		_mark(lo, hi)
 		changed.emit(center, radius)
+		if share:
+			carved.emit(center, radius, cells, values)
 	return got
+
+
+## Aplica o que outra pessoa cavou. Cada ponto só diminui, então a ordem das mensagens não importa.
+func absorb(center: Vector3, radius: float, cells: PackedInt32Array, values: PackedByteArray) -> void:
+	var touched := false
+	for n in mini(cells.size(), values.size()):
+		var i := cells[n]
+		if i < LAYER * 2 or i >= density.size() - LAYER or values[n] >= density[i]:
+			continue
+		if density[i] == _original[i]:
+			_cells.append(i)
+		density[i] = values[n]
+		touched = true
+		var at := Vector3i(i % NX, i / LAYER, (i / NX) % NX)
+		_mark(at, at)
+		if values[n] < 128:
+			deepest = maxf(deepest, -(TOP - at.y * CELL) + CELL * 0.5)
+	if touched:
+		changed.emit(center, radius)
 
 
 func _mark(lo: Vector3i, hi: Vector3i) -> void:
@@ -312,7 +377,7 @@ func _mark(lo: Vector3i, hi: Vector3i) -> void:
 ## Altura do primeiro chão firme descendo por uma coluna.
 func floor_below(x: float, z: float, from := 0.5) -> float:
 	var y := from
-	while y > -119.0 and sample(Vector3(x, y, z)) < 128.0:
+	while y > BOTTOM and sample(Vector3(x, y, z)) < 128.0:
 		y -= 0.1
 	return y
 

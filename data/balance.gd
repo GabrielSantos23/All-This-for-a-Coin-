@@ -30,7 +30,9 @@ const CAMADAS := [
 	{"nome": "terra", "de": 0.0, "fala": ""},
 	{"nome": "pedra", "de": 15.0, "fala": "Pedra. Um buraquinho normal pararia aqui"},
 	{"nome": "cavernas", "de": 45.0, "fala": "Cavernas. O quintal vem com porão, ninguém avisou"},
-	{"nome": "cidade perdida", "de": 80.0, "fala": "Uma cidade perdida. O IPTU deve estar atrasado"},
+	{"nome": "geleira", "de": 80.0, "fala": "Uma geleira embaixo do quintal. A cerveja agradece"},
+	{"nome": "selva", "de": 120.0, "fala": "Uma selva aqui embaixo. Quem rega isso?"},
+	{"nome": "cidade perdida", "de": 160.0, "fala": "Uma cidade perdida. O IPTU deve estar atrasado"},
 ]
 
 ## Quilos por m³, preço por quilo e nível de ferramenta exigido. A ordem é a de Terrain.KINDS.
@@ -43,9 +45,13 @@ const MATERIAIS := {
 	"rocha": {"dureza": 8.0, "peso": 1800.0, "preco": 0.16, "nivel": 3},
 	"ferro": {"dureza": 9.0, "peso": 2600.0, "preco": 0.6, "nivel": 3},
 	"cristal": {"dureza": 6.0, "peso": 1500.0, "preco": 1.6, "nivel": 3},
-	"calcário": {"dureza": 9.0, "peso": 1800.0, "preco": 0.2, "nivel": 3},
-	"ladrilho": {"dureza": 9.0, "peso": 1800.0, "preco": 0.5, "nivel": 3},
-	"ouro": {"dureza": 8.0, "peso": 4000.0, "preco": 2.5, "nivel": 3},
+	"calcário": {"dureza": 9.0, "peso": 1800.0, "preco": 0.6, "nivel": 3},
+	"ladrilho": {"dureza": 9.0, "peso": 1800.0, "preco": 1.0, "nivel": 3},
+	"ouro": {"dureza": 8.0, "peso": 4000.0, "preco": 5.0, "nivel": 3},
+	"gelo": {"dureza": 5.0, "peso": 900.0, "preco": 0.35, "nivel": 3},
+	"safira": {"dureza": 7.0, "peso": 2400.0, "preco": 2.6, "nivel": 3},
+	"musgo": {"dureza": 4.0, "peso": 1100.0, "preco": 0.45, "nivel": 3},
+	"âmbar": {"dureza": 6.0, "peso": 1600.0, "preco": 4.2, "nivel": 3},
 }
 
 ## Tralhas enterradas: preço de cada uma, quantas existem e entre quais profundidades.
@@ -56,7 +62,10 @@ const TRALHAS := {
 	"trilobita": {"nome": "Trilobita", "preco": 90, "qtd": 50, "de": 16.0, "ate": 44.0},
 	"geodo": {"nome": "Geodo", "preco": 500, "qtd": 40, "de": 46.0, "ate": 79.0},
 	"cogumelo": {"nome": "Cogumelo que brilha", "preco": 250, "qtd": 26, "de": 48.0, "ate": 78.0},
-	"relíquia": {"nome": "Relíquia", "preco": 2200, "qtd": 40, "de": 81.0, "ate": 118.0},
+	"picolé": {"nome": "Picolé pré-histórico", "preco": 1200, "qtd": 44, "de": 82.0, "ate": 119.0},
+	"fruta": {"nome": "Fruta que pisca", "preco": 2400, "qtd": 44, "de": 122.0, "ate": 158.0},
+	"relíquia": {"nome": "Relíquia", "preco": 5000, "qtd": 44, "de": 161.0, "ate": 198.0},
+	"galão": {"nome": "Galão de gasolina", "preco": 0, "qtd": 40, "de": 40.0, "ate": 196.0, "litros": 6.0},
 }
 
 const MOCHILA := 400.0        # kg no começo
@@ -64,7 +73,24 @@ const MOCHILA := 400.0        # kg no começo
 ## Broca automática: quanto cava e quanto guarda até alguém buscar.
 const BROCA := {"kg_por_s": 1100.0, "deposito": 30000.0}
 
-const RAMOS := {"escavacao": "Escavação", "carga": "Carga", "automacao": "Automação", "exploracao": "Exploração"}
+## Mochila a jato: litros no tanque, litros por segundo, m/s para cima e R$ por litro na bomba.
+const JATO := {"tanque": 10.0, "gasta": 0.8, "sobe": 8.0, "litro": 60.0}
+
+## Embalo: cavar sem parar enche em `enche` s e dá até `bonus` a mais de força. Sorte: golpes por segundo cavando, em média.
+const RECOMPENSA := {"enche": 14.0, "bonus": 0.4, "sorte": 0.07, "furia": 25.0, "recorde": 10.0}
+
+
+## Dinheiro de um baú a `depth` metros.
+static func chest_value(depth: float) -> float:
+	return snappedf(0.6 * pow(depth, 2.4), 10.0) + 60.0
+
+
+## Prêmio por chegar a uma marca nova de profundidade.
+static func record_value(depth: float) -> float:
+	return snappedf(0.12 * pow(depth, 2.4), 10.0) + 20.0
+
+
+const RAMOS := {"escavacao": "Escavação", "carga": "Carga", "automacao": "Automação", "exploracao": "Exploração", "voo": "Voo e sorte"}
 
 ## Árvore de melhorias. "efeitos" multiplicam atributos; "mochila" é a capacidade em kg.
 const MELHORIAS := {
@@ -72,13 +98,16 @@ const MELHORIAS := {
 	"fio": {"ramo": "escavacao", "nome": "Fio afiado", "efeito": "Cada golpe tira 50% a mais", "custo": 320, "requer": "pa", "efeitos": {"forca": 1.5}},
 	"picareta": {"ramo": "escavacao", "nome": "Picareta", "efeito": "Quebra pedra, carvão e cobre", "custo": 900, "requer": "pa"},
 	"cabo": {"ramo": "escavacao", "nome": "Cabo reforçado", "efeito": "Golpes 30% mais rápidos", "custo": 2600, "requer": "picareta", "efeitos": {"ritmo": 1.3}},
-	"britadeira": {"ramo": "escavacao", "nome": "Britadeira", "efeito": "Tritura rocha sem parar, até no fundo da cidade", "custo": 14000, "requer": "picareta"},
+	"britadeira": {"ramo": "escavacao", "nome": "Britadeira", "efeito": "Tritura rocha sem parar, até no fundo de tudo", "custo": 14000, "requer": "picareta"},
 	"diamante": {"ramo": "escavacao", "nome": "Ponta de diamante", "efeito": "Cada golpe tira 60% a mais", "custo": 60000, "requer": "britadeira", "efeitos": {"forca": 1.6}},
+	"turbo": {"ramo": "escavacao", "nome": "Britadeira turbo", "efeito": "Golpes 50% mais rápidos. Os vizinhos que lutem", "custo": 260000, "requer": "diamante", "efeitos": {"ritmo": 1.5}},
 	"mochila": {"ramo": "carga", "nome": "Mochila maior", "efeito": "Carrega 1.200 kg por viagem", "custo": 150, "mochila": 1200.0},
 	"mochila2": {"ramo": "carga", "nome": "Mochila enorme", "efeito": "Carrega 4 toneladas por viagem", "custo": 550, "requer": "mochila", "mochila": 4000.0},
 	"labia": {"ramo": "carga", "nome": "Boa lábia", "efeito": "Tudo vale 25% a mais na venda", "custo": 1500, "requer": "mochila2", "efeitos": {"preco": 1.25}},
 	"mochila3": {"ramo": "carga", "nome": "Mochila absurda", "efeito": "Carrega 14 toneladas por viagem", "custo": 4000, "requer": "mochila2", "mochila": 14000.0},
 	"mochila4": {"ramo": "carga", "nome": "Mochila ilegal", "efeito": "Carrega 45 toneladas por viagem", "custo": 24000, "requer": "mochila3", "mochila": 45000.0},
+	"mochila5": {"ramo": "carga", "nome": "Mochila infinita", "efeito": "Carrega 130 toneladas. É quase infinito", "custo": 190000, "requer": "mochila4", "mochila": 130000.0},
+	"fama": {"ramo": "carga", "nome": "Fama no bairro", "efeito": "Tudo vale 40% a mais na venda", "custo": 380000, "requer": "labia", "efeitos": {"preco": 1.4}},
 	"elevador": {"ramo": "automacao", "nome": "Elevador de carga", "efeito": "Leva você e a carga até o quintal. Coloque com B", "custo": 3000},
 	"esteira": {"ramo": "automacao", "nome": "Esteira", "efeito": "Vende a carga sozinha. Você nem precisa subir", "custo": 8000, "requer": "elevador"},
 	"broca": {"ramo": "automacao", "nome": "Broca automática", "efeito": "Cava sozinha enquanto você olha. Coloque com B", "custo": 32000, "requer": "esteira"},
@@ -90,7 +119,12 @@ const MELHORIAS := {
 	"farol": {"ramo": "exploracao", "nome": "Farol de caminhão", "efeito": "A lanterna ilumina o dobro da distância", "custo": 6500, "requer": "lanterna", "efeitos": {"luz": 2.0}},
 	"faro": {"ramo": "exploracao", "nome": "Faro para tralha", "efeito": "Tralhas valem o dobro", "custo": 10000, "requer": "farol", "efeitos": {"tralha": 2.0}},
 	"corda": {"ramo": "exploracao", "nome": "Corda de segurança", "efeito": "Voltar com R perde só 10% da carga", "custo": 5000, "requer": "luvas", "efeitos": {"resgate": 0.34}},
+	"jato": {"ramo": "voo", "nome": "Mochila a jato", "efeito": "Voe segurando Espaço no ar. Já vem com o tanque cheio", "custo": 12000},
+	"tanque": {"ramo": "voo", "nome": "Tanque de caminhão", "efeito": "Leva 25 litros em vez de 10", "custo": 45000, "requer": "jato", "tanque": 25.0},
+	"turbina": {"ramo": "voo", "nome": "Turbina de avião", "efeito": "Sobe 60% mais rápido com a mesma gasolina", "custo": 130000, "requer": "tanque", "efeitos": {"jato": 1.6}},
+	"trevo": {"ramo": "voo", "nome": "Trevo de plástico", "efeito": "O dobro de golpes de sorte", "custo": 7500, "efeitos": {"sorte": 2.0}},
+	"ima": {"ramo": "voo", "nome": "Faro para baú", "efeito": "Avisa de baús a 12 m, em vez de 6", "custo": 28000, "requer": "trevo", "efeitos": {"bau": 2.0}},
 }
 
 ## Onde a moeda para, em metros. Cada vez que você a alcança, ela cai para a próxima.
-const MOEDA := [0.7, 1.8, 3.2, 5.0, 7.5, 10.5, 14.0, 18.0, 23.0, 29.0, 36.0, 43.0, 50.0, 58.0, 67.0, 76.0, 86.0, 97.0, 108.0, 115.8]
+const MOEDA := [0.7, 1.8, 3.2, 5.0, 7.5, 10.5, 14.0, 18.0, 23.0, 29.0, 36.0, 43.0, 50.0, 58.0, 67.0, 76.0, 86.0, 97.0, 108.0, 119.0, 131.0, 144.0, 158.0, 171.0, 184.0, 195.8]

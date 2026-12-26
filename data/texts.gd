@@ -17,9 +17,12 @@ const VIZINHO := [
 	{"tem": "britadeira", "fala": "Britadeira às sete da manhã. Eu já estava acordado mesmo"},
 	{"tem": "broca", "fala": "Essa máquina me olhou feio. Eu pedi desculpa"},
 	{"fundo": 62.0, "fala": "Meu poço secou, mas a água veio morna. Ganhei um chuveiro"},
-	{"fundo": 80.0, "fala": "Ouvi sinos lá embaixo. É do seu gosto ou veio com a casa?"},
-	{"fundo": 100.0, "fala": "Alguém lá de baixo respondeu meu bom dia. Educadíssimo"},
-	{"fundo": 116.0, "fala": "O chão está quentinho. A gata não sai mais daqui"},
+	{"tem": "jato", "fala": "Passou voando no meu café. Bom dia para você também"},
+	{"fundo": 80.0, "fala": "Saiu um vento gelado daí. Já guardei minha cerveja"},
+	{"fundo": 122.0, "fala": "Um sapo que brilha apareceu na minha pia. É seu?"},
+	{"fundo": 160.0, "fala": "Ouvi sinos lá embaixo. É do seu gosto ou veio com a casa?"},
+	{"fundo": 178.0, "fala": "Alguém lá de baixo respondeu meu bom dia. Educadíssimo"},
+	{"fundo": 194.0, "fala": "O chão está quentinho. A gata não sai mais daqui"},
 	{"fim": true, "fala": "Bateu um ar quente aqui. Alguém deixou uma porta aberta?"},
 ]
 
@@ -39,6 +42,6 @@ const ACHADOS := [
 	{"nome": "Controle remoto fossilizado", "fala": "Prova de que ele sempre some no sofá", "lugar": Vector3(-1.6, -21.0, 1.3)},
 	{"nome": "Tiranossauro míope", "fala": "O meteoro? Ele jura que era um passarinho", "lugar": Vector3(1.7, -37.0, 0.2)},
 	{"nome": "Telefone de disco", "fala": "Ainda dá linha. Era engano", "lugar": Vector3(-1.5, -54.0, 1.8)},
-	{"nome": "Disco voador de bolso", "fala": "Estacionado há 300 anos. A multa está no vidro", "lugar": Vector3(1.6, -71.0, 1.5)},
-	{"nome": "Estátua de você", "fala": "Três mil anos de idade. A colher é a mesma", "lugar": Vector3(-1.7, -99.0, 1.2)},
+	{"nome": "Disco voador de bolso", "fala": "Estacionado há 300 anos. A multa está no vidro", "lugar": Vector3(1.6, -95.0, 1.5)},
+	{"nome": "Estátua de você", "fala": "Três mil anos de idade. A colher é a mesma", "lugar": Vector3(-1.7, -179.0, 1.2)},
 ]

@@ -21,6 +21,7 @@ var _wonders := {}             # descoberta ainda enterrada -> Node3D
 var _sensed := {}
 var _coin := Node3D.new()
 var _coin_busy := false
+var _coin_at := -1            # passo em que a moeda está desenhada
 var _frame := 0
 
 
@@ -39,12 +40,12 @@ func _ready() -> void:
 			if kind == "cogumelo":   # nasce no chão de uma caverna
 				if terrain.is_solid_at_start(at):
 					continue
-				while terrain.is_solid_at_start(at) == false and at.y > -80.0:
+				while terrain.is_solid_at_start(at) == false and at.y > -info.ate - 2.0:
 					at.y -= 0.1
 				turn = Vector3(0, turn.y, 0)
 			elif not terrain.is_solid_at_start(at):
 				at.y = -info.de - 1.0
-				while not terrain.is_solid_at_start(at) and at.y > -118.0:
+				while not terrain.is_solid_at_start(at) and at.y > Terrain.BOTTOM:
 					at.y -= 0.5
 			if taken.has(id):
 				continue
@@ -64,7 +65,7 @@ func _ready() -> void:
 
 func _model(kind: String, id: int) -> Node3D:
 	if kind != "cogumelo":
-		return Models.make("reliquia" if kind == "relíquia" else kind)
+		return Models.make({"relíquia": "reliquia", "picolé": "picole", "galão": "galao"}.get(kind, kind))
 	var green := id % 3 > 0
 	var n := Models.make("cogumelo1" if green else "cogumelo2")
 	n.scale = Vector3.ONE * (0.9 + (id % 5) * 0.22)
@@ -93,6 +94,7 @@ func is_last_coin() -> bool:
 
 
 func _place_coin() -> void:
+	_coin_at = Game.coin_step
 	var a := Game.coin_step * 2.3
 	var r := minf(Game.coin_step * 0.25, 0.9)
 	_coin.position = Vector3(cos(a) * r, -coin_depth(), 0.35 + sin(a) * r)
@@ -120,6 +122,8 @@ func _process(delta: float) -> void:
 		if open or it.has("loose"):
 			_items.remove_at(i)
 			taken[it.id] = true
+			if Net.on:
+				Net.take.rpc(it.id)
 			_flying.append({"node": it.node, "kind": it.kind, "from": it.node.position, "t": 0.0})
 			Sfx.play("item", 0.3, 0.8)
 	for i in range(_flying.size() - 1, -1, -1):
@@ -136,9 +140,12 @@ func _process(delta: float) -> void:
 			n.queue_free()
 			Game.add_trinket(f.kind)
 			Sfx.play("item", 0.5, 1.2)
-			player.said.emit("%s: vale %s" % [Balance.TRALHAS[f.kind].nome, Game.reais(Game.trinket_price(f.kind) * Game.mult("preco"))], 2.0)
+			var info: Dictionary = Balance.TRALHAS[f.kind]
+			player.said.emit("%s: mais %d litros no tanque" % [info.nome, info.litros] if info.has("litros") else "%s: vale %s" % [info.nome, Game.reais(Game.trinket_price(f.kind) * Game.mult("preco"))], 2.0)
 	_look_for_wonders()
 	# Exposta, ou tão perto que você passaria ao lado sem ver.
+	if _coin_at != Game.coin_step and not _coin_busy and not done:   # um amigo a espantou longe daqui
+		_place_coin()
 	var gap := _coin.position.distance_to(player.position + Vector3.UP * 0.8)
 	if not done and not _coin_busy and (gap < 1.7 or gap < 4.5 and terrain.sample(_coin.position) < 110.0):
 		_drop_coin()
@@ -146,10 +153,33 @@ func _process(delta: float) -> void:
 
 ## Quase! A moeda pula, tilinta e some mais fundo.
 func _drop_coin() -> void:
+	Feats.add("moeda")
 	if is_last_coin():
-		Game.ended = true   # salvo já: quem sair no meio volta com a porta aberta
-		Game.save()
-		cornered.emit(_coin)
+		if Net.on:
+			Net.finale.rpc()
+		corner()
+		return
+	if Net.on:
+		Net.flee.rpc(Game.coin_step)
+	flee(Game.coin_step)
+
+
+## A cena final, para todos na sala. Quem está longe é levado até lá.
+func corner() -> void:
+	if done:
+		return
+	Game.ended = true   # salvo já: quem sair no meio volta com a porta aberta
+	Feats.add("fim")
+	Game.save()
+	if player.position.distance_to(_coin.position) > 9.0:
+		player.riding = null
+		player.position = Gate.SPOT + Vector3(-1.5 + Net.slot(), 0.1, 7.0)
+		player.velocity = Vector3.ZERO
+	cornered.emit(_coin)
+
+
+func flee(step: int) -> void:
+	if _coin_busy or step != Game.coin_step or is_last_coin():
 		return
 	_coin_busy = true
 	Sfx.play("moeda", 0.6)
@@ -159,12 +189,35 @@ func _drop_coin() -> void:
 	tw.parallel().tween_property(_coin, "rotation:x", TAU * 2.0, 0.6)
 	tw.tween_property(_coin, "position:y", at.y - 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
-		Game.coin_step += 1
+		Game.coin_step = maxi(Game.coin_step, step + 1)
 		_place_coin()
 		_coin_busy = false
 		Sfx.play("moeda", 0.25, 0.7)
 		coin_fell.emit(coin_depth())
 		Game.changed.emit())
+
+
+## Outra pessoa pegou esta tralha.
+# shortcut: se duas pegarem no mesmo instante, as duas ganham; deixe o dono da sala decidir se isso render dinheiro demais.
+func gone(id: int) -> void:
+	taken[id] = true
+	for i in _items.size():
+		if _items[i].id == id:
+			_items[i].node.queue_free()
+			_items.remove_at(i)
+			return
+
+
+## Outra pessoa achou esta descoberta.
+func shown(i: int, who: String) -> void:
+	if not _wonders.has(i):
+		return
+	_wonders[i].queue_free()
+	_wonders.erase(i)
+	Game.found[i] = true
+	Game.changed.emit()
+	Game.save()
+	player.said.emit("%s achou: %s. Já está na estante" % [who, Texts.ACHADOS[i].nome], 5.0)
 
 
 func _look_for_wonders() -> void:
@@ -187,6 +240,9 @@ func _look_for_wonders() -> void:
 ## Vem até a frente dos olhos, gira para ser admirada e vai para a estante.
 func _present(i: int, n: Node3D) -> void:
 	Game.found[i] = true
+	Feats.add("achado")
+	if Net.on:
+		Net.find.rpc(i)
 	Game.changed.emit()
 	Game.save()
 	discovered.emit(i)

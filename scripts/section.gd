@@ -16,7 +16,7 @@ func show_hole(terrain: Terrain, ladder_bottom: float) -> void:
 
 
 func _y(meters: float) -> float:
-	return SKY + (size.y - SKY) * meters / 120.0
+	return SKY + (size.y - SKY) * meters / 200.0
 
 
 func _draw() -> void:

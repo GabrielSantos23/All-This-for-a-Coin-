@@ -50,6 +50,23 @@ static func many(parent: Node3D, id: String, places: Array[Transform3D]) -> Mult
 	return mi
 
 
+## Troca a cor da camisa e das mangas, sem mexer nos outros bonecos.
+static func dye(n: Node, color: Color) -> void:
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var now := mi.get_active_material(i) as StandardMaterial3D
+			var id := now.resource_name.trim_suffix("/tinta") if now else ""
+			if id not in ["manga", "manga2"]:
+				continue
+			var key := "%s/%s/%s" % [id, color.to_html(false), now.use_z_clip_scale]
+			if not _mats.has(key):
+				var m := now.duplicate() as StandardMaterial3D
+				m.albedo_color = color if id == "manga" else color.lightened(0.3)
+				m.resource_name = id
+				_mats[key] = m
+			mi.set_surface_override_material(i, _mats[key])
+
+
 static func tint(n: Node, material: Material) -> void:
 	for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):
 		g.material_override = material

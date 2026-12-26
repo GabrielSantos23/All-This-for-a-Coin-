@@ -44,6 +44,8 @@ func setup(column: Vector2, ghost: Material = null) -> void:
 
 
 func send(cargo: Dictionary) -> void:
+	if Net.on and not Net.guest:
+		Net.belt_run.rpc()
 	_runs.append(0.0)
 	_cargos.append(cargo)
 

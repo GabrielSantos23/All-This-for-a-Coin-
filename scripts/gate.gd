@@ -5,7 +5,7 @@ extends Node3D
 signal said(text: String, seconds: float)
 signal finished
 
-const SPOT := Vector3(0, -116.0, -7.0)   # soleira, no chão do último salão
+const SPOT := Vector3(0, -196.0, -7.0)   # soleira, no chão do último salão
 const EDGE := -5.0                        # beirada do abismo, contada da soleira
 const MAGMA := -11.5
 const SHOWN := 22.0                       # m para começar a desenhar o abismo
@@ -107,7 +107,7 @@ func play(coin: Node3D) -> void:
 	tw.tween_property(coin, "position", from + Vector3.UP * 0.6, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(coin, "position", from, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_interval(0.9)
-	tw.tween_callback(func() -> void: player.guide = position + Vector3(0.9, 0, 3.4))
+	tw.tween_callback(func() -> void: player.guide = position + Vector3(_side(), 0, 3.4))
 	tw.tween_method(_roll.bind(coin, from, Vector3(0, 0.2, 0.35)), 0.0, 1.0, 1.5).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func() -> void: said.emit("Ela está batendo na porta", 2.5))
 	for i in 3:   # toc, toc, toc
@@ -122,7 +122,7 @@ func play(coin: Node3D) -> void:
 		Sfx.play("tremor", 0.6)
 		player.rumble = 0.5)
 	tw.tween_method(_swing, 0.0, 1.0, 4.6).set_trans(Tween.TRANS_SINE)
-	tw.parallel().tween_callback(func() -> void: player.guide = position + Vector3(1.0, 0, -4.6)).set_delay(3.4)
+	tw.parallel().tween_callback(func() -> void: player.guide = position + Vector3(_side(), 0, -4.6)).set_delay(3.4)
 	tw.parallel().tween_method(_roll.bind(coin, Vector3(0, 0.2, 0.35), Vector3(0, 0.2, EDGE)), 0.0, 1.0, 3.6).set_trans(Tween.TRANS_SINE).set_delay(2.6)
 	tw.tween_callback(func() -> void:
 		player.rumble = 0.0
@@ -146,6 +146,11 @@ func play(coin: Node3D) -> void:
 		player.rumble = 0.0
 		Game.changed.emit()
 		finished.emit())
+
+
+## Cada um na sala assiste de um lugar.
+func _side() -> float:
+	return [0.95, -1.1, 2.0, -2.1][Net.slot() % 4]
 
 
 ## Rola em pé, sem patinar.

@@ -4,13 +4,14 @@ extends Node3D
 
 const TICK := 0.5
 const RADIUS := 1.7
-const FLOOR := -118.0
+const FLOOR := -198.0
 
 var terrain: Terrain
 var player: Player
 var lift: Lift
 var hopper := {}            # material -> kg
 
+var net_y := 0.0            # na sala de um amigo: altura que ele mandou
 var _t := 0.0
 var _ground := 0.0
 var _spin: Node3D
@@ -30,6 +31,7 @@ func _ready() -> void:
 	add_child(_lamp)
 	add_child(_motor)
 	_ground = position.y
+	net_y = position.y
 
 
 func _exit_tree() -> void:
@@ -54,10 +56,10 @@ func _physics_process(delta: float) -> void:
 	_lamp.light_color = Color(1.0, 0.85, 0.6) if working else Color(1.0, 0.3, 0.2)
 	if working:
 		_spin.rotate_y(delta * 14.0)
-	position.y = move_toward(position.y, _ground, delta * 6.0)
+	position.y = move_toward(position.y, net_y if Net.guest else _ground, delta * 6.0)
 	terrain.protected[self] = AABB(position - Vector3(1.0, 2.0, 1.0), Vector3(2.0, 2.0, 2.0))
 	_t += delta
-	if _t < TICK:
+	if Net.guest or _t < TICK:
 		return
 	_t -= TICK
 	if working:
@@ -96,13 +98,20 @@ func prompt() -> Array:
 
 
 func use() -> void:
-	var part := minf(Game.room() / maxf(kg(), 0.01), 1.0)
+	Sfx.play("terra", 0.5)
+	if Net.guest:
+		Net.drill_ask.rpc_id(1, Game.room())
+	else:
+		Game.collect(pour(Game.room()))
+
+
+## Tira do depósito o que couber em `room` kg.
+func pour(room: float) -> Dictionary:
+	var part := minf(room / maxf(kg(), 0.01), 1.0)
 	var got := {}
 	for k: String in hopper:
 		got[k] = hopper[k] * part
 		hopper[k] -= got[k]
 	if part >= 1.0:
 		hopper = {}
-	if not got.is_empty():
-		Sfx.play("terra", 0.5)
-		Game.collect(got)
+	return got

@@ -209,9 +209,66 @@ def ending():
     return out
 
 
+def jet():
+    sec = 3.5
+    x = t(sec)
+    return loop(band(sec, 120, 900, 41) * (0.85 + 0.15 * np.sin(2 * np.pi * 31 * x)) + band(sec, 40, 110, 42) * 0.8, 0.5)
+
+
+def ice():
+    sec, r = 21.5, np.random.default_rng(7)
+    out = loop(band(sec, 500, 1500, 43) * sway(sec, 7, 2) ** 2 * 0.35 + band(sec, 90, 300, 44) * sway(sec, 9, 0) * 0.5)
+    for _ in range(9): put(out, tone([r.uniform(1600, 2600), r.uniform(2900, 4200)], 1.2, 5), r.uniform(0, 20), 0.07)
+    return out
+
+
+def jungle():
+    sec, r = 21.5, np.random.default_rng(8)
+    x = t(sec)
+    out = loop(band(sec, 2500, 5000, 45) * (0.5 + 0.5 * np.sin(2 * np.pi * 11 * x)) ** 2 * 0.12 + band(sec, 100, 400, 46) * sway(sec, 8, 1) * 0.35)
+    for _ in range(12):   # sapos que ninguém nunca viu
+        f, at = r.uniform(180, 420), r.uniform(0, 20)
+        for i in range(r.integers(1, 4)):
+            y = t(0.16)
+            put(out, np.sin(2 * np.pi * np.cumsum(f * (1 + y * 2.5)) / SR) * np.sign(np.sin(2 * np.pi * 45 * y)) * np.sin(np.pi * y / 0.16), at + i * 0.24, 0.16)
+    return out
+
+
+def arp(notes, gap, sec, decay, gain=0.5):
+    out = np.zeros(int(SR * (gap * len(notes) + sec)))
+    for i, n in enumerate(notes): put(out, tone([NOTE(n), NOTE(n) * 2, NOTE(n) * 3.01], sec, decay), gap * i, gain)
+    return out
+
+
+def lucky(): return arp((84, 88, 91, 96), 0.045, 0.5, 9)
+def trophy(): return arp((67, 72, 76, 79, 84), 0.085, 1.4, 3) + 0
+def record(): return arp((60, 64, 67, 72, 67, 72), 0.1, 1.0, 4)
+def warm(): return arp((72, 79), 0.06, 0.35, 10)
+
+
+def chest():
+    creak = door()[int(SR * 0.6):int(SR * 1.2)] * np.hanning(int(SR * 0.6)) * 0.6
+    out = np.zeros(int(SR * 2.6))
+    put(out, creak, 0)
+    put(out, arp((72, 76, 79, 84, 88, 91), 0.07, 1.4, 3), 0.45, 0.9)
+    return out
+
+
+def boing():
+    x = t(0.45)
+    return np.sin(2 * np.pi * np.cumsum(170 + 260 * x + 60 * np.sin(2 * np.pi * 17 * x)) / SR) * np.exp(-x * 7)
+
+
+def pour():
+    x = t(0.9)
+    return band(0.9, 250, 900, 47) * np.minimum(x * 8, 1) * np.minimum((0.9 - x) * 5, 1) + sum(np.sin(2 * np.pi * (220 + 260 * x) * k * x) for k in (1, 2)) * 0.12 * np.sin(np.pi * x / 0.9)
+
+
 # Os contínuos saem com a mesma sonoridade; o jogo só mexe no volume.
-LOOPS = {"radio": (radio, "highpass=70,lowpass=8000"), "ar_quintal": (birds, "highpass=150"), "ar_pedra": (shaft, "lowpass=2500"), "ar_caverna": (cave, "lowpass=6000"), "ar_cidade": (city, "lowpass=5000"), "ar_magma": (lava, "lowpass=3000")}
+LOOPS = {"radio": (radio, "highpass=70,lowpass=8000"), "ar_quintal": (birds, "highpass=150"), "ar_pedra": (shaft, "lowpass=2500"), "ar_caverna": (cave, "lowpass=6000"), "ar_cidade": (city, "lowpass=5000"), "jato": (jet, "lowpass=4000"), "ar_gelo": (ice, "highpass=80,lowpass=7000"), "ar_selva": (jungle, "highpass=80"), "ar_magma": (lava, "lowpass=3000")}
 SOUNDS = {
+    "sorte": (lucky, "aecho=0.8:0.5:60:0.25"), "conquista": (trophy, "aecho=0.8:0.6:90|170:0.3|0.15"), "recorde": (record, "aecho=0.8:0.5:80:0.25"), "embalo": (warm, "anull"),
+    "bau": (chest, "aecho=0.8:0.5:90:0.25"), "boing": (boing, "lowpass=4000"), "abastece": (pour, "lowpass=4000"),
     "porta": (door, "lowpass=5000"), "tremor": (quake, "lowpass=900"), "final": (ending, "aecho=0.8:0.6:120|260:0.3|0.2"),
     "cristal": (crystal, "highpass=900,aecho=0.8:0.5:50|110:0.3|0.15"), "metal": (ore, "highpass=500"), "ladrilho": (tile, "highpass=350"), "passo_pedra": (step_stone, "highpass=250,lowpass=5000"),
     "fala": (talk, "highpass=120,lowpass=4200"),

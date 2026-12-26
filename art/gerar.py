@@ -10,7 +10,7 @@ import bpy
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 sys.dont_write_bytecode = True
-TODOS = ["ferramentas", "quintal", "gente", "maquinas", "fundo", "porta"]
+TODOS = ["ferramentas", "quintal", "gente", "maquinas", "fundo", "porta", "boneco", "tesouro"]
 for n in ["formas"] + TODOS:
     sys.modules.pop(n, None)
 import formas
@@ -19,12 +19,13 @@ total = {}
 for linha, nome in enumerate(TODOS):
     if nome not in globals().get("SO", TODOS):
         continue
+    importlib.import_module("gente")   # boneco usa os olhos dela; importada antes de limpar, não sai repetida
     formas.Modelo.todos.clear()
-    importlib.import_module(nome)
+    importlib.reload(sys.modules[nome]) if nome in sys.modules else importlib.import_module(nome)
     x = 0.0
-    passo = {"ferramentas": 1.2, "quintal": 6.0, "gente": 2.5, "maquinas": 4.0, "fundo": 1.6, "porta": 30.0}[nome]
+    passo = {"ferramentas": 1.2, "quintal": 6.0, "gente": 2.5, "maquinas": 4.0, "fundo": 1.6, "porta": 30.0, "boneco": 2.5, "tesouro": 4.0}[nome]
     for m in formas.Modelo.todos:
-        total[m.nome] = m.gravar((x, [0, 8, 24, 30, 36, 70][linha]))
+        total[m.nome] = m.gravar((x, [0, 8, 24, 30, 36, 70, 110, 118][linha]))
         x += passo
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(AQUI, "modelos.blend"))
 print("triângulos:", total)

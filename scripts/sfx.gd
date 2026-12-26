@@ -2,7 +2,7 @@ extends Node
 ## Sons curtos, com variação de tom, e o ambiente de cada camada.
 
 ## Ambiente: [m em que começa a entrar, já inteiro, começa a sair, sumiu].
-const PLACES := {"ar_quintal": [-2.0, -1.0, 1.0, 10.0], "ar_pedra": [2.0, 10.0, 44.0, 50.0], "ar_caverna": [44.0, 50.0, 78.0, 84.0], "ar_cidade": [78.0, 84.0, 900.0, 901.0]}
+const PLACES := {"ar_quintal": [-2.0, -1.0, 1.0, 10.0], "ar_pedra": [2.0, 10.0, 44.0, 50.0], "ar_caverna": [44.0, 50.0, 78.0, 84.0], "ar_gelo": [78.0, 84.0, 118.0, 124.0], "ar_selva": [118.0, 124.0, 158.0, 164.0], "ar_cidade": [158.0, 164.0, 900.0, 901.0]}
 const AIR := 0.45
 
 var _players := {}
@@ -11,7 +11,7 @@ var _air := {}
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS   # o menu de pausa também faz som
-	for n: String in ["colher", "pa", "picareta", "britadeira", "clique", "pedra", "terra", "passo", "queda", "item", "moeda", "corda", "venda", "compra", "fala", "porta", "tremor", "final", "cristal", "metal", "ladrilho", "passo_pedra"]:
+	for n: String in ["colher", "pa", "picareta", "britadeira", "clique", "pedra", "terra", "passo", "queda", "item", "moeda", "corda", "venda", "compra", "fala", "porta", "tremor", "final", "cristal", "metal", "ladrilho", "passo_pedra", "sorte", "conquista", "recorde", "embalo", "bau", "boing", "abastece"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/audio/%s.ogg" % n)
 		p.max_polyphony = 8

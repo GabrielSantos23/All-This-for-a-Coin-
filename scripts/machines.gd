@@ -45,11 +45,16 @@ func built(id: String) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Game.busy:
+		return
 	if event.is_action_pressed("build"):
 		_next()
 	elif building != "" and event.is_action_pressed("dig"):
 		if hint == "":
-			place(building, _spot)
+			if Net.guest:
+				Net.build.rpc_id(1, building, _spot)
+			else:
+				place(building, _spot)
 			Sfx.play("compra", 0.5, 0.8)
 			_choose("")
 		else:
@@ -174,6 +179,8 @@ func place(id: String, at: Vector3) -> void:
 			terrain.dig(at + Vector3.UP * 1.2, 1.9, 50.0)
 			_make_drill(Vector3(at.x, terrain.floor_below(at.x, at.z, at.y + 1.0), at.z), hopper)
 	Game.save()
+	if Net.on:
+		Net.built.rpc(state())
 
 
 func _make_lift(column: Vector2) -> void:
@@ -183,6 +190,8 @@ func _make_lift(column: Vector2) -> void:
 	lift.column = column
 	lift.has_belt = belt != null
 	lift.delivered.connect(func(cargo: Dictionary) -> void:
+		if Net.guest:   # quem recebe é o dono da sala
+			return
 		if belt:
 			belt.send(cargo)
 		else:
@@ -198,7 +207,8 @@ func _make_belt() -> void:
 	add_child(belt)
 	belt.setup(lift.column)
 	belt.arrived.connect(func(cargo: Dictionary) -> void:
-		Game.sell_cargo(cargo)
+		if not Net.guest:
+			Game.sell_cargo(cargo)
 		Sfx.play("venda", 0.25))
 	lift.has_belt = true
 
@@ -212,6 +222,49 @@ func _make_drill(at: Vector3, hopper: Dictionary) -> void:
 	drill.position = at
 	add_child(drill)
 	player.stations.append(drill)
+
+
+## O que muda a cada instante, para quem assiste da casa de um amigo.
+func pulse() -> Dictionary:
+	var d := {}
+	if lift:
+		d.elevador = [lift.y, lift.bottom, lift.target, not lift.cargo.is_empty()]
+	if drill:
+		d.broca = [drill._ground, drill.hopper]
+	return d
+
+
+func follow_pulse(d: Dictionary) -> void:
+	if lift and d.has("elevador"):
+		lift.net_y = d.elevador[0]
+		lift.bottom = d.elevador[1]
+		lift.target = d.elevador[2]
+		lift.show_load(d.elevador[3])
+	if drill and d.has("broca"):
+		drill.net_y = d.broca[0]
+		drill.hopper = d.broca[1]
+
+
+func rebuild(s: Dictionary) -> void:
+	player.riding = null
+	for m: Node in [lift, belt, drill]:
+		if m:
+			player.stations.erase(m)
+			m.free()
+	lift = null
+	belt = null
+	drill = null
+	restore(s)
+
+
+## Carga que um convidado mandou: de baixo, pela cabine; se ela está ocupada, direto na esteira.
+func receive(cargo: Dictionary, from_below: bool) -> void:
+	if from_below and lift and lift.at_bottom() and lift.cargo.is_empty() and belt:
+		lift.dispatch(cargo)
+	elif belt:
+		belt.send(cargo)
+	else:
+		Game.sell_cargo(cargo)
 
 
 func state() -> Dictionary:

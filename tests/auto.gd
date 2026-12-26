@@ -32,9 +32,20 @@ func _ready() -> void:
 	Game.erase_save()
 	Game.config_path = "user://teste_%d.cfg" % OS.get_process_id()
 	Game.load_config()   # começa nos padrões
+	Feats.path = "user://teste_%d_feitos.cfg" % OS.get_process_id()
+	Feats.load_file()
+	Net.reload = _reopen
 	_open()
 	var args := OS.get_cmdline_user_args()
-	if "ritmo" in args:
+	if "dono" in args:
+		await _coop_host()
+	elif "visita" in args:
+		await _coop_guest()
+	elif "bonecos" in args:
+		await _dolls()
+	elif "novo" in args:
+		await _news()
+	elif "ritmo" in args:
 		await _pace()
 	elif "fps" in args:
 		await _fps()
@@ -58,6 +69,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	DirAccess.remove_absolute(Game.config_path)
+	DirAccess.remove_absolute(Feats.path)
 
 
 func _open() -> void:
@@ -67,8 +79,9 @@ func _open() -> void:
 
 
 func _reopen() -> void:
-	main.queue_free()
-	await main.tree_exited
+	var old := main
+	old.queue_free()
+	await old.tree_exited
 	_open()
 
 
@@ -314,17 +327,22 @@ func _controls() -> void:
 	await _wait(0.1)
 	_check(get_tree().paused, "Esc pausa")
 	await _shot("pausa")
-	_rects(main.hud._pause)
+	_rects(main.hud.menu)
+	main.hud.menu.open("ajustes")
+	await _shot("ajustes")
+	_rects(main.hud.menu)
 	# Ajustes pelo teclado: valem na hora, ficam no arquivo e sobrevivem a uma partida nova.
 	for i in 3:
-		await _tap(KEY_DOWN)
 		await _tap(KEY_RIGHT)
+		await _tap(KEY_DOWN)
 	_check(is_equal_approx(Game.volume, 0.85) and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.85), "seta muda o volume")
 	_check(is_equal_approx(Game.mouse, 1.1) and player.camera.fov == 81.0, "seta muda o mouse e o campo de visão")
-	await _tap(KEY_DOWN)
 	await _tap(KEY_ENTER)
 	_check(not Game.shake, "Enter desliga o tremor")
-	main.hud.set_paused(false)
+	await _tap(KEY_ESCAPE)
+	_check(main.hud.menu._page == "pausa" and get_tree().paused, "Esc volta dos ajustes para a pausa")
+	await _tap(KEY_ESCAPE)
+	_check(not get_tree().paused, "Esc de novo volta ao jogo")
 	Game.volume = 0.0
 	Game.fov = 80.0
 	Game.reset()
@@ -451,17 +469,18 @@ func _finale() -> void:
 	Game.played = 1130.0
 	Game.refresh()
 	main.finds._place_coin()
-	main.terrain.deepest = 116.0
+	main.terrain.deepest = 196.0
+	Game.record = 190.0
 	player.light.show()
 	var g: Gate = main.gate
-	var hall := Vector3(0.6, -115.6, 1.8)
+	var hall := Vector3(0.6, -195.6, 1.8)
 	_look(hall, 0.0, 0.1)
 	await _wait(1.2)
 	await _shot("final_0_porta")
 	_check(g._open == 0.0 and not Game.ended, "a porta espera fechada")
 	_check(main.terrain.dig(Gate.SPOT + Vector3(0, -0.6, 2.0), 1.0, 50.0).is_empty(), "ninguém cava o chão da porta")
 	_check(main.machines._blocked("elevador", Vector3(2.4, -20, -5)) != "", "máquina em cima da porta: %s" % main.machines._blocked("elevador", Vector3(2.4, -20, -5)))
-	player.position = Vector3(0.3, -115.6, 0.4)
+	player.position = Vector3(0.3, -195.6, 0.4)
 	await _wait(0.2)
 	_check(player.watch != null and Game.ended, "chegar perto da última moeda começa o final")
 	await _tap(KEY_TAB)
@@ -484,20 +503,297 @@ func _finale() -> void:
 	Input.action_press("forward")
 	Input.action_press("run")
 	await _wait(1.5)
-	_check(player.position.y > -116.2 and player.position.z > Gate.SPOT.z + Gate.EDGE - 0.5, "ninguém cai no magma: %s" % player.position)
+	_check(player.position.y > -196.2 and player.position.z > Gate.SPOT.z + Gate.EDGE - 0.5, "ninguém cai no magma: %s" % player.position)
 	Input.action_release("run")
 	Input.action_release("forward")
-	_look(Vector3(1.0, -115.6, -10.5), PI, 0.15)
+	_look(Vector3(1.0, -195.6, -10.5), PI, 0.15)
 	await _wait(0.4)
 	await _shot("final_volta")
-	_look(Vector3(0.3, -115.6, 0.5), 0.0, 0.05)
+	_look(Vector3(0.3, -195.6, 0.5), 0.0, 0.05)
 	await _wait(0.4)
 	await _shot("final_aberta")
 	Game.save()
 	await _reopen()
 	await _wait(0.5)
 	_check(Game.ended and main.gate._open == 1.0 and not main.finds._coin.visible and player.watch == null and not main.hud._ending.visible, "reabrir mantém a porta aberta, sem repetir a cena")
-	_check(player.position.distance_to(Vector3(0.3, -116.0, 0.5)) < 0.5, "e o jogador no mesmo lugar")
+	_check(player.position.distance_to(Vector3(0.3, -196.0, 0.5)) < 0.5, "e o jogador no mesmo lugar")
+
+
+## Baú, jato, quique, embalo, sorte, conquistas, menus e gráficos.
+func _news() -> void:
+	Game.money = 500.0
+	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true, "jato": true, "mochila4": true}
+	Game.tool = "picareta"
+	Game.fuel = Game.tank()
+	Game.record = 200.0
+	Game.layer = 5
+	Game.refresh()
+	player.light.show()
+	await _wait(0.5)
+	# Baú
+	var c: Treasure = main._chests[1]
+	_look(c.position + c.global_basis.z * 1.5 + Vector3.UP * 0.1, c.rotation.y, -0.35)
+	await _wait(0.8)
+	await _shot("novo_bau")
+	_check(player.near == c, "o baú está ao alcance")
+	var cash := Game.money
+	await _tap(KEY_E)
+	await _wait(0.7)
+	await _shot("novo_bau_aberto")
+	_check(Game.money == cash + Balance.chest_value(-c.position.y) and Game.chests.has(1), "E abre o baú: +%s" % Game.reais(Game.money - cash))
+	_check(Feats.done.has("bau") and main.hud._toast.visible, "a primeira conquista aparece")
+	await _tap(KEY_E)
+	_check(Game.money == cash + Balance.chest_value(-c.position.y), "o baú só paga uma vez")
+	for i in main._chests.size():
+		var at: Vector3 = main._chests[i].position
+		if absf(main.terrain.floor_below(at.x, at.z, at.y + 0.5) - at.y) > 0.3 or main.terrain.sample(at + Vector3.UP * 0.9) > 100.0:
+			_check(false, "baú %d mal apoiado em %s" % [i, at])
+	main.terrain.dig(main._chests[0].position + Vector3.DOWN * 0.5, 1.5, 50.0)
+	await _wait(1.0)
+	_check(main._chests[0].position.y < -9.5, "baú sem chão cai até %.1f m" % main._chests[0].position.y)
+	# Lugares novos
+	var mine := Terrain.MINE.get_center()
+	_look(Vector3(-4.6, Terrain.MINE.position.y + 0.1, mine.z - 0.6), -PI / 2.0, -0.05)
+	await _wait(0.8)
+	await _shot("novo_mina")
+	_look(Terrain.ROOMS[7][0] + Vector3(-2.4, 0.1, 2.4), -PI / 4.0, 0.0)
+	await _wait(0.8)
+	await _shot("novo_mamute")
+	# Jato
+	_pit(60.0)
+	_look(Vector3(0.6, -50.0, 1.6), 0.4, -0.2)
+	main.finds.set_process(false)   # um galão no caminho estragaria a conta
+	Game.fuel = Game.tank()
+	var low := player.position.y
+	_key(KEY_SPACE, true)
+	await _wait(1.6)
+	await _shot("novo_jato")
+	_check(player.flying and player.position.y > low + 6.0, "Espaço no ar voa: subiu %.1f m" % (player.position.y - low))
+	_check(Game.fuel < Game.tank() - 0.8, "e gasta gasolina: %.1f L" % Game.fuel)
+	Game.fuel = 0.1
+	await _wait(0.4)
+	_check(not player.flying and Game.fuel == 0.0 and Feats.done.has("pane"), "sem gasolina o jato apaga")
+	_key(KEY_SPACE, false)
+	_look(Vector3(5.6, 0.1, -7.9), 0.0, -0.1)
+	Game.money = 200.0
+	await _wait(0.5)
+	await _shot("novo_bomba")
+	await _tap(KEY_E)
+	_check(absf(Game.fuel - 200.0 / Balance.JATO.litro) < 0.05 and Game.money < 0.01, "a bomba vende o que o dinheiro dá: %.2f L" % Game.fuel)
+	# Cogumelo
+	var cap: Node3D = get_tree().get_nodes_in_group("trampolim")[0]
+	_look(cap.global_position + Vector3(0.1, 1.3, 0.1), atan2(cap.global_position.x, cap.global_position.z), -0.3)
+	player.velocity.y = -6.0
+	var top := -INF
+	for i in 70:
+		await get_tree().physics_frame
+		top = maxf(top, player.velocity.y)
+	await _shot("novo_cogumelo")
+	_check(top > 6.0 and Feats.counts.quique >= 1.0, "o cogumelo devolve a %.1f m/s" % top)
+	# Embalo e sorte
+	Game.bag = {}
+	_look(Vector3(-4.5, 0.1, 4.5), 0.5, -0.9)
+	player.warm = 0.97
+	player._cool = 2.0
+	Game._stats["sorte"] = 1000.0   # trevo de mentira
+	Input.action_press("dig")
+	await _wait(0.75)
+	await _shot("novo_sorte")
+	_check(Feats.counts.sorte >= 1.0 and player.warm > 0.9, "golpe de sorte (%d) e embalo em %d%%" % [Feats.counts.sorte, player.warm * 100.0])
+	await _wait(3.0)
+	_check(Feats.done.has("chamas"), "o embalo enche")
+	Input.action_release("dig")
+	Game.refresh()
+	await _wait(5.0)
+	_check(player.warm < 0.2, "e esfria sem cavar")
+	# Recorde
+	Game.record = 0.0
+	player.position = Vector3(0.6, -34.0, 1.6)
+	cash = Game.money
+	await _wait(0.35)
+	await _shot("novo_recorde")
+	_check(Game.record == 30.0 and Game.money == cash + Balance.record_value(30.0), "recorde de 30 m paga %s" % Game.reais(Game.money - cash))
+	# Conquistas ficam em arquivo próprio
+	Feats.save_file()
+	var had := Feats.done.keys()
+	Feats.load_file()
+	_check(Feats.done.keys().size() == had.size() and had.size() >= 5, "as conquistas voltam do arquivo: %d" % had.size())
+	# Páginas do menu
+	for page: String in ["pausa", "ajustes", "conquistas", "amigos"]:
+		main.hud.menu.open(page)
+		await _wait(0.2)
+		await _shot("menu_" + page)
+		print("PAGINA ", page)
+		_rects(main.hud.menu)
+	Net.join("ABCD-1234")
+	await _wait(0.2)
+	await _shot("menu_amigos_erro")
+	main.hud.menu.close()
+	for q: String in Graphics.QUALIDADE:
+		Game.video.merge(Graphics.QUALIDADE[q], true)
+		Graphics.apply(get_tree(), Game.video)
+		_look(Vector3(5.5, 0.1, 6.5), 0.75, -0.25)
+		await _wait(0.4)
+		await _shot("grafico_" + q.to_lower())
+		_check(Graphics.quality(Game.video) == q and is_equal_approx(get_tree().root.scaling_3d_scale, Game.video.escala), "qualidade %s" % q)
+	# Código da sala
+	var code := Net.encode("187.45.3.200", "192.168.0.17", Net.PORT + 2)
+	_check(Net.decode(code.to_lower().replace("-", " ")) == [["192.168.0.17", "187.45.3.200"], Net.PORT + 2], "o código vai e volta: %s" % code)
+	var wrong := 0
+	for i in 200:
+		var bad := code
+		var at := _rng.randi() % code.length()
+		if bad[at] == "-":
+			continue
+		bad[at] = Net.LETTERS[(Net.LETTERS.find(bad[at]) + 1 + _rng.randi() % 30) % 32]
+		wrong += int(not Net.decode(bad).is_empty())
+	_check(wrong <= 3, "letra trocada é percebida (%d de 200 passaram)" % wrong)
+	_check(Net.decode("").is_empty() and Net.decode("AAAA-0000-1111-OOOO").is_empty() and Net.decode("10.0.0.5") == [["10.0.0.5"], Net.PORT], "código vazio ou inventado é recusado e IP direto vale")
+
+
+func _until(what: Callable, sec := 8.0) -> bool:
+	var end := Time.get_ticks_msec() + sec * 1000.0
+	while Time.get_ticks_msec() < end:
+		if what.call():
+			return true
+		await get_tree().process_frame
+	return false
+
+
+## Os dois lados de uma sala, cada um no seu processo. Combinam pelo próprio jogo.
+func _coop_host() -> void:
+	Game.nick = "Ana"
+	Game.shirt = 1
+	Game.hat = 1
+	Game.money = 90000.0
+	Game.owned = {"pa": true, "elevador": true, "esteira": true, "mochila4": true, "jato": true}
+	Game.refresh()
+	Game.record = 200.0
+	_pit(8.0)
+	main.machines.place("elevador", Vector3(2.4, -7.0, 1.0))
+	Net.host(false)
+	print("CODIGO ", Net.code)
+	_look(Vector3(-2.2, 0.1, 9.4), 0.3, -0.1)
+	_check(await _until(func() -> bool: return Net.avatars.size() == 1, 20.0), "[dono] a visita entrou")
+	for i in 12:   # cava enquanto a visita ainda carrega: não pode se perder
+		main.terrain.dig(Vector3(-6, -i * 0.4, -6), 1.1, 9.0)
+		await get_tree().process_frame
+	var guest: Avatar = Net.avatars.values()[0]
+	_check(await _until(func() -> bool: return guest.goal.distance_to(Vector3(-5.2, 0, 5.2)) < 1.5), "[dono] vê a visita andar até %s" % guest.goal)
+	_check(await _until(func() -> bool: return Game.owned.has("picareta")), "[dono] a visita comprou a picareta e pagou: %s" % Game.reais(Game.money))
+	_check(await _until(func() -> bool: return Game.chests.has(0)), "[dono] a visita abriu o baú")
+	_check(await _until(func() -> bool: return Game.sold_kg >= 500.0), "[dono] a visita vendeu %.0f kg" % Game.sold_kg)
+	_check(await _until(func() -> bool: return guest.goal.y > -0.3 and main.machines.lift.at_top(), 20.0), "[dono] a visita subiu de elevador")
+	main.machines.place("esteira", Vector3.ZERO)
+	_check(await _until(func() -> bool: return Game.coin_step == 1, 15.0), "[dono] a moeda fugiu da visita")
+	await _shot_if("coop_dono")
+	await _wait(2.0)
+	Game.coin_step = Balance.MOEDA.size() - 1   # pula para a última; quem abriu a sala está no quintal
+	Game.changed.emit()
+	_check(await _until(func() -> bool: return Game.ended and player.position.y < -190.0, 15.0), "[dono] é levado para a cena final em %s" % player.position)
+	_check(await _until(func() -> bool: return main.hud._ending.visible, 25.0) and not get_tree().paused, "[dono] vê o cartão final sem parar o jogo")
+	main.hud._close_ending()
+	await _wait(1.5)
+	print("[dono] soma ", hash(main.terrain.density))
+	_check(await _until(func() -> bool: return Net.avatars.is_empty(), 15.0), "[dono] a visita saiu e o boneco sumiu")
+	_check(Net.on and not get_tree().paused, "[dono] a sala continua aberta")
+	Net.leave()
+	_check(not Net.on, "[dono] fechou a sala")
+
+
+func _coop_guest() -> void:
+	Game.nick = "Beto"
+	Game.shirt = 3
+	Game.hat = 2
+	Game.money = 77.0
+	Game.refresh()
+	await _wait(1.0)
+	main.terrain.dig(Vector3(5, -1, 5), 1.0, 9.0)
+	var mine := hash(main.terrain.density)
+	Net.join("127.0.0.1")
+	_check(await _until(func() -> bool: return Net.guest and main.is_node_ready() and main.machines.lift != null, 20.0), "[visita] entrou")
+	await _wait(0.5)
+	_check(Game.money == 90000.0 and Game.owned.has("jato") and Net.people.size() == 2, "[visita] dinheiro e melhorias são os da sala")
+	_check(Net.avatars.size() == 1 and Net.avatars[1].look.nome == "Ana", "[visita] vê o boneco de quem abriu")
+	Game.fuel = 3.0
+	_look(Vector3(-5.2, 0.1, 5.2), 0.6, -0.9)
+	Input.action_press("dig")
+	await _wait(1.5)
+	Input.action_release("dig")
+	await _wait(0.6)
+	_check(Game.load_kg() > 0.0, "[visita] cava %.0f kg" % Game.load_kg())
+	Game.buy("picareta")
+	_check(await _until(func() -> bool: return Game.owned.has("picareta") and Game.tool == "picareta" and Game.money < 90000.0), "[visita] compra e a picareta vem para a mão")
+	Game.bag = {}
+	main._chests[0].use()
+	_check(await _until(func() -> bool: return Game.chests.has(0)) and Feats.done.has("bau"), "[visita] abre o baú e ganha a conquista dela")
+	Game.collect({"terra": 500.0})
+	var kg := Game.sold_kg
+	Game.sell()
+	_check(await _until(func() -> bool: return Game.sold_kg >= kg + 500.0), "[visita] vende para o caixa comum")
+	var lift: Lift = main.machines.lift
+	_check(await _until(func() -> bool: return lift.at_bottom() or lift.at_top()), "[visita] elevador parado em %.1f" % lift.y)
+	if lift.at_top():
+		_look(Vector3(lift.column.x - 2.4, lift.bottom + 0.4, lift.column.y), -PI / 2.0, 0.0)
+		lift.use()
+		await _until(func() -> bool: return lift.at_bottom())
+	_look(Vector3(lift.column.x - 2.0, lift.bottom + 0.4, lift.column.y), -PI / 2.0, 0.0)
+	await _wait(0.6)
+	lift.use()
+	_check(player.riding == lift, "[visita] embarca")
+	_check(await _until(func() -> bool: return player.riding == null and player.position.y > 0.0, 15.0), "[visita] sobe de elevador até %s" % player.position)
+	await _wait(0.6)
+	_check(player.position.y > 0.0, "[visita] e fica em pé na cabine, em %.2f m" % player.position.y)
+	_check(await _until(func() -> bool: return main.machines.belt != null), "[visita] vê a esteira que o dono montou")
+	player.position = main.finds._coin.position + Vector3(0, 0.3, 0.4)
+	_check(await _until(func() -> bool: return Game.coin_step == 1), "[visita] espanta a moeda")
+	player.position = Vector3(-3.4, 0.1, 6.6)
+	player.rotation.y = -2.7
+	player.pitch = -0.1
+	await _shot_if("coop_visita")
+	_check(await _until(func() -> bool: return main.finds.is_last_coin(), 15.0), "[visita] recebe a última moeda")
+	await _wait(0.3)
+	player.position = main.finds._coin.position + Vector3(0.3, 0.2, 1.2)
+	_check(await _until(func() -> bool: return main.hud._ending.visible, 25.0) and Feats.done.has("fim"), "[visita] assiste ao final")
+	main.hud._close_ending()
+	await _wait(2.5)
+	print("[visita] soma ", hash(main.terrain.density))
+	Net.leave()
+	_check(await _until(func() -> bool: return not Net.on and is_instance_valid(main) and main.is_node_ready() and main.hud.is_node_ready()), "[visita] saiu")
+	await _wait(0.5)
+	_check(Game.money == 77.0 and hash(main.terrain.density) == mine and not Game.owned.has("picareta"), "[visita] voltou para o próprio buraco, intacto")
+	_check(not Net.on and Feats.done.has("turma"), "[visita] as conquistas vieram junto")
+
+
+## Os bonecos com cada ferramenta, de frente, de lado e de costas.
+func _dolls() -> void:
+	Game.owned = {"jato": true}
+	Game.refresh()
+	main.hud._root.hide()
+	player.hands.hide()
+	var all: Array[Avatar] = []
+	for i in 4:
+		var a := Avatar.new()
+		a.look = {"nome": ["Ana", "Beto", "Caio", "Duda"][i], "cor": i + 1, "chapeu": i}
+		a.goal = Vector3(-2.4 + i * 1.6, 0, 11.0)
+		a.position = a.goal
+		a.tool = Balance.FERRAMENTAS.keys()[i]
+		a.pitch = -0.2
+		main.add_child(a)
+		all.append(a)
+	_look(Vector3(0, 0.0, 14.6), 0.0, -0.1)
+	for side: Array in [["frente", PI], ["lado", PI / 2.0], ["costas", 0.0]]:
+		for a in all:
+			a.yaw = side[1]
+			a.flying = side[0] == "costas"
+		await _wait(0.8)
+		await _shot("boneco_" + side[0])
+
+
+func _shot_if(n: String) -> void:
+	if DisplayServer.get_name() != "headless":
+		await _wait(0.5)
+		await _shot(n)
 
 
 func _click_once() -> void:
@@ -679,11 +975,12 @@ func _photos() -> void:
 		w.queue_free()
 	main.finds._wonders.clear()
 	# Uma foto por camada, com o poço até lá.
-	_pit(100.0)
+	_pit(170.0)
+	Game.record = 200.0
 	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true}
-	Game.layer = 3
+	Game.layer = 5
 	main.hud._card.hide()
-	for p: Array in [["pedra", 30.0, "picareta"], ["caverna", 68.0, "britadeira"], ["cidade", 100.0, "britadeira"]]:
+	for p: Array in [["pedra", 30.0, "picareta"], ["caverna", 68.0, "britadeira"], ["geleira", 100.0, "britadeira"], ["selva", 140.0, "britadeira"], ["cidade", 169.0, "britadeira"]]:
 		Game.tool = p[2]
 		Game.refresh()
 		player.light.visible = true
@@ -734,7 +1031,9 @@ func _rects(c: Control) -> void:
 
 
 func _fps() -> void:
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	await get_tree().process_frame   # Game aplica o vídeo no fim do primeiro quadro
+	Game.video.vsync = false
+	Graphics.apply(get_tree(), Game.video)
 	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true, "mochila4": true}
 	Game.tool = "britadeira"
 	Game.refresh()

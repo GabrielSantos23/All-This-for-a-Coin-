@@ -1,0 +1,432 @@
+class_name Menu
+extends Control
+## Menu do Esc: pausa, ajustes, conquistas e a sala com amigos. Uma página por vez.
+
+const ON_OFF := {true: "sim", false: "não"}
+
+var player: Player
+
+var _pages := {}
+var _page := ""
+var _first := {}             # página -> quem recebe o foco
+var _title: Label            # da pausa
+var _friends: Button
+var _feats_button: Button
+var _quit: Button
+var _wipe: Button
+var _wipe_sure := false
+var _video: VBoxContainer
+var _feats := GridContainer.new()
+var _feats_title: Label
+var _room: VBoxContainer
+var _look := VBoxContainer.new()
+var _doll := Node3D.new()
+var _code_typed := ""
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_build_pause()
+	_build_settings()
+	_build_feats()
+	_build_friends()
+	Net.changed.connect(func() -> void:
+		if _page == "amigos":
+			_fill_friends()
+		elif _page == "pausa":
+			_fill_pause())
+
+
+func open(page := "pausa") -> void:
+	if _page == "":
+		Game.save()
+		Game.halt(true)
+	_wipe_sure = false
+	for n: String in _pages:
+		_pages[n].visible = n == page
+	_page = page
+	match page:
+		"pausa": _fill_pause()
+		"conquistas": _fill_feats()
+		"ajustes": _fill_video()
+		"amigos": _fill_friends()
+	if _first.has(page):
+		_first[page].grab_focus()
+
+
+func close() -> void:
+	_page = ""
+	for n: String in _pages:
+		_pages[n].hide()
+	Game.save_config()
+	Game.halt(false)
+
+
+## Esc: da página de dentro volta para a pausa; da pausa, para o jogo.
+func back() -> void:
+	if _page == "pausa":
+		close()
+	else:
+		if _page == "ajustes" or _page == "amigos":
+			Game.save_config()
+		open("pausa")
+
+
+func is_open() -> bool:
+	return _page != ""
+
+
+func _add_page(id: String, heading: String, width: float) -> VBoxContainer:
+	var made := Ui.screen(self, heading, width)
+	_pages[id] = made[0]
+	return made[1]
+
+
+func _build_pause() -> void:
+	var col := _add_page("pausa", "Jogo pausado", 440)
+	_title = col.get_child(0)
+	var resume := Ui.primary(Ui.button("Continuar", close))
+	_first.pausa = resume
+	col.add_child(resume)
+	_friends = Ui.button("Jogar com amigos", open.bind("amigos"))
+	col.add_child(_friends)
+	_feats_button = Ui.button("", open.bind("conquistas"))
+	col.add_child(_feats_button)
+	col.add_child(Ui.button("Ajustes", open.bind("ajustes")))
+	_quit = Ui.button("", Game.quit)
+	col.add_child(_quit)
+	_wipe = Ui.quiet(Ui.button("", _restart))   # apaga tudo: fica discreto
+	col.add_child(_wipe)
+
+
+func _fill_pause() -> void:
+	# Com gente na sala o buraco não para, e o menu não pode dizer que parou.
+	_title.text = "Menu" if Net.on else "Jogo pausado"
+	_friends.text = "Sala com amigos, %d de %d" % [Net.people.size(), Net.MOST] if Net.on else "Jogar com amigos"
+	_feats_button.text = "Conquistas, %d de %d" % [Feats.done.size(), FeatList.TODAS.size()]
+	_quit.text = "Sair do jogo" if Net.guest else "Salvar e sair"
+	_wipe.text = "Começar de novo"
+	_wipe.visible = not Net.on
+
+
+## Pede um segundo clique: apaga o buraco inteiro.
+func _restart() -> void:
+	if not _wipe_sure:
+		_wipe_sure = true
+		_wipe.text = "Clique de novo para apagar tudo"
+		return
+	Game.world = Callable()
+	Game.erase_save()
+	Game.save_config()
+	Game.halt(false)
+	get_tree().reload_current_scene()
+
+
+# ---------------------------------------------------------------- ajustes
+
+func _build_settings() -> void:
+	var col := _add_page("ajustes", "Ajustes", 960)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 48)
+	col.add_child(row)
+	var game := _column(row, "Jogo")
+	_first.ajustes = Ui.slider(game, 0.0, 1.0, 0.05, Game.volume, func(v: float) -> String: return "Volume: %d%%" % roundi(v * 100.0), func(v: float) -> void:
+		Game.volume = v
+		AudioServer.set_bus_volume_linear(0, v)
+		Sfx.play("moeda", 0.3))
+	Ui.slider(game, 0.2, 3.0, 0.1, Game.mouse, func(v: float) -> String: return "Sensibilidade do mouse: %d%%" % roundi(v * 100.0), func(v: float) -> void: Game.mouse = v)
+	Ui.slider(game, 70.0, 100.0, 1.0, Game.fov, func(v: float) -> String: return "Campo de visão: %d graus" % roundi(v), func(v: float) -> void:
+		Game.fov = v
+		player.camera.fov = v)
+	_switch(game, "Tremor da câmera", Game.shake, func(on: bool) -> void: Game.shake = on)
+	_switch(game, "Tela cheia", not Game.video.janela, func(on: bool) -> void: _set_video("janela", not on))
+	_switch(game, "Sincronia vertical", Game.video.vsync, func(on: bool) -> void: _set_video("vsync", on))
+	_video = _column(row, "Gráficos")
+	col.add_child(Ui.button("Voltar", back))
+
+
+func _column(row: Control, heading: String) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 12)
+	col.add_child(Ui.label(heading, 26, Ui.INK, 800))
+	row.add_child(col)
+	return col
+
+
+func _switch(col: Control, what: String, on: bool, apply: Callable) -> CheckButton:
+	var b := CheckButton.new()
+	b.text = "%s: %s" % [what, ON_OFF[on]]
+	b.button_pressed = on
+	b.toggled.connect(func(now: bool) -> void:
+		b.text = "%s: %s" % [what, ON_OFF[now]]
+		apply.call(now))
+	col.add_child(b)
+	return b
+
+
+func _set_video(key: String, value: Variant) -> void:
+	Game.video[key] = value
+	Graphics.apply(get_tree(), Game.video)
+	_name_quality()
+
+
+## Refeita ao trocar de qualidade, porque ela muda todos os outros controles.
+func _fill_video() -> void:
+	for c in _video.get_children().slice(1):
+		_video.remove_child(c)
+		c.queue_free()
+	var row := HBoxContainer.new()
+	_video.add_child(row)
+	for n: String in Graphics.QUALIDADE:
+		var b := Ui.button(n, func() -> void:
+			Game.video.merge(Graphics.QUALIDADE[n], true)
+			Graphics.apply(get_tree(), Game.video)
+			_fill_video()
+			(_video.get_child(1).get_child(Graphics.QUALIDADE.keys().find(n)) as Button).grab_focus())
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(b)
+	_name_quality()
+	Ui.slider(_video, 50.0, 100.0, 5.0, Game.video.escala * 100.0, func(v: float) -> String: return "Resolução do buraco: %d%%" % roundi(v), func(v: float) -> void: _set_video("escala", v / 100.0))
+	_cycle("Sombras", "sombras", [0, 1, 2], ["desligadas", "simples", "nítidas"])
+	_cycle("Limite de quadros", "limite", Graphics.LIMITES, ["sem limite", "60 por segundo", "120 por segundo", "144 por segundo"])
+	for s: Array in [["Contorno de desenho", "contorno"], ["Bordas suaves", "suave"], ["Poeira e confete", "particulas"], ["Mato e flores", "mato"]]:
+		_switch(_video, s[0], Game.video[s[1]], func(on: bool) -> void: _set_video(s[1], on))
+
+
+## A qualidade em uso fica em mostarda; mexer em um item só apaga as três.
+func _name_quality() -> void:
+	if _video.get_child_count() < 2:
+		return
+	var now := Graphics.quality(Game.video)
+	(_video.get_child(0) as Label).text = "Gráficos: %s" % now.to_lower()
+	for b: Button in _video.get_child(1).get_children():
+		if b.text == now:
+			Ui.primary(b)
+		else:
+			for s: String in ["normal", "hover", "pressed"]:
+				b.remove_theme_stylebox_override(s)
+
+
+func _cycle(what: String, key: String, values: Array, names: Array) -> void:
+	var b := Button.new()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.text = "%s: %s" % [what, names[values.find(Game.video[key])]]
+	b.pressed.connect(func() -> void:
+		var i := (values.find(Game.video[key]) + 1) % values.size()
+		_set_video(key, values[i])
+		b.text = "%s: %s" % [what, names[i]])
+	_video.add_child(b)
+
+
+# ---------------------------------------------------------------- conquistas
+
+func _build_feats() -> void:
+	var col := _add_page("conquistas", "Conquistas", 1440)
+	_feats_title = col.get_child(0)
+	_feats.columns = 3
+	_feats.add_theme_constant_override("h_separation", 12)
+	_feats.add_theme_constant_override("v_separation", 8)
+	col.add_child(_feats)
+	var b := Ui.button("Voltar", back)
+	_first.conquistas = b
+	col.add_child(b)
+
+
+func _fill_feats() -> void:
+	_feats_title.text = "Suas conquistas, %d de %d" % [Feats.done.size(), FeatList.TODAS.size()]
+	Ui.clear(_feats)
+	for id: String in FeatList.TODAS:
+		var f: Dictionary = FeatList.TODAS[id]
+		var won: bool = Feats.done.has(id)
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Color("ffe08a") if won else Color("e9d3a8"), 12, 16, 8), 3 if won else 0))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		card.add_child(row)
+		row.add_child(Ui.medal(won, 44))
+		var text := VBoxContainer.new()
+		text.add_theme_constant_override("separation", 0)
+		text.size_flags_horizontal = SIZE_EXPAND_FILL
+		text.add_child(Ui.label(f.nome, 20, Ui.INK, 800))
+		var line: String = f.texto
+		if not won and f.meta > 1 and Feats.counts[f.conta] >= 1.0:
+			line += ": %s de %s" % [Game.milhar(Feats.counts[f.conta]), Game.milhar(f.meta)]
+		text.add_child(Ui.label(line, 18, Ui.INK if won else Ui.SOFT, 500))
+		row.add_child(text)
+		_feats.add_child(card)
+
+
+# ---------------------------------------------------------------- amigos
+
+func _build_friends() -> void:
+	var col := _add_page("amigos", "Jogar com amigos", 1000)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 48)
+	col.add_child(row)
+	var left := _column(row, "Você")
+	left.size_flags_stretch_ratio = 0.8
+	var box := SubViewportContainer.new()
+	box.stretch = true
+	box.custom_minimum_size = Vector2(0, 300)
+	left.add_child(box)
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.transparent_bg = true
+	box.add_child(view)
+	var eye := Camera3D.new()
+	eye.position = Vector3(0, 1.25, 4.0)
+	eye.fov = 38.0
+	view.add_child(eye)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.6, 0.5, 0)
+	view.add_child(sun)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(1, 0.95, 0.88)
+	env.environment.ambient_light_energy = 0.45
+	view.add_child(env)
+	_doll.rotation.y = PI - 0.5
+	view.add_child(_doll)
+	_look.add_theme_constant_override("separation", 12)
+	left.add_child(_look)
+	_room = VBoxContainer.new()
+	_room.size_flags_horizontal = SIZE_EXPAND_FILL
+	_room.add_theme_constant_override("separation", 12)
+	row.add_child(_room)
+	col.add_child(Ui.button("Voltar", back))
+
+
+func _process(delta: float) -> void:
+	if _page == "amigos":
+		_doll.rotate_y(delta * 0.6)
+
+
+func _dress() -> void:
+	Ui.clear(_doll)
+	var a := Avatar.new()
+	a.look = Net.me()
+	_doll.add_child(a)
+	player.hands.wear(Avatar.CORES[Game.shirt])
+
+
+func _fill_friends() -> void:
+	_dress()
+	Ui.clear(_look)
+	Ui.clear(_room)
+	if Net.on:   # a roupa fica como todos já viram
+		_look.add_child(Ui.label(Net.me().nome, 26, Ui.INK, 800))
+	else:
+		var field := _field("Seu nome", Game.nick, 14, func(t: String) -> void: Game.nick = Game.clean_nick(t))
+		_look.add_child(field)
+		var colors := HBoxContainer.new()
+		for i in Avatar.CORES.size():
+			var b := Ui.button("", func() -> void:
+				Game.shirt = i
+				_fill_friends()
+				(_look.get_child(1).get_child(i) as Button).grab_focus())
+			b.custom_minimum_size = Vector2(48, 48)
+			b.tooltip_text = "Camisa %d" % (i + 1)
+			for s: String in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(s, Ui.inked(Ui.box(Avatar.CORES[i], 24, 0, 0), 6 if i == Game.shirt else 2))
+			colors.add_child(b)
+		_look.add_child(colors)
+		_look.add_child(Ui.button("Chapéu: %s" % (Avatar.CHAPEUS[Game.hat] as String).to_lower(), func() -> void:
+			Game.hat = (Game.hat + 1) % Avatar.CHAPEUS.size()
+			_fill_friends()
+			(_look.get_child(2) as Button).grab_focus()))
+	match Net.state:
+		"": _offer_room()
+		"abrindo", "aberta": _show_code()
+		"procurando":
+			_room.add_child(Ui.label("Entrando na sala", 26, Ui.INK, 800))
+			_room.add_child(Ui.note("Procurando o buraco do seu amigo. Pode levar alguns segundos."))
+			_focus_on(Ui.button("Cancelar", Net.cancel))
+		"dentro":
+			_room.add_child(Ui.label("Você está no buraco de %s" % Net.people[1].nome, 26, Ui.INK, 800))
+			_list_people()
+			_room.add_child(Ui.note("O dinheiro e as melhorias são de todos. A mochila, a gasolina e as conquistas são suas."))
+			_focus_on(Ui.button("Sair da sala", Net.leave))
+
+
+func _focus_on(b: Button) -> void:
+	_room.add_child(b)
+	b.grab_focus()
+
+
+func _offer_room() -> void:
+	_room.add_child(Ui.label("Abrir o seu buraco", 26, Ui.INK, 800))
+	_room.add_child(Ui.note("Você recebe um código para mandar aos amigos. Cabem %d pessoas." % Net.MOST))
+	_focus_on(Ui.primary(Ui.button("Abrir sala", Net.host)))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 12
+	_room.add_child(gap)
+	_room.add_child(Ui.label("Entrar no buraco de alguém", 26, Ui.INK, 800))
+	_room.add_child(Ui.note("O seu buraco fica salvo e espera você voltar."))
+	var field := _field("Código da sala", _code_typed, 19, func(t: String) -> void: _code_typed = t)
+	var edit := field.get_child(1) as LineEdit
+	edit.placeholder_text = "XXXX-XXXX-XXXX-XXXX"
+	edit.text_submitted.connect(func(_t: String) -> void: Net.join(_code_typed))
+	_room.add_child(field)
+	if Net.problem != "":
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Color("ffc9b0"), 12, 16, 12), 3))
+		p.add_child(Ui.note(Net.problem, Ui.INK))
+		_room.add_child(p)
+	_room.add_child(Ui.button("Entrar", func() -> void: Net.join(_code_typed)))
+
+
+func _show_code() -> void:
+	if Net.state == "abrindo":
+		_room.add_child(Ui.label("Abrindo a sala", 26, Ui.INK, 800))
+		_room.add_child(Ui.note("Pedindo passagem ao seu roteador. Leva uns segundos."))
+		_focus_on(Ui.button("Cancelar", Net.leave))
+		return
+	_room.add_child(Ui.label("Mande este código", 26, Ui.INK, 800))
+	var slip := PanelContainer.new()
+	slip.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Color.WHITE, 12, 16, 12), 3))
+	var code := Ui.label(Net.code, 34, Ui.INK, 800)
+	code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	slip.add_child(code)
+	_room.add_child(slip)
+	var copy := Ui.primary(Ui.button("Copiar código", func() -> void: DisplayServer.clipboard_set(Net.code)))
+	copy.pressed.connect(func() -> void: copy.text = "Código copiado")
+	_focus_on(copy)
+	_room.add_child(Ui.note("Vale para amigos em qualquer lugar. O código contém o endereço da sua internet: mande só para quem você conhece." if Net.internet else "Este código só vale na mesma rede da casa: seu roteador não abriu passagem. De longe, usem o Radmin VPN ou o Tailscale e digitem, no lugar do código, o endereço que ele mostra."))
+	_list_people()
+	_room.add_child(Ui.button("Fechar a sala", Net.leave))
+
+
+func _list_people() -> void:
+	for id: int in Net.people:
+		var row := HBoxContainer.new()
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(24, 24)
+		dot.size_flags_vertical = SIZE_SHRINK_CENTER
+		dot.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Avatar.CORES[Net.people[id].cor], 12, 0, 0), 2))
+		row.add_child(dot)
+		var line: String = Net.people[id].nome
+		if id == multiplayer.get_unique_id():
+			line += ", você"
+		elif id == 1:
+			line += ", dono da sala"
+		row.add_child(Ui.label(line, 22, Ui.INK, 700))
+		_room.add_child(row)
+	if Net.people.size() == 1:
+		_room.add_child(Ui.note("Ninguém entrou ainda. Pode voltar a cavar enquanto espera."))
+
+
+## Campo de texto com o nome em cima.
+func _field(what: String, value: String, most: int, apply: Callable) -> VBoxContainer:
+	var group := VBoxContainer.new()
+	group.add_child(Ui.label(what, 22, Ui.INK, 700))
+	var e := LineEdit.new()
+	e.text = value
+	e.max_length = most
+	e.custom_minimum_size.y = 48
+	e.text_changed.connect(apply)
+	group.add_child(e)
+	return group

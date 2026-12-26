@@ -2,7 +2,7 @@ class_name Shop
 extends Control
 ## Tela de melhorias: o corte do buraco à esquerda e a árvore à direita. Pausa o jogo.
 
-const INDENT := 24
+const INDENT := 14
 
 var terrain: Terrain
 var ladder: Ladder
@@ -32,11 +32,11 @@ func _ready() -> void:
 		margin.add_theme_constant_override("margin_" + side, 48)
 	add_child(margin)
 	var page := HBoxContainer.new()
-	page.add_theme_constant_override("separation", 64)
+	page.add_theme_constant_override("separation", 48)
 	margin.add_child(page)
 
 	var hole := VBoxContainer.new()
-	hole.custom_minimum_size.x = 300
+	hole.custom_minimum_size.x = 280
 	hole.add_theme_constant_override("separation", 16)
 	page.add_child(hole)
 	hole.add_child(Ui.label("Seu buraco", 40, Ui.INK, 800))
@@ -62,7 +62,7 @@ func _ready() -> void:
 	head.add_child(close)
 
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 32)
+	columns.add_theme_constant_override("separation", 24)
 	columns.size_flags_vertical = SIZE_EXPAND_FILL
 	right.add_child(columns)
 	for branch: String in Balance.RAMOS:
@@ -96,14 +96,12 @@ func open_shop() -> void:
 	_refresh()
 	var first := Game.next_offer()
 	(_cards[first if first != "" else "pa"] as Button).grab_focus()
-	get_tree().paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.halt(true)
 
 
 func close_shop() -> void:
 	hide()
-	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.halt(false)
 
 
 func _add_node(col: Control, id: String, depth: int) -> void:

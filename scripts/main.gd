@@ -5,7 +5,7 @@ const AUTOSAVE := 20.0
 ## Luz ambiente em cada profundidade: [metros, cor, energia].
 const AMBIENT := [
 	[0.0, Color(0.93, 0.9, 0.85), 0.5], [12.0, Color(0.93, 0.85, 0.75), 0.26], [20.0, Color(0.85, 0.87, 0.95), 0.09],
-	[48.0, Color(0.55, 0.6, 1.0), 0.06], [78.0, Color(0.5, 0.6, 1.0), 0.06], [86.0, Color(1.0, 0.8, 0.5), 0.09]]
+	[48.0, Color(0.55, 0.6, 1.0), 0.06], [78.0, Color(0.5, 0.6, 1.0), 0.06], [84.0, Color(0.62, 0.82, 1.0), 0.17], [118.0, Color(0.62, 0.82, 1.0), 0.15], [125.0, Color(0.5, 0.95, 0.7), 0.1], [158.0, Color(0.5, 0.95, 0.7), 0.1], [166.0, Color(1.0, 0.8, 0.5), 0.09]]
 
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
@@ -26,6 +26,7 @@ var hud := Hud.new()
 var _env := Environment.new()
 var _sun := DirectionalLight3D.new()
 var _autosave := AUTOSAVE
+var _chests: Array[Treasure] = []
 var _mound: Node3D
 var _mound_kg := -1.0
 
@@ -33,7 +34,14 @@ var _mound_kg := -1.0
 func _ready() -> void:
 	_bind_input()
 	_build_light()
-	var saved := Game.load_save()
+	var saved: Dictionary
+	if Net.guest:   # o buraco é o do dono da sala
+		Game.visit(Net.world.comum)
+		for i: int in Net.world.get("ouvidas", []):
+			Game.heard[i] = true
+		saved = Net.world.mundo
+	else:
+		saved = Game.load_save()
 	if saved.is_empty():   # o buraquinho por onde a moeda caiu
 		terrain.dig(Vector3(0, 0, 0.35), 0.75, 2.0)
 	else:
@@ -61,8 +69,12 @@ func _ready() -> void:
 	add_child(machines)
 	machines.said.connect(func(text: String, seconds: float) -> void: hud.say(text, seconds))
 	if not saved.is_empty():
-		player.position = saved.jogador
-		player.rotation.y = saved.giro
+		if Net.guest:
+			player.position = Vector3(-1.5 + Net.slot(), 0.1, -9.0)
+			player.rotation.y = PI
+		else:
+			player.position = saved.jogador
+			player.rotation.y = saved.giro
 		if terrain.sample(player.position + Vector3.UP) >= 128.0:
 			player.to_surface()
 		finds.taken = saved.recolhidas
@@ -77,6 +89,25 @@ func _ready() -> void:
 	machines.home = decor.home
 	var neighbor := Npc.make(self, "vizinho", Vector3(-17.75, 0.35, -6.0), PI / 2.0, player, terrain)
 	player.stations.append(neighbor)
+	var pump := Pump.new()
+	pump.position = Vector3(5.6, 0, -9.6)
+	add_child(pump)
+	player.stations.append(pump)
+	var spots := Treasure.places()
+	for i in spots.size():
+		var t := Treasure.new()
+		t.id = i
+		t.position = spots[i]
+		t.player = player
+		t.terrain = terrain
+		add_child(t)
+		t.opened.connect(func(id: int) -> void:
+			if Net.guest:
+				Net.chest.rpc_id(1, id)
+			else:
+				open_chest(id, multiplayer.get_unique_id()))
+		player.stations.append(t)
+		_chests.append(t)
 	finds.terrain = terrain
 	finds.player = player
 	add_child(finds)
@@ -92,13 +123,63 @@ func _ready() -> void:
 	hud.shop.ladder = ladder
 	add_child(hud)
 	Game.changed.connect(_grow_mound)
-	Game.world = _state
+	if not Net.guest:   # visita não salva: o seu buraco continua como estava
+		Game.world = _state
+	Graphics.apply(get_tree(), Game.video)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Net.enter(self)
+
+
+## Quem decide é o dono da sala: um baú só paga uma vez.
+func open_chest(id: int, who: int) -> void:
+	if id < 0 or id >= _chests.size() or Game.chests.has(id):
+		return
+	var value := Balance.chest_value(-_chests[id].position.y)
+	var luck := randf()
+	var extra := "furia" if luck < 0.35 else ("gasolina" if luck < 0.7 and Game.owned.has("jato") else "")
+	Game.earn(value)
+	chest_prize(id, who, value, extra)
+	if Net.on:
+		Net.chest_open.rpc(id, who, value, extra)
+	Game.save()
+
+
+func chest_prize(id: int, who: int, value: float, extra: String) -> void:
+	if id < 0 or id >= _chests.size():
+		return
+	Game.chests[id] = true
+	fx.confetti(_chests[id].global_position + Vector3.UP * 0.9)
+	var mine := who == multiplayer.get_unique_id()
+	Sfx.play("bau", 0.6 if mine else 0.3)
+	if mine:
+		Feats.add("bau")
+		if extra == "furia":
+			Game.fury = Balance.RECOMPENSA.furia
+		elif extra == "gasolina":
+			Game.fuel = Game.tank()
+	hud.celebrate_chest("" if mine else str(Net.people.get(who, {}).get("nome", "Alguém")), value, extra)
+
+
+## A cada 10 m a mais que alguém na sala alcança, um prêmio.
+func _check_record() -> void:
+	var deep := 0.0
+	for at in Net.bodies():
+		deep = maxf(deep, -at.y)
+	if Net.guest or deep < Game.record + Balance.RECOMPENSA.recorde:
+		return
+	Game.record = floorf(deep / Balance.RECOMPENSA.recorde) * Balance.RECOMPENSA.recorde
+	var value := Balance.record_value(Game.record)
+	Game.earn(value)
+	hud.celebrate_record(Game.record, value)
+	if Net.on:
+		Net.mark.rpc(Game.record, value)
 
 
 func _process(delta: float) -> void:
 	var depth := -player.position.y
 	_light(depth, 1.0 - exp(-3.0 * delta))
+	Feats.reach("fundo", depth)
+	_check_record()
 	var layer := Hud.layer_at(depth)
 	Sfx.breathe(depth, gate.heat)
 	fx.breathe(player.position, layer)
@@ -168,6 +249,7 @@ func _build_light() -> void:
 	_sun.light_color = Color(1.0, 0.94, 0.82)
 	_sun.light_energy = 1.0
 	_sun.shadow_enabled = true
+	_sun.add_to_group("sombra")
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.directional_shadow_max_distance = 50.0
 	_sun.light_cull_mask = ~2   # as mãos têm luz própria (hands.gd)
@@ -244,7 +326,9 @@ func _plant() -> void:
 		if tufts.size() % 6 == 0:
 			flowers.append(place.translated(Vector3(0.2, 0, 0.1)))
 	for id: String in ["tufo", "flor"]:
-		Models.many(self, id, tufts if id == "tufo" else flowers).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mm := Models.many(self, id, tufts if id == "tufo" else flowers)
+		mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mm.add_to_group("mato")
 	var bushes: Array[Transform3D] = []
 	for at: Vector3 in [Vector3(-3.2, 0, 16.4), Vector3(7.6, 0, 16.5), Vector3(-11, 0, 16.0), Vector3(16, 0, -6), Vector3(16, 0, 7), Vector3(-15.9, 0, 3), Vector3(-15.8, 0, 7.5), Vector3(6, 0, -16), Vector3(-6, 0, -16)]:
 		bushes.append(Transform3D(Basis(Vector3.UP, at.x).scaled(Vector3.ONE * (1.0 + 0.3 * sin(at.z))), at))

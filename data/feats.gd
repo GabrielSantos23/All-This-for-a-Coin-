@@ -1,0 +1,31 @@
+class_name FeatList
+## Conquistas: cada uma se cumpre quando a contagem `conta` chega a `meta`.
+
+const TODAS := {
+	"tonelada": {"nome": "Primeira tonelada", "texto": "Cave 1.000 kg", "conta": "kg", "meta": 1000},
+	"cem": {"nome": "Cem toneladas", "texto": "Cave 100.000 kg", "conta": "kg", "meta": 100000},
+	"montanha": {"nome": "Montanha ao contrário", "texto": "Cave 1 milhão de quilos", "conta": "kg", "meta": 1000000},
+	"pedra": {"nome": "Geólogo de quintal", "texto": "Chegue à pedra, a 15 m", "conta": "fundo", "meta": 15},
+	"caverna": {"nome": "Porão surpresa", "texto": "Chegue às cavernas, a 45 m", "conta": "fundo", "meta": 45},
+	"gelo": {"nome": "Leve um casaco", "texto": "Chegue à geleira, a 80 m", "conta": "fundo", "meta": 80},
+	"selva": {"nome": "Botânico perdido", "texto": "Chegue à selva, a 120 m", "conta": "fundo", "meta": 120},
+	"cidade": {"nome": "Turista", "texto": "Chegue à cidade perdida, a 160 m", "conta": "fundo", "meta": 160},
+	"quase": {"nome": "Quase!", "texto": "Veja a moeda fugir uma vez", "conta": "moeda", "meta": 1},
+	"pessoal": {"nome": "Isso é pessoal", "texto": "Faça a moeda fugir 10 vezes", "conta": "moeda", "meta": 10},
+	"fim": {"nome": "Um real a menos", "texto": "Veja a moeda cair no magma", "conta": "fim", "meta": 1},
+	"vendedor": {"nome": "Vendedor de terra", "texto": "Venda R$ 10.000", "conta": "venda", "meta": 10000},
+	"magnata": {"nome": "Magnata do buraco", "texto": "Venda R$ 1 milhão", "conta": "venda", "meta": 1000000},
+	"bau": {"nome": "Achado não é roubado", "texto": "Abra um baú", "conta": "bau", "meta": 1},
+	"pirata": {"nome": "Pirata de quintal", "texto": "Abra 10 baús", "conta": "bau", "meta": 10},
+	"museu": {"nome": "Museu em casa", "texto": "Encontre 6 descobertas", "conta": "achado", "meta": 6},
+	"tralha": {"nome": "Acumulador", "texto": "Junte 60 tralhas", "conta": "tralha", "meta": 60},
+	"sorte": {"nome": "Pé de coelho", "texto": "Acerte 25 golpes de sorte", "conta": "sorte", "meta": 25},
+	"chamas": {"nome": "Em chamas", "texto": "Encha o embalo cavando sem parar", "conta": "chamas", "meta": 1},
+	"piloto": {"nome": "Piloto de buraco", "texto": "Voe por 2 minutos no total", "conta": "voo", "meta": 120},
+	"pane": {"nome": "Pane seca", "texto": "Fique sem gasolina no ar", "conta": "pane", "meta": 1},
+	"quica": {"nome": "Trampolim natural", "texto": "Quique 10 vezes em cogumelos", "conta": "quique", "meta": 10},
+	"queda": {"nome": "O chão é teimoso", "texto": "Caia feio 5 vezes", "conta": "queda", "meta": 5},
+	"conversa": {"nome": "Boa vizinhança", "texto": "Converse 10 vezes com alguém", "conta": "conversa", "meta": 10},
+	"turma": {"nome": "Buraco compartilhado", "texto": "Cave com um amigo na mesma sala", "conta": "turma", "meta": 1},
+	"mutirao": {"nome": "Mutirão", "texto": "Cave 50.000 kg com amigos", "conta": "kg_turma", "meta": 50000},
+}

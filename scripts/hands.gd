@@ -16,14 +16,22 @@ const COTOVELOS := {"braco_d": Vector3(0.52, -0.66, -0.08), "braco_e": Vector3(-
 const DESLIZA := 0.14           # na picaretada, a mão da frente desce pelo cabo até encontrar a outra
 const PULSO := deg_to_rad(24.0)   # o quanto o pulso dobra; além disso, é o cotovelo que se mexe
 
+const ANTEBRACO := 0.3          # nos bonecos: a manga da primeira pessoa é comprida demais
+const COTOVELO_LONGE := Vector3(0.4, -0.62, -0.12)
+
 var sway := Vector2.ZERO
+var far := false          # true nos bonecos dos outros: luz do mundo e sem encolher a profundidade
+var color := Color("2f7fc4")
 var _arms := {}           # peça: cotovelo, no espaço da câmera
 var _grip := 0.0          # onde a mão direita segura quando parada
 var _shown := ""
+var _elbows := {}         # "braco_e"/"braco_d": onde a manga termina, no mundo
 var _drop := 0.0          # 1 = abaixada, ao trocar de ferramenta
 
 
 func _ready() -> void:
+	if far:
+		return
 	# Luz de desenho: no escuro das cavernas a ferramenta continua legível.
 	var lamp := OmniLight3D.new()
 	lamp.light_cull_mask = 2
@@ -43,15 +51,18 @@ func show_tool(id: String) -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
-	var model := Models.make(id, true)
+	var model := Models.make(id, not far)
 	add_child(model)
+	Models.dye(model, color)
 	for g: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
-		g.layers = 2   # a luz própria das mãos só enxerga esta camada
+		g.layers = 1 if far else 2   # a luz própria das mãos só enxerga esta camada
 	_arms.clear()
+	_elbows.clear()
 	for n: String in COTOVELOS:
 		var arm := model.find_child(n + "*") as Node3D
 		if arm:
-			_arms[arm] = COTOVELOS[n]
+			_arms[arm] = COTOVELOS[n] if not far else COTOVELO_LONGE * Vector3(1.0 if n == "braco_d" else -1.0, 1, 1)
+			arm.set_meta("lado", n)
 			if n == "braco_d":
 				_grip = (arm.get_parent() as Node3D).position.z
 
@@ -90,7 +101,25 @@ func pose(t: float, hit: float, walk: float, moving: float, delta: float) -> voi
 			elbow = hand.transform.affine_inverse() * elbow
 		var want := (elbow - arm.position).normalized()
 		var bend := straight.angle_to(want)
-		arm.quaternion = Quaternion(straight, straight.slerp(want, minf(1.0, PULSO / maxf(bend, 0.001))))
+		arm.quaternion = Quaternion(straight, straight.slerp(want, minf(1.0, PULSO * (2.5 if far else 1.0) / maxf(bend, 0.001))))
+		if far:
+			var box := (arm as MeshInstance3D).get_aabb()
+			var length := box.get_support(straight).dot(straight)
+			var k := ANTEBRACO / length - 1.0   # encolhe só ao longo do braço
+			arm.basis = arm.basis * Basis(Vector3.RIGHT + straight * straight.x * k, Vector3.UP + straight * straight.y * k, Vector3.BACK + straight * straight.z * k)
+			_elbows[arm.get_meta("lado")] = arm.global_transform * (straight * length)
+
+
+## Veste outra cor na hora.
+func wear(c: Color) -> void:
+	color = c
+	for n in get_children():
+		Models.dye(n, c)
+
+
+## Cotovelo no mundo, para o boneco ligar o ombro a ele; INF se essa mão está livre.
+func elbow_at(left: bool) -> Vector3:
+	return _elbows.get("braco_e" if left else "braco_d", Vector3.INF)
 
 
 func _mix(from: Transform3D, to: Array, k: float) -> Transform3D:

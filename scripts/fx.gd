@@ -7,10 +7,11 @@ var _cracks: Array[Decal] = []
 var _next := 0
 var _air: GPUParticles3D       # o que paira no ar de cada camada
 var _air_layer := -1
+var _party: Array[GPUParticles3D] = []   # colorido e dourado
 
 
-## Cor e movimento do que paira no ar: poeira, pó de pedra, esporos e ouro em pó.
-const AIR := [[Color(0.95, 0.8, 0.55, 0.5), -0.05], [Color(0.8, 0.86, 1.0, 0.45), -0.12], [Color(0.35, 1.0, 0.8, 0.9), 0.06], [Color(1.0, 0.82, 0.3, 0.8), -0.04]]
+## Cor e movimento do que paira no ar: poeira, pó de pedra, esporos, neve, vaga-lumes e ouro em pó.
+const AIR := [[Color(0.95, 0.8, 0.55, 0.5), -0.05], [Color(0.8, 0.86, 1.0, 0.45), -0.12], [Color(0.35, 1.0, 0.8, 0.9), 0.06], [Color(0.95, 0.98, 1.0, 0.9), -0.35], [Color(0.6, 1.0, 0.45, 1.0), 0.05], [Color(1.0, 0.82, 0.3, 0.8), -0.04]]
 
 
 func _ready() -> void:
@@ -29,6 +30,8 @@ func _ready() -> void:
 	soft.fill_to = Vector2(0.5, 0.0)
 	for i in 8:   # vários emissores: golpes rápidos não cortam as lascas do anterior
 		_bursts.append({"chips": _chips(), "dust": _dust(soft)})
+	for gold: bool in [false, true]:
+		_party.append(_paper(gold))
 	var crack := _crack_texture()
 	for i in 6:
 		var d := Decal.new()
@@ -73,6 +76,22 @@ static func motes(count: int, reach: Vector3, life: float) -> GPUParticles3D:
 	return p
 
 
+## Fogo da mochila a jato, para baixo.
+static func flame() -> GPUParticles3D:
+	var p := motes(26, Vector3(0.12, 0.02, 0.02), 0.35)
+	p.preprocess = 0.0
+	p.emitting = false
+	var m := p.process_material as ParticleProcessMaterial
+	m.direction = Vector3.DOWN
+	m.spread = 9.0
+	m.initial_velocity_min = 4.0
+	m.initial_velocity_max = 7.0
+	m.scale_min = 2.0
+	m.scale_max = 4.5
+	tone(p, Color(1.0, 0.6, 0.1), Vector3.ZERO)
+	return p
+
+
 static func tone(p: GPUParticles3D, color: Color, pull: Vector3) -> void:
 	var m := p.process_material as ParticleProcessMaterial
 	m.color = color.srgb_to_linear()
@@ -82,10 +101,57 @@ static func tone(p: GPUParticles3D, color: Color, pull: Vector3) -> void:
 ## O ar acompanha o jogador e muda com a camada; no quintal, nada.
 func breathe(at: Vector3, layer: int) -> void:
 	_air.global_position = at + Vector3.UP * 1.2
-	_air.emitting = at.y < -4.0
+	_air.emitting = at.y < -4.0 and Game.video.particulas
 	if layer != _air_layer:
 		_air_layer = layer
 		tone(_air, AIR[layer][0], Vector3(0, AIR[layer][1], 0))
+
+
+## Papel picado de comemoração; dourado nos golpes de sorte.
+func _paper(gold: bool) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(0.05, 0.035)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.material = mat
+	p.draw_pass_1 = mesh
+	p.amount = 24 if gold else 70
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.15
+	m.direction = Vector3.UP
+	m.spread = 65.0
+	m.gravity = Vector3(0, -4.5, 0)
+	m.initial_velocity_min = 1.8
+	m.initial_velocity_max = 4.5
+	m.damping_min = 0.6
+	m.damping_max = 1.4
+	m.angle_max = 360.0
+	m.particle_flag_rotate_y = true
+	var colors := Gradient.new()
+	colors.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	var list := PackedColorArray([Color("ffc02e"), Color("fff0a0"), Color("ffa020")]) if gold else PackedColorArray([Color("ff5a4a"), Color("ffc02e"), Color("3fd0a0"), Color("4aa8ff"), Color("ff8ac8")])
+	var marks := PackedFloat32Array()
+	for i in list.size():
+		list[i] = list[i].srgb_to_linear()
+		marks.append(float(i) / list.size())
+	colors.offsets = marks
+	colors.colors = list
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = colors
+	m.color_initial_ramp = ramp
+	return _setup(p, m, 0.9 if gold else 1.8)
+
+
+func confetti(at: Vector3, gold := false) -> void:
+	if not Game.video.particulas:
+		return
+	var p := _party[int(gold)]
+	p.global_position = at
+	p.restart()
 
 
 func _chips() -> GPUParticles3D:
