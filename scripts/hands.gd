@@ -4,15 +4,16 @@ extends Node3D
 
 ## Cada pose é [posição, giro]; no giro, z rola a ferramenta em volta do cabo.
 const POSES := {
-	"colher": {"pronta": [Vector3(0.25, -0.25, -0.5), Vector3(0.75, 0.3, 0.15)], "recuo": [Vector3(0.27, -0.2, -0.45), Vector3(1.15, 0.3, 0.15)],
-		"bate": [Vector3(0.15, -0.2, -0.6), Vector3(0.05, 0.25, 0.1)], "tira": [Vector3(0.18, -0.2, -0.54), Vector3(0.7, 0.4, -0.5)]},
-	"pa": {"pronta": [Vector3(0.32, -0.33, -0.5), Vector3(0.62, 0.42, 0.12)], "recuo": [Vector3(0.38, -0.27, -0.33), Vector3(0.85, 0.4, 0.1)],
-		"bate": [Vector3(0.2, -0.3, -0.72), Vector3(0.12, 0.25, 0.05)], "tira": [Vector3(0.26, -0.24, -0.56), Vector3(0.7, 0.45, -0.55)]},
-	"picareta": {"pronta": [Vector3(0.3, -0.38, -0.5), Vector3(0.85, 0.25, -1.0)], "recuo": [Vector3(0.36, -0.22, -0.4), Vector3(1.5, 0.1, -0.9)],
-		"bate": [Vector3(0.16, -0.28, -0.62), Vector3(0.05, 0.22, -0.35)], "tira": [Vector3(0.22, -0.3, -0.54), Vector3(0.45, 0.25, -0.7)]},
+	"colher": {"pronta": [Vector3(0.27, -0.29, -0.52), Vector3(1.05, 0.65, 0.2)], "recuo": [Vector3(0.29, -0.23, -0.47), Vector3(1.35, 0.6, 0.1)],
+		"bate": [Vector3(0.19, -0.24, -0.62), Vector3(0.55, 0.45, 0.25)], "tira": [Vector3(0.21, -0.23, -0.56), Vector3(0.95, 0.65, -0.2)]},
+	"pa": {"pronta": [Vector3(0.36, -0.36, -0.42), Vector3(0.45, 0.4, 0.1)], "recuo": [Vector3(0.4, -0.3, -0.3), Vector3(0.6, 0.4, 0.1)],
+		"bate": [Vector3(0.25, -0.33, -0.62), Vector3(0.05, 0.25, 0.05)], "tira": [Vector3(0.3, -0.3, -0.48), Vector3(0.55, 0.45, -0.45)]},
+	"picareta": {"pronta": [Vector3(0.36, -0.44, -0.5), Vector3(1.1, 0.45, -1.0)], "recuo": [Vector3(0.38, -0.3, -0.42), Vector3(1.6, 0.2, -0.9)],
+		"bate": [Vector3(0.2, -0.32, -0.62), Vector3(0.35, 0.3, -0.8)], "tira": [Vector3(0.26, -0.36, -0.54), Vector3(0.7, 0.35, -0.95)]},
 	"britadeira": {"pronta": [Vector3(0.3, -0.3, -0.42), Vector3(0.1, 0.3, 0.1)], "bate": [Vector3(0.27, -0.29, -0.5), Vector3(0.08, 0.28, 0.08)]},
 }
-const COTOVELOS := {"braco_d": Vector3(0.5, -0.75, 0.05), "braco_e": Vector3(-0.42, -0.75, -0.05)}
+const COTOVELOS := {"braco_d": Vector3(0.52, -0.66, -0.08), "braco_e": Vector3(-0.42, -0.55, -0.05)}
+const PULSO := deg_to_rad(24.0)   # o quanto o pulso dobra; além disso, é o cotovelo que se mexe
 
 var sway := Vector2.ZERO
 var _arms := {}           # peça: cotovelo, no espaço da câmera
@@ -70,8 +71,11 @@ func pose(t: float, hit: float, walk: float, moving: float, delta: float) -> voi
 	now.origin.y -= _drop * 0.5
 	transform = now
 	for arm: Node3D in _arms:
-		var at := now * arm.position
-		arm.basis = now.basis.inverse() * Basis.looking_at(_arms[arm] + Vector3.DOWN * _drop * 0.5 - at, Vector3.BACK)
+		# O braço sai do modelo reto com a mão: o meio da caixa dele dá a direção.
+		var straight := (arm as MeshInstance3D).get_aabb().get_center().normalized()
+		var want: Vector3 = (now.affine_inverse() * (_arms[arm] + Vector3.DOWN * _drop * 0.5) - arm.position).normalized()
+		var bend := straight.angle_to(want)
+		arm.quaternion = Quaternion(straight, straight.slerp(want, minf(1.0, PULSO / maxf(bend, 0.001))))
 
 
 func _mix(from: Transform3D, to: Array, k: float) -> Transform3D:

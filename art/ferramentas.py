@@ -1,12 +1,26 @@
 """Mãos e ferramentas. O cabo corre em z, com a cabeça em -z e o lado bonito em +y; a origem é a mão direita.
-Os braços são peças soltas, com o pulso na origem e o cotovelo em -z: scripts/hands.gd os aponta a cada quadro."""
+Os braços são peças soltas, com o pulso na origem e já saindo reto da mão: scripts/hands.gd os gira a cada quadro."""
+import re
+
 from formas import *
 
+POSES = open(os.path.join(RAIZ, "scripts", "hands.gd"), encoding="utf-8").read()
 
-def mao(m, at, cima, cotovelo, r, esquerda=False):
-    """Luva fechada num cabo de raio `r`. `cima` segue o cabo até a cabeça; `cotovelo` é a direção do braço."""
+
+def cotovelo(nome, at, esquerda=False):
+    """Direção do cotovelo vista pela ferramenta parada. As poses vêm do jogo, para nunca discordarem."""
+    def vetor(achado):
+        return Vector([float(n) for n in achado.split(",")])
+    pose = re.search(r'"%s": \{"pronta": \[Vector3\(([^)]*)\), Vector3\(([^)]*)\)' % nome, POSES)
+    alvo = vetor(re.search(r'"braco_%s": Vector3\(([^)]*)\)' % ("e" if esquerda else "d"), POSES)[1])
+    return giro(vetor(pose[2])).to_3x3().transposed() @ (alvo - vetor(pose[1])) - Vector(at)
+
+
+def mao(m, at, cima, r, esquerda=False, tomba=0.0):
+    """Luva fechada num cabo de raio `r`. `cima` segue o cabo até a cabeça. `tomba` inclina a palma para o pé do cabo,
+    como numa mão de verdade: sem isso o pulso quebra quando o braço vem na direção do cabo."""
     u = Vector(cima).normalized()
-    t = -Vector(cotovelo)
+    t = -cotovelo(m.nome, at, esquerda)
     t = (t - u * t.dot(u)).normalized()          # dos pulsos aos nós dos dedos
     p = u.cross(t) if esquerda else t.cross(u)   # do cabo às costas da mão
     antes = m.quadro
@@ -15,22 +29,24 @@ def mao(m, at, cima, cotovelo, r, esquerda=False):
     def volta(graus, raio, z):
         a = math.radians(graus)
         return (math.cos(a) * raio, math.sin(a) * raio, z)
+    def palma(x, y, z):
+        return (x, y, z - tomba * max(0.022 - y, 0.0))
     massa = []
     for i, z in enumerate((-0.04, -0.001, 0.038)):
         g = (0.0178, 0.0198, 0.019)[i]
         R = r + g * 0.86
         massa.append(([volta(48, R + 0.017, z), volta(92, R + 0.009, z), volta(140, R + 0.004, z), volta(190, R, z), volta(228, R, z)], [g * 1.08, g * 1.04, g, g * 0.98, g * 0.9]))
-        massa.append(([volta(48, R + 0.016, z), (r + 0.027, -0.012, z * 0.92), (r + 0.024, -0.055, z * 0.62)], [g * 1.08, 0.022, 0.022]))
-    massa.append(([(r + 0.022, -0.05, 0.0), (r + 0.02, -0.088, -0.004)], [0.032, 0.029]))
+        massa.append(([volta(48, R + 0.016, z), palma(r + 0.027, -0.012, z * 0.92), palma(r + 0.024, -0.055, z * 0.62)], [g * 1.08, 0.022, 0.022]))
+    massa.append(([palma(r + 0.022, -0.05, 0.0), palma(r + 0.02, -0.092, 0.0)], [0.032, 0.029]))
     # Polegar gordo, subindo pelo cabo.
-    massa.append(([(r + 0.012, -0.05, 0.012), volta(-72, r + 0.027, 0.04), volta(-112, r + 0.02, 0.06), volta(-150, r + 0.0175, 0.072)], [0.026, 0.0225, 0.0205, 0.0195]))
+    massa.append(([palma(r + 0.012, -0.05, 0.012), volta(-72, r + 0.027, 0.04), volta(-112, r + 0.02, 0.06), volta(-150, r + 0.0175, 0.072)], [0.026, 0.0225, 0.0205, 0.0195]))
     pele = m.fundido(massa, "luva")
     # Três pespontos nas costas, a marca de toda luva de desenho.
     for z in (-0.021, 0.0, 0.021):
         linha = []
         for k in range(5):
             y = 0.018 - k * 0.0125
-            q = pele.ray_cast(Vector((0.3, y, z * (1.12 - k * 0.09))), Vector((-1, 0, 0)))[0]
+            q = pele.ray_cast(Vector(palma(0.3, y, z * (1.12 - k * 0.09))), Vector((-1, 0, 0)))[0]
             if q:
                 linha.append(q + Vector((0.0004, 0, 0)))
         m.tubo(linha, [0.0012] + [0.0027] * (len(linha) - 2) + [0.0012], "costura", 6)
@@ -43,11 +59,12 @@ def mao(m, at, cima, cotovelo, r, esquerda=False):
             if q:
                 linha.append(q)
         m.tubo(linha, [0.0006] + [0.0021] * (len(linha) - 2) + [0.0012], "tinta", 6)
-    pulso = m.quadro @ Vector((r + 0.02, -0.082, -0.003))
+    pulso = m.quadro @ Vector(palma(r + 0.02, -0.086, 0.0))
+    reto = (m.quadro.to_3x3() @ Vector((0, -1, -tomba))).normalized()
     m.quadro = antes
 
     m.parte("braco_e" if esquerda else "braco_d", pulso)
-    m.quadro = Matrix.Translation(pulso) @ Matrix.Rotation(-PI / 2, 4, "X")   # y do torno vira -z
+    m.quadro = Matrix.Translation(pulso) @ Vector((0, 1, 0)).rotation_difference(reto).to_matrix().to_4x4()
     m.torno([(0.024, -0.018), (0.031, -0.012), (0.036, 0.002), (0.041, 0.024), (0.047, 0.045)], 18, mat="luva")
     m.torno([(0.03, 0.036), (0.05, 0.036), (0.056, 0.042), (0.057, 0.052), (0.053, 0.06), (0.03, 0.061)], 18, mat="vermelho")
     m.torno([(0.034, 0.03), (0.037, 0.09), (0.045, 0.17), (0.047, 0.22)], 16, mat="pele")
@@ -101,18 +118,19 @@ def colher():
     m.bola(0.0115, (0, 0.0145, 0.076), "vermelho", (1, 0.6, 1.2), 14, 8)
     ovo = lambda v: 0.071 * max(math.sin(PI * min(0.05 + v * 0.95, 1.0) ** 0.86), 0.0) ** 0.55
     folha(m, ovo, 0.185, lambda s, v: 0.004 - 0.034 * (1 - s * s) * math.sin(PI * min(max(v, 0.03), 1.0)) ** 0.7, 0.009, 0.007, -0.185)
-    mao(m, (0, 0, 0), (0, 0, -1), (0.35, -0.6, 0.7), 0.013)
+    mao(m, (0, 0, 0), (0, 0, -1), 0.013, tomba=0.6)
 
 
 def pa():
     m = Modelo("pa")
     m.quina = 34
-    cabo(m, [(0.02, 0.14), (0.021, 0.05), (0.0215, -0.2), (0.024, -0.42)])
-    # Punho em D.
-    for s in (-1, 1):
-        m.tubo([(s * 0.008, 0, 0.11), (s * 0.03, 0, 0.135), (s * 0.052, 0, 0.165), (s * 0.056, 0, 0.205)], [0.013, 0.013, 0.0125, 0.0125], "vermelho", 12)
-    m.torno([(0.012, -0.068), (0.018, -0.062), (0.0195, 0.0), (0.018, 0.062), (0.012, 0.068)], 14, (0, 0, 0.21), "vermelho", (0, 0, PI / 2))
-    anel(m, 0.026, 0.1, 0.03, "aco_escuro")
+    cabo(m, [(0.02, -0.1), (0.021, -0.16), (0.0215, -0.4), (0.024, -0.6)])
+    # Punho em D, na largura da mão.
+    for l in (-1, 1):
+        m.tubo([(l * 0.01, 0, -0.14), (l * 0.04, 0, -0.112), (l * 0.071, 0, -0.07), (l * 0.077, 0, 0.0)], [0.014, 0.014, 0.0135, 0.0135], "vermelho", 12)
+    m.torno([(0.012, -0.09), (0.018, -0.084), (0.0195, 0.0), (0.018, 0.084), (0.012, 0.09)], 14, (0, 0, 0), "vermelho", (0, 0, PI / 2))
+    anel(m, 0.026, -0.15, 0.03, "aco_escuro")
+    m.quadro = Matrix.Translation((0, 0, -0.18))
     # Encaixe de aço que entra na lâmina, com rebites.
     m.tubo([(0, 0, -0.34), (0, 0, -0.35), (0, 0, -0.43), (0, -0.002, -0.5), (0, -0.004, -0.58), (0, -0.006, -0.64)], [0.028, 0.032, 0.033, 0.029, 0.019, 0.004], "aco_escuro", 16, (1, 0.8))
     anel(m, 0.036, -0.345, 0.022, "fio")
@@ -122,8 +140,9 @@ def pa():
     folha(m, corpo, 0.31, lambda s, v: -0.012 + 0.034 * abs(s * corpo(min(v, 0.972)) / 0.132) ** 2.2 + 0.03 * v * v, 0.014, 0.011, -0.455)
     for s in (-1, 1):   # onde se pisa
         m.torno([(0.006, -0.05), (0.0125, -0.044), (0.0125, 0.044), (0.006, 0.05)], 12, (s * 0.074, 0.012, -0.455), "aco_escuro", (0, 0, PI / 2 + s * 0.16))
-    mao(m, (0, 0, 0.02), (0, 0, -1), (0.4, -0.5, 0.75), 0.021)
-    mao(m, (0, 0, -0.215), (0, 0, -1), (-0.6, -0.6, 0.6), 0.0218, True)
+    m.quadro = Matrix.Identity(4)
+    mao(m, (0, 0, 0), (-1, 0, 0), 0.0195)
+    mao(m, (0, 0, -0.4), (0, 0, -1), 0.0218, True, 0.45)
 
 
 def picareta():
@@ -145,8 +164,8 @@ def picareta():
     for s in (-1, 1):
         for y in (-0.022, 0.022):
             m.bola(0.0095, (s * 0.042, y, -0.455), "ouro", (0.6, 1, 1), 10, 6)
-    mao(m, (0, 0, 0.02), (0, 0, -1), (0.4, -0.55, 0.7), 0.022)
-    mao(m, (0, 0, -0.19), (0, 0, -1), (-0.6, -0.6, 0.6), 0.0225, True)
+    mao(m, (0, 0, 0.02), (0, 0, -1), 0.022, tomba=0.55)
+    mao(m, (0, 0, -0.19), (0, 0, -1), 0.0225, True, 0.4)
 
 
 def britadeira():
@@ -187,8 +206,8 @@ def britadeira():
     m.torno([(0.02, 0.09), (0.026, 0.1), (0.026, 0.118), (0.0215, 0.124), (0.021, 0.23), (0.027, 0.236), (0.027, 0.25), (0.018, 0.258)], 14, (0, 0, -0.405), ["ferro_velho", "ferro_velho", "borracha", "borracha", "vermelho", "vermelho", "vermelho"], (0, 0, PI / 2))
     # Mangueira de ar, some embaixo da tela.
     m.tubo([(0.03, -0.075, -0.13), (0.05, -0.13, -0.1), (0.1, -0.2, 0.0), (0.12, -0.32, 0.12), (0.12, -0.6, 0.2)], 0.017, "borracha", 12)
-    mao(m, (0, -0.004, 0), (0, 1, 0), (0.3, -0.2, 0.9), 0.0215)
-    mao(m, (-0.178, 0, -0.405), (1, 0, 0), (-0.2, -0.75, 0.65), 0.0215, True)
+    mao(m, (0, -0.004, 0), (0, 1, 0), 0.0215)
+    mao(m, (-0.178, 0, -0.405), (1, 0, 0), 0.0215, True)
 
 
 colher()
