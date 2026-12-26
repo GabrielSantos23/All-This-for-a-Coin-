@@ -18,7 +18,7 @@ func _ready() -> void:
 	soft.fill = GradientTexture2D.FILL_RADIAL
 	soft.fill_from = Vector2(0.5, 0.5)
 	soft.fill_to = Vector2(0.5, 0.0)
-	for i in 4:   # vários emissores: golpes rápidos não cortam as lascas do anterior
+	for i in 8:   # vários emissores: golpes rápidos não cortam as lascas do anterior
 		_bursts.append({"chips": _chips(), "dust": _dust(soft)})
 	var crack := _crack_texture()
 	for i in 6:
@@ -108,7 +108,7 @@ func hit(at: Vector3, normal: Vector3, color: Color, size: float) -> void:
 	for p: GPUParticles3D in [b.chips, b.dust]:
 		p.global_position = at + normal * 0.06
 		(p.process_material as ParticleProcessMaterial).direction = normal
-		(p.process_material as ParticleProcessMaterial).color = color.lightened(0.12)
+		(p.process_material as ParticleProcessMaterial).color = color.lightened(0.12).srgb_to_linear()
 	b.chips.amount = int(9 + 26 * size)
 	b.dust.amount = int(3 + 9 * size)
 	b.chips.restart()

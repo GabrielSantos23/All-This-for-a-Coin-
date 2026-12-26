@@ -40,6 +40,10 @@ func _run() -> void:
 	for d in _t.density: after += d
 	assert(absf((before - after) / 255.0 * Terrain.CELL_LITERS * 1000.0 - got.terra) < 0.01)
 	assert(_t.dig(Vector3(20, -5, 0), 1.0, 1.0).is_empty(), "cavou fora do buraco")
+	assert(_t.dig(Vector3(5, -25, 5), 1.0, 2.0, INF, 1).is_empty() and _t.blocked >= 2, "pá cavou pedra")
+	assert(not _t.dig(Vector3(5, -25, 5), 1.0, 2.0, INF, 2).is_empty(), "picareta não cavou pedra")
+	var some := _t.dig(Vector3(-5, -5, -5), 1.5, 9.0, 300.0)
+	assert(absf(some.values().reduce(func(a: float, b: float) -> float: return a + b) - 300.0) < 0.01, "passou do limite da mochila")
 	print("OK terreno")
 	_t.free()
 	quit()

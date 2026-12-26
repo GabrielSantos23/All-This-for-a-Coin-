@@ -30,6 +30,9 @@ def grains(sec, count, size, seed):
 def spoon(): return noise(0.2, 2) * np.exp(-((t(0.2) - 0.03) / 0.03) ** 2) + tone([2900, 4100], 0.2, 45) * 0.25 + grains(0.2, 14, 300, 3) * 0.5
 def shovel(): return thump(0.45, 150, 62, 14) * 1.2 + noise(0.45, 4) * np.exp(-t(0.45) * 22) * 0.7 + grains(0.45, 40, 500, 5) * 0.6
 def stone(): return tone([1450, 2330, 3700], 0.3, 28) * 0.7 + noise(0.3, 6) * np.exp(-t(0.3) * 60)
+def pick(): return tone([820, 1370, 2650], 0.5, 18) * 0.6 + thump(0.5, 170, 60, 12) + grains(0.5, 45, 500, 11) * 0.8
+def hammer(): return thump(0.16, 120, 55, 28) * 1.3 + tone([610, 1330], 0.16, 40) * 0.5 + noise(0.16, 12) * np.exp(-t(0.16) * 45) * 0.6
+def click(): return tone([2400], 0.05, 90)
 def crumble(): return grains(0.6, 60, 600, 7)
 def step(): return noise(0.14, 8) * np.exp(-((t(0.14) - 0.035) / 0.03) ** 2) + thump(0.14, 110, 60, 40) * 0.5
 def land(): return thump(0.4, 130, 45, 12) + noise(0.4, 9) * np.exp(-t(0.4) * 25) * 0.4
@@ -60,6 +63,7 @@ def buy():
 
 SOUNDS = {
     "colher": (spoon, "highpass=300"), "pa": (shovel, "lowpass=5000"), "pedra": (stone, "highpass=400"),
+    "picareta": (pick, "lowpass=7000"), "britadeira": (hammer, "lowpass=5000"), "clique": (click, "highpass=500"),
     "terra": (crumble, "highpass=400,lowpass=4500"), "passo": (step, "lowpass=2500"), "queda": (land, "lowpass=2500"),
     "item": (pop, "lowpass=6000"), "moeda": (coin, "aecho=0.7:0.6:60|140:0.35|0.2"), "corda": (rope, "highpass=300,lowpass=3000"),
     "venda": (sell, "aecho=0.8:0.5:40:0.2"), "compra": (buy, "aecho=0.8:0.6:70|130:0.25|0.15"),

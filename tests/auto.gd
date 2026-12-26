@@ -1,8 +1,8 @@
 extends Node
 ## Robô que joga sozinho. Rode por tests/run.sh: controles e fotos, `ritmo [lento]` ou `fps`.
 
-const LIMIT := 1200.0
-const GIVE_UP := 240.0   # sem comprar nada por este tempo, o robô empacou
+const LIMIT := 2400.0
+const GIVE_UP := 420.0   # sem comprar nada por este tempo, o robô empacou
 
 var main: Node3D
 var player: Player
@@ -16,15 +16,21 @@ var _rng := RandomNumberGenerator.new()
 var _spot := Vector3.INF
 var _spot_time := 0.0
 var _stuck := 0.0
+var _pause := 0.0
+var _rescuing := false
+var _load := 0.0
+var _idle := 0.0           # tempo sem encher nada
+var _leaving := 0.0        # tempo tentando sair com a mochila cheia
+var _reach := 1.0          # raio do poço; alarga quando o fundo é duro demais
 var _last := Vector3.ZERO
 
 
 func _ready() -> void:
 	_rng.seed = 3
-	Game.reset()
-	main = load("res://scenes/main.tscn").instantiate()
-	add_child(main)
-	player = main.player
+	# Nunca toca no jogo salvo de verdade.
+	Game.save_path = "user://teste_%d.save" % OS.get_process_id()
+	Game.erase_save()
+	_open()
 	var args := OS.get_cmdline_user_args()
 	if "ritmo" in args:
 		await _pace()
@@ -32,22 +38,37 @@ func _ready() -> void:
 		await _fps()
 	else:
 		await _controls()
+		await _saving()
 		await _photos()
 	_release()
+	Game.world = Callable()
+	Game.erase_save()
 	Game.quit()
+
+
+func _open() -> void:
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	player = main.player
+
+
+func _reopen() -> void:
+	main.queue_free()
+	await main.tree_exited
+	_open()
 
 
 func _pace() -> void:
 	Game.bought.connect(func(id: String) -> void:
-		print("%4d s  +%3d s  %s (%d viagens, %.1f m)" % [clock, clock - last_buy, id, trips, main.terrain.deepest])
+		print("%4d s  +%3d s  %-10s viagem %d, %.0f m" % [clock, clock - last_buy, id, trips, main.terrain.deepest])
 		last_buy = clock)
 	Game.sold.connect(func(_v: float, _k: float) -> void:
 		trips += 1
 		if trips == 1:
 			print("%4d s  primeira venda" % clock))
-	main.finds.coin_fell.connect(func(d: float) -> void: print("%4d s  moeda foi para %.1f m" % [clock, d]))
+	main.finds.coin_fell.connect(func(d: float) -> void: print("%4d s  moeda %.0f m" % [clock, d]))
 	_playing = true
-	while clock < LIMIT and clock - last_buy < GIVE_UP and not (Game.next_offer().is_empty() and Game.coin_step >= 3):
+	while clock < LIMIT and (clock - last_buy < GIVE_UP or Game.next_offer() == "") and not main.finds.done:
 		await get_tree().physics_frame
 	_playing = false
 	print("FIM %d s | viagens %d | resgates %d | dinheiro %.0f | fundo %.1f m | em %s" % [clock, trips, rescues, Game.money, main.terrain.deepest, player.position])
@@ -62,21 +83,35 @@ func _physics_process(delta: float) -> void:
 		_last = player.position
 		_stuck = 0.0
 	_stuck += delta
-	var under := player.position.y < -0.4
-	var offer := Game.next_offer()
-	if _stuck > 5.0 and under:
-		Input.action_press("rescue")
-		if player.rescue > 0.97:
+	var under := player.position.y < -0.25
+	_leaving = _leaving + delta if Game.is_full() else 0.0
+	_pause -= delta
+	if _pause > 0.0:   # escolhendo na árvore
+		return
+	if Game.load_kg() != _load or not under:
+		_load = Game.load_kg()
+		_idle = 0.0
+	_idle += delta
+	var lost: bool = _stuck > 5.0 or _leaving > 18.0 + main.terrain.deepest * 0.4 or not Game.is_full() and _idle > 9.0 + main.terrain.deepest * 0.15
+	if under and (lost or _rescuing):
+		if not _rescuing:
 			rescues += 1
-			print("%4d s  resgate em %s, escada até %.1f, cheio %s, golpe %s, alvo %s" % [clock, player.position, main.ladder.bottom, Game.is_full(), player._climbing, _spot])
-			_stuck = 0.0
+			print("%4d s    resgate em %s, escada até %.1f, cheio %s" % [clock, player.position, main.ladder.bottom, Game.is_full()])
+		_rescuing = true   # segura R até chegar lá em cima
+		Input.action_press("rescue")
+	elif _rescuing:
+		_rescuing = false
+		_stuck = 0.0
+		_leaving = 0.0
+		_idle = 0.0
 	elif Game.is_full():
 		if under:
 			_climb()
 		else:
-			_visit(Vector3(-2.6, 0, -8.9))
-	elif not under and not offer.is_empty() and Game.money >= offer.custo:
-		_visit(Vector3(2.6, 0, -8.9))
+			# Pela ponte: na diagonal cairia no buraco já alargado.
+			_visit(Vector3(-2.6, 0, -8.9) if player.position.z < -8.2 else Vector3(0, 0, -8.7))
+	elif not under and Game.next_offer() != "" and Game.buy(Game.next_offer()):
+		_pause = 5.0 if _slow else 2.0
 	else:
 		_dig(delta)
 
@@ -116,10 +151,11 @@ func _dig(delta: float) -> void:
 	_spot_time -= delta
 	if _spot == Vector3.INF or _spot_time <= 0.0:
 		# O ponto mais alto entre alguns sorteados: o fundo desce por igual.
+		_reach = 1.0 if main.terrain.blocked < 0 else minf(_reach + 0.25, 6.5)
 		var best := -INF
 		for i in 6:
-			var p := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf() * 1.7
-			var y: float = main.terrain.floor_below(p.x, p.y + 0.4)
+			var p := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf() * _reach
+			var y: float = main.terrain.floor_below(p.x, p.y + 0.4, player.position.y + 1.0)
 			if y > best:
 				best = y
 				_spot = Vector3(p.x, y, p.y + 0.4)
@@ -182,6 +218,8 @@ func _controls() -> void:
 	_check(player.rotation.y < yaw, "o mouse vira a câmera")
 	# Venda e compra pela tecla E.
 	Game.collect({"terra": 800.0})
+	_key(KEY_F, true)
+	_key(KEY_F, false)
 	player.position = Vector3(-2.6, 0.1, -8.9)
 	await _wait(0.3)
 	_key(KEY_E, true)
@@ -190,20 +228,20 @@ func _controls() -> void:
 	_check(Game.money > 80.0 and Game.load_kg() == 0.0, "E vende: %s" % Game.reais(Game.money))
 	player.position = Vector3(2.6, 0.1, -8.9)
 	await _wait(0.3)
-	_key(KEY_E, true)
-	_key(KEY_E, false)
-	await _wait(0.1)
-	_check(Game.tool == "pa", "E compra a pá")
-	_key(KEY_1, true)
-	_key(KEY_1, false)
-	await _wait(0.1)
+	await _tap(KEY_E)
+	_check(main.hud.shop.visible and get_tree().paused, "E abre as melhorias na bancada")
+	await _tap(KEY_ENTER)
+	_check(Game.tool == "pa", "Enter compra a pá, já em foco")
+	await _tap(KEY_TAB)
+	_check(not main.hud.shop.visible and not get_tree().paused, "Tab fecha")
+	await _tap(KEY_1)
 	_check(Game.tool == "colher", "1 volta para a colher")
 	_key(KEY_2, true)
 	_key(KEY_2, false)
 	# Poço de 8 m: a escada acompanha, R resgata e a queda machuca.
 	_pit(8.0)
 	await _wait(1.5)
-	_check(main.ladder.bottom < -7.0, "a escada desceu até %.1f m" % main.ladder.bottom)
+	_check(main.ladder.bottom < -7.0 and main.ladder.bottom > -9.0, "a escada desceu até %.1f m" % main.ladder.bottom)
 	player.position = Vector3(0, -6.8, -0.4)
 	await _wait(0.3)
 	_key(KEY_SPACE, true)
@@ -230,6 +268,41 @@ func _controls() -> void:
 	_check(get_tree().paused, "Esc pausa")
 	await _shot("pausa")
 	main.hud.set_paused(false)
+
+
+func _tap(code: Key) -> void:
+	_key(code, true)
+	_key(code, false)
+	await _wait(0.1)
+
+
+## Fecha e abre: tudo que importa precisa voltar igual.
+func _saving() -> void:
+	Game.money = 1234.5
+	Game.owned["lanterna"] = true
+	Game.refresh()
+	player.position = Vector3(0.6, -6.9, 1.4)
+	await _wait(1.2)
+	var t := Time.get_ticks_usec()
+	Game.save()
+	var ms := (Time.get_ticks_usec() - t) / 1000.0
+	Game.wait_save()
+	var before := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, main.terrain.density, main.ladder.bottom, main.finds.taken, player.position]
+	Game.world = Callable()
+	Game.reset()
+	await _reopen()
+	var after := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, main.terrain.density, main.ladder.bottom, main.finds.taken, player.position]
+	_check(before == after, "fechar e abrir mantém tudo (salvar travou %.2f ms)" % ms)
+	if before != after:
+		for i in before.size():
+			if before[i] != after[i]:
+				print("  campo %d mudou" % i, before[i] if i != 7 else "", after[i] if i != 7 else "")
+	Game.save()
+	Game.wait_save()
+	var f := FileAccess.open(Game.save_path, FileAccess.WRITE)
+	f.store_string("lixo")
+	f.close()
+	_check(not Game.load_save().is_empty() and Game.money == 1234.5, "arquivo estragado volta para a cópia anterior")
 
 
 func _pit(depth: float) -> void:
@@ -279,16 +352,39 @@ func _photos() -> void:
 	_look(Vector3(0, 0.1, -9.0), PI, -0.3)
 	await _wait(0.6)
 	await _shot("casa")
+	# Árvore no meio da partida.
+	Game.money = 1000.0
+	Game.layer = 1
+	Game.owned = {"pa": true, "mochila": true, "lanterna": true, "fio": true}
+	Game.refresh()
+	main.hud.shop.open_shop()
+	await _wait(0.3)
+	await _shot("arvore")
+	_rects(main.hud.shop)
+	main.hud.shop.close_shop()
+	# Uma foto por camada, com o poço até lá.
+	_pit(100.0)
+	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true}
+	Game.layer = 3
+	for p: Array in [["pedra", 30.0, "picareta"], ["caverna", 62.0, "britadeira"], ["cidade", 100.0, "britadeira"]]:
+		Game.tool = p[2]
+		Game.refresh()
+		player.light.visible = true
+		_look(Vector3(0.3, -p[1] + 1.0, 1.0), 2.4, -0.15)
+		Input.action_press("dig")
+		await _wait(1.2)
+		await _shot(p[0])
+		print("%s: em %s" % [p[0], player.position])
+	Input.action_release("dig")
+	player.light.visible = false
+	await _wait(0.8)
+	await _shot("sem_lanterna")
 	# Partida nova: a primeira coisa que o jogador vê.
-	main.queue_free()
-	await main.tree_exited
-	Game.reset()
-	main = load("res://scenes/main.tscn").instantiate()
-	add_child(main)
-	player = main.player
+	Game.world = Callable()
+	Game.erase_save()
+	await _reopen()
 	await _wait(0.6)
 	await _shot("comeco")
-	_rects(main.hud._root)
 	Input.action_press("dig")
 	await _wait(0.2)
 	await _shot("colher")
@@ -296,7 +392,7 @@ func _photos() -> void:
 
 ## Retângulos da HUD, para conferir margens.
 func _rects(c: Control) -> void:
-	if c.is_visible_in_tree() and (c is Label or c is PanelContainer or c is ProgressBar):
+	if c.is_visible_in_tree() and (c is Label or c is PanelContainer or c is ProgressBar or c is Button or c is Section):
 		print("RECT %s %s %s" % [c.get_class(), c.get_global_rect(), (c as Label).text if c is Label else ""])
 	for k in c.get_children():
 		if k is Control:
@@ -305,14 +401,18 @@ func _rects(c: Control) -> void:
 
 func _fps() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Game.owned = {"pa": true, "mochila": true, "mochila2": true}
-	Game.tool = "pa"
-	Game.changed.emit()
+	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true, "mochila4": true}
+	Game.tool = "britadeira"
+	Game.refresh()
+	player.light.show()
 	main.terrain.stats = {"build_ms": [], "apply_ms": [], "wait_ms": []}
 	await _wait(1.5)
 	await _sample("parado no quintal", 4.0)
 	_playing = true
-	await _sample("robô cavando", 20.0)
+	await _sample("britadeira na terra", 10.0)
+	_pit(66.0)
+	player.position = Vector3(0.3, -60.0, 1.0)
+	await _sample("britadeira nas cavernas", 12.0)
 	_playing = false
 	for n: String in main.terrain.stats:
 		var l: Array = main.terrain.stats[n]

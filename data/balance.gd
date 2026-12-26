@@ -4,6 +4,7 @@ class_name Balance
 const JOGADOR := {
 	"anda": 4.2,              # m/s
 	"corre": 6.8,
+	"escorrega": 9.0,         # m/s descendo pela corda
 	"escada": 3.4,            # m/s subindo; correndo, 1,7 vez mais
 	"pulo": 4.9,
 	"olhos": 1.65,            # m
@@ -15,35 +16,76 @@ const JOGADOR := {
 	"segura_resgate": 1.5,    # s segurando R
 }
 
-## "forca" é o quanto cada golpe desgasta em terra de dureza 1 (1 = arranca tudo no centro).
-## "impacto" é a fração do golpe em que a ferramenta acerta o chão.
+## "forca" é o quanto cada golpe desgasta em material de dureza 1 (1 = arranca tudo no centro).
+## "impacto" é a fração do golpe em que a ferramenta acerta o chão. "nivel" diz o que ela consegue cavar.
 const FERRAMENTAS := {
-	"colher": {"nome": "Colher", "alcance": 3.0, "raio": 0.62, "forca": 0.08, "golpe": 0.34, "impacto": 0.45, "tremor": 0.15},
-	"pa": {"nome": "Pá", "alcance": 3.5, "raio": 0.95, "forca": 0.2, "golpe": 0.62, "impacto": 0.5, "tremor": 0.55},
+	"colher": {"nome": "colher", "nivel": 1, "alcance": 3.0, "raio": 0.62, "forca": 0.08, "golpe": 0.34, "impacto": 0.45, "tremor": 0.15},
+	"pa": {"nome": "pá", "nivel": 1, "alcance": 3.5, "raio": 0.95, "forca": 0.2, "golpe": 0.62, "impacto": 0.5, "tremor": 0.55},
+	"picareta": {"nome": "picareta", "nivel": 2, "alcance": 3.6, "raio": 1.15, "forca": 1.5, "golpe": 0.7, "impacto": 0.5, "tremor": 0.8},
+	"britadeira": {"nome": "britadeira", "nivel": 3, "alcance": 3.6, "raio": 1.3, "forca": 0.7, "golpe": 0.13, "impacto": 0.3, "tremor": 0.45},
 }
 
-## Quilos por m³ e preço por quilo.
+const CAMADAS := [
+	{"nome": "terra", "de": 0.0, "fala": ""},
+	{"nome": "pedra", "de": 15.0, "fala": "Pedra. Um buraquinho normal pararia aqui"},
+	{"nome": "cavernas", "de": 45.0, "fala": "Cavernas. O quintal vem com porão, ninguém avisou"},
+	{"nome": "cidade perdida", "de": 80.0, "fala": "Uma cidade perdida. O IPTU deve estar atrasado"},
+]
+
+## Quilos por m³, preço por quilo e nível de ferramenta exigido. A ordem é a de Terrain.KINDS.
 const MATERIAIS := {
-	"terra": {"nome": "terra", "dureza": 1.0, "peso": 1000.0, "preco": 0.12},
-	"argila": {"nome": "argila", "dureza": 1.5, "peso": 1200.0, "preco": 0.2},
-	"pedra": {"nome": "pedra", "dureza": 6.0, "peso": 1600.0, "preco": 0.3},
+	"terra": {"dureza": 1.0, "peso": 1000.0, "preco": 0.12, "nivel": 1},
+	"argila": {"dureza": 1.5, "peso": 1200.0, "preco": 0.2, "nivel": 1},
+	"pedra": {"dureza": 6.0, "peso": 1600.0, "preco": 0.12, "nivel": 2},
+	"carvão": {"dureza": 5.0, "peso": 1300.0, "preco": 0.4, "nivel": 2},
+	"cobre": {"dureza": 7.0, "peso": 2200.0, "preco": 0.7, "nivel": 2},
+	"rocha": {"dureza": 8.0, "peso": 1800.0, "preco": 0.16, "nivel": 3},
+	"ferro": {"dureza": 9.0, "peso": 2600.0, "preco": 0.6, "nivel": 3},
+	"cristal": {"dureza": 6.0, "peso": 1500.0, "preco": 1.6, "nivel": 3},
+	"calcário": {"dureza": 9.0, "peso": 1800.0, "preco": 0.2, "nivel": 3},
+	"ladrilho": {"dureza": 9.0, "peso": 1800.0, "preco": 0.5, "nivel": 3},
+	"ouro": {"dureza": 8.0, "peso": 4000.0, "preco": 2.5, "nivel": 3},
 }
 
-## Tralhas enterradas: preço de cada uma e quantas existem na camada de terra.
+## Tralhas enterradas: preço de cada uma, quantas existem e entre quais profundidades.
 const TRALHAS := {
-	"minhoca": {"nome": "Minhoca", "preco": 2, "qtd": 60},
-	"latinha": {"nome": "Latinha", "preco": 5, "qtd": 50},
-	"garrafa": {"nome": "Garrafa", "preco": 9, "qtd": 24},
+	"minhoca": {"nome": "Minhoca", "preco": 2, "qtd": 60, "de": 0.5, "ate": 14.5},
+	"latinha": {"nome": "Latinha", "preco": 5, "qtd": 50, "de": 0.5, "ate": 14.5},
+	"garrafa": {"nome": "Garrafa", "preco": 9, "qtd": 24, "de": 0.5, "ate": 14.5},
+	"trilobita": {"nome": "Trilobita", "preco": 90, "qtd": 50, "de": 16.0, "ate": 44.0},
+	"geodo": {"nome": "Geodo", "preco": 500, "qtd": 40, "de": 46.0, "ate": 79.0},
+	"cogumelo": {"nome": "Cogumelo que brilha", "preco": 250, "qtd": 26, "de": 48.0, "ate": 78.0},
+	"relíquia": {"nome": "Relíquia", "preco": 2200, "qtd": 40, "de": 81.0, "ate": 118.0},
 }
 
 const MOCHILA := 400.0        # kg no começo
 
-## Ordem em que a bancada oferece as compras.
-const MELHORIAS := [
-	{"id": "pa", "nome": "Pá", "efeito": "Tira muito mais terra por golpe", "custo": 80},
-	{"id": "mochila", "nome": "Mochila maior", "efeito": "Carrega 1200 kg por viagem", "custo": 150, "mochila": 1200.0},
-	{"id": "mochila2", "nome": "Mochila enorme", "efeito": "Carrega 3000 kg por viagem", "custo": 500, "mochila": 3000.0},
-]
+const RAMOS := {"escavacao": "Escavação", "carga": "Carga", "automacao": "Automação", "exploracao": "Exploração"}
+
+## Árvore de melhorias. "efeitos" multiplicam atributos; "mochila" é a capacidade em kg.
+## "breve" marca o que ainda não existe e não pode ser comprado.
+const MELHORIAS := {
+	"pa": {"ramo": "escavacao", "nome": "Pá", "efeito": "Tira sete vezes mais terra por golpe que a colher", "custo": 80},
+	"fio": {"ramo": "escavacao", "nome": "Fio afiado", "efeito": "Cada golpe tira 50% a mais", "custo": 320, "requer": "pa", "efeitos": {"forca": 1.5}},
+	"picareta": {"ramo": "escavacao", "nome": "Picareta", "efeito": "Quebra pedra, carvão e cobre", "custo": 900, "requer": "pa"},
+	"cabo": {"ramo": "escavacao", "nome": "Cabo reforçado", "efeito": "Golpes 30% mais rápidos", "custo": 2600, "requer": "picareta", "efeitos": {"ritmo": 1.3}},
+	"britadeira": {"ramo": "escavacao", "nome": "Britadeira", "efeito": "Tritura rocha sem parar, até no fundo da cidade", "custo": 14000, "requer": "picareta"},
+	"diamante": {"ramo": "escavacao", "nome": "Ponta de diamante", "efeito": "Cada golpe tira 60% a mais", "custo": 60000, "requer": "britadeira", "efeitos": {"forca": 1.6}},
+	"mochila": {"ramo": "carga", "nome": "Mochila maior", "efeito": "Carrega 1.200 kg por viagem", "custo": 150, "mochila": 1200.0},
+	"mochila2": {"ramo": "carga", "nome": "Mochila enorme", "efeito": "Carrega 4 toneladas por viagem", "custo": 550, "requer": "mochila", "mochila": 4000.0},
+	"labia": {"ramo": "carga", "nome": "Boa lábia", "efeito": "Tudo vale 25% a mais na venda", "custo": 1500, "requer": "mochila2", "efeitos": {"preco": 1.25}},
+	"mochila3": {"ramo": "carga", "nome": "Mochila absurda", "efeito": "Carrega 14 toneladas por viagem", "custo": 4000, "requer": "mochila2", "mochila": 14000.0},
+	"mochila4": {"ramo": "carga", "nome": "Mochila ilegal", "efeito": "Carrega 45 toneladas por viagem", "custo": 24000, "requer": "mochila3", "mochila": 45000.0},
+	"elevador": {"ramo": "automacao", "nome": "Elevador de carga", "efeito": "Leva você e a carga até o quintal", "custo": 3000, "breve": true},
+	"esteira": {"ramo": "automacao", "nome": "Esteira", "efeito": "Leva a carga do elevador até a venda", "custo": 9000, "requer": "elevador", "breve": true},
+	"broca": {"ramo": "automacao", "nome": "Broca automática", "efeito": "Cava sozinha enquanto você olha", "custo": 30000, "requer": "esteira", "breve": true},
+	"lanterna": {"ramo": "exploracao", "nome": "Lanterna", "efeito": "Ilumina o escuro. Liga e desliga com F", "custo": 240},
+	"luvas": {"ramo": "exploracao", "nome": "Luvas de corda", "efeito": "Sobe e desce a escada duas vezes mais rápido", "custo": 700, "requer": "lanterna", "efeitos": {"escada": 2.0}},
+	"botas": {"ramo": "exploracao", "nome": "Botas com mola", "efeito": "Anda 25% mais rápido e pula mais alto", "custo": 1900, "requer": "luvas", "efeitos": {"anda": 1.25, "pulo": 1.25}},
+	"farol": {"ramo": "exploracao", "nome": "Farol de caminhão", "efeito": "A lanterna ilumina o dobro da distância", "custo": 6500, "requer": "lanterna", "efeitos": {"luz": 2.0}},
+	"faro": {"ramo": "exploracao", "nome": "Faro para tralha", "efeito": "Tralhas valem o dobro", "custo": 10000, "requer": "farol", "efeitos": {"tralha": 2.0}},
+	"corda": {"ramo": "exploracao", "nome": "Corda de segurança", "efeito": "Voltar com R perde só 10% da carga", "custo": 5000, "requer": "luvas", "efeitos": {"resgate": 0.34}},
+}
 
 ## Onde a moeda para, em metros. Cada vez que você a alcança, ela cai para a próxima.
-const MOEDA := [0.7, 1.8, 3.2, 5.0, 7.5, 10.5, 14.0]
+const MOEDA := [0.7, 1.8, 3.2, 5.0, 7.5, 10.5, 14.0, 18.0, 23.0, 29.0, 36.0, 43.0, 50.0, 58.0, 67.0, 76.0, 86.0, 97.0, 108.0, 118.0]

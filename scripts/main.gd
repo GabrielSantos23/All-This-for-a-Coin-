@@ -1,9 +1,15 @@
 extends Node3D
 ## Monta o quintal e liga as partes.
 
+const AUTOSAVE := 20.0
+## Luz ambiente em cada profundidade: [metros, cor, energia].
+const AMBIENT := [
+	[0.0, Color(0.93, 0.9, 0.85), 0.5], [12.0, Color(0.93, 0.85, 0.75), 0.26], [20.0, Color(0.85, 0.87, 0.95), 0.09],
+	[48.0, Color(0.55, 0.6, 1.0), 0.06], [78.0, Color(0.5, 0.6, 1.0), 0.06], [86.0, Color(1.0, 0.8, 0.5), 0.09]]
+
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
-	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "pause": [KEY_ESCAPE],
+	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "light": [KEY_F], "shop": [KEY_TAB], "pause": [KEY_ESCAPE],
 }
 
 var terrain := Terrain.new()
@@ -14,17 +20,24 @@ var fx := Fx.new()
 var hud := Hud.new()
 
 var _env := Environment.new()
+var _sun := DirectionalLight3D.new()
+var _autosave := AUTOSAVE
 var _mound: MeshInstance3D
 
 
 func _ready() -> void:
 	_bind_input()
 	_build_light()
-	# O buraquinho por onde a moeda caiu.
-	terrain.dig(Vector3(0, 0, 0.35), 0.75, 2.0)
+	var saved := Game.load_save()
+	if saved.is_empty():   # o buraquinho por onde a moeda caiu
+		terrain.dig(Vector3(0, 0, 0.35), 0.75, 2.0)
+	else:
+		terrain.restore(saved.terreno)
 	add_child(terrain)
 	ladder.terrain = terrain
 	add_child(ladder)
+	if not saved.is_empty():
+		ladder.restore(saved.escada)
 	add_child(fx)
 	_build_yard()
 	player.terrain = terrain
@@ -35,20 +48,54 @@ func _ready() -> void:
 		Station.make(self, "venda", "VENDA", Vector3(-2.6, 0, -9.4), Color(0.82, 0.3, 0.22)),
 		Station.make(self, "bancada", "BANCADA", Vector3(2.6, 0, -9.4), Color(0.2, 0.45, 0.62))]
 	add_child(player)
+	if not saved.is_empty():
+		player.position = saved.jogador
+		player.rotation.y = saved.giro
+		if terrain.sample(player.position + Vector3.UP) >= 128.0:
+			player.to_surface()
+		finds.taken = saved.recolhidas
 	finds.terrain = terrain
 	finds.player = player
 	add_child(finds)
 	hud.player = player
 	hud.finds = finds
+	hud.shop = Shop.new()
+	hud.shop.terrain = terrain
+	hud.shop.ladder = ladder
 	add_child(hud)
 	Game.sold.connect(func(_v: float, _kg: float) -> void: _grow_mound())
+	Game.world = _state
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _process(delta: float) -> void:
-	# Lá embaixo a luz do céu não chega.
-	var dark := smoothstep(1.0, 16.0, -player.position.y)
-	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, lerpf(0.5, 0.24, dark), 1.0 - exp(-3.0 * delta))
+	var depth := -player.position.y
+	_light(depth, 1.0 - exp(-3.0 * delta))
+	var layer := Hud.layer_at(depth)
+	if layer > Game.layer:
+		Game.layer = layer
+		hud.say(Balance.CAMADAS[layer].fala, 6.0)
+	_autosave -= delta
+	if _autosave <= 0.0:
+		_autosave = AUTOSAVE
+		Game.save()
+
+
+## Lá embaixo a luz do céu não chega.
+func _light(depth: float, blend: float) -> void:
+	var i := 0
+	while i + 2 < AMBIENT.size() and depth > AMBIENT[i + 1][0]:
+		i += 1
+	var t := clampf(inverse_lerp(AMBIENT[i][0], AMBIENT[i + 1][0], depth), 0.0, 1.0)
+	_env.ambient_light_color = _env.ambient_light_color.lerp((AMBIENT[i][1] as Color).lerp(AMBIENT[i + 1][1], t), blend)
+	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, lerpf(AMBIENT[i][2], AMBIENT[i + 1][2], t), blend)
+	_sun.light_energy = lerpf(1.0, 0.0, smoothstep(30.0, 44.0, depth))
+	_sun.visible = _sun.light_energy > 0.01
+
+
+func _state() -> Dictionary:
+	return {"terreno": terrain.snapshot(), "escada": ladder.bottom, "jogador": player.position, "giro": player.rotation.y,
+		"recolhidas": finds.taken.duplicate(), "voando": finds.flying()}
 
 
 func _bind_input() -> void:
@@ -85,14 +132,13 @@ func _build_light() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(-0.95, 0.6, 0)
-	sun.light_color = Color(1.0, 0.94, 0.82)
-	sun.light_energy = 1.0
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 50.0
-	add_child(sun)
+	_sun.rotation = Vector3(-0.95, 0.6, 0)
+	_sun.light_color = Color(1.0, 0.94, 0.82)
+	_sun.light_energy = 1.0
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_max_distance = 50.0
+	add_child(_sun)
 
 
 func _build_yard() -> void:

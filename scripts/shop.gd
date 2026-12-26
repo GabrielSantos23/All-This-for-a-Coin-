@@ -1,0 +1,222 @@
+class_name Shop
+extends Control
+## Tela de melhorias: o corte do buraco à esquerda e a árvore à direita. Pausa o jogo.
+
+const INDENT := 24
+
+var terrain: Terrain
+var ladder: Ladder
+
+var _money := Ui.label("", 40, Ui.INK, 800)
+var _section := Section.new()
+var _dug := Ui.label("", 24, Ui.INK, 700)
+var _cards := {}
+var _columns: Array[Control] = []
+var _detail := HBoxContainer.new()
+var _focus := ""
+var _opened := 0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	hide()
+	var paper := ColorRect.new()
+	paper.color = Color("efdfbd")
+	paper.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(paper)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(PRESET_FULL_RECT)
+	for side: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 64)
+	for side: String in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 48)
+	add_child(margin)
+	var page := HBoxContainer.new()
+	page.add_theme_constant_override("separation", 64)
+	margin.add_child(page)
+
+	var hole := VBoxContainer.new()
+	hole.custom_minimum_size.x = 300
+	hole.add_theme_constant_override("separation", 16)
+	page.add_child(hole)
+	hole.add_child(Ui.label("Seu buraco", 40, Ui.INK, 800))
+	hole.add_child(_dug)
+	_section.size_flags_vertical = SIZE_EXPAND_FILL
+	hole.add_child(_section)
+
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 32)
+	page.add_child(right)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 32)
+	right.add_child(head)
+	var title := Ui.label("Melhorias", 40, Ui.INK, 800)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(_money)
+	var close := Button.new()
+	close.text = "Voltar ao buraco"
+	close.pressed.connect(close_shop)
+	close.size_flags_vertical = SIZE_SHRINK_CENTER
+	head.add_child(close)
+
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 32)
+	columns.size_flags_vertical = SIZE_EXPAND_FILL
+	right.add_child(columns)
+	for branch: String in Balance.RAMOS:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 12)
+		col.add_child(Ui.label(Balance.RAMOS[branch], 26, Ui.INK, 800))
+		for id: String in Balance.MELHORIAS:
+			if Balance.MELHORIAS[id].ramo == branch and not Balance.MELHORIAS[id].has("requer"):
+				_add_node(col, id, 0)
+		col.draw.connect(_draw_links.bind(col, branch))
+		columns.add_child(col)
+		_columns.append(col)
+
+	var foot := PanelContainer.new()
+	foot.custom_minimum_size.y = 120
+	foot.add_theme_stylebox_override("panel", Ui.box(Color(Ui.PAPER, 1.0), 8, 24, 16))
+	foot.add_child(_detail)
+	_detail.add_theme_constant_override("separation", 32)
+	right.add_child(foot)
+	Game.changed.connect(func() -> void:
+		if visible:
+			_refresh())
+
+
+func open_shop() -> void:
+	_opened = Time.get_ticks_msec()
+	_section.show_hole(terrain, ladder.bottom)
+	_dug.text = "%s de fundo" % Game.metros(terrain.deepest)
+	show()
+	_refresh()
+	var first := Game.next_offer()
+	(_cards[first if first != "" else "pa"] as Button).grab_focus()
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close_shop() -> void:
+	hide()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _add_node(col: Control, id: String, depth: int) -> void:
+	var holder := MarginContainer.new()
+	holder.add_theme_constant_override("margin_left", depth * INDENT)
+	var card := Button.new()
+	card.custom_minimum_size.y = 80
+	card.pressed.connect(_press.bind(id))
+	card.focus_entered.connect(_show.bind(id))
+	card.mouse_entered.connect(func() -> void:
+		if Time.get_ticks_msec() - _opened > 250:   # o cursor já nasce sobre um cartão ao abrir
+			card.grab_focus())
+	holder.add_child(card)
+	col.add_child(holder)
+	_cards[id] = card
+	for other: String in Balance.MELHORIAS:
+		if Balance.MELHORIAS[other].get("requer", "") == id:
+			_add_node(col, other, depth + 1)
+
+
+## Liga cada melhoria à que ela exige.
+func _draw_links(col: Control, branch: String) -> void:
+	for id: String in _cards:
+		var need: String = Balance.MELHORIAS[id].get("requer", "")
+		if need == "" or Balance.MELHORIAS[id].ramo != branch:
+			continue
+		var origin := col.global_position
+		var from: Rect2 = _cards[need].get_global_rect()
+		var to: Rect2 = _cards[id].get_global_rect()
+		var x := from.position.x + INDENT / 2.0 - origin.x
+		var y := to.get_center().y - origin.y
+		var color := Ui.INK if Game.owned.has(need) else Color(Ui.INK, 0.3)
+		col.draw_line(Vector2(x, from.end.y - origin.y), Vector2(x, y), color, 3.0)
+		col.draw_line(Vector2(x, y), Vector2(to.position.x - origin.x, y), color, 3.0)
+
+
+func _refresh() -> void:
+	_money.text = Game.reais(Game.money)
+	for id: String in _cards:
+		_fill_card(id)
+	for c in _columns:
+		c.queue_redraw()
+	if _focus != "":
+		_show(_focus)
+
+
+func _fill_card(id: String) -> void:
+	var card: Button = _cards[id]
+	Ui.clear(card)
+	var why := Game.why_not(id)
+	var info: Dictionary = Balance.MELHORIAS[id]
+	var back := Color(Ui.PAPER, 1.0)
+	var ink := Ui.INK
+	match why:
+		"": back = Ui.ACTION
+		"tem":
+			back = Color("5a4030")
+			ink = Color(Ui.PAPER, 1.0)
+		"breve", "requer":
+			back = Color("e4d1a8")
+			ink = Ui.SOFT
+	card.add_theme_stylebox_override("normal", Ui.box(back, 8, 16, 8))
+	card.add_theme_stylebox_override("hover", Ui.box(back, 8, 16, 8))
+	card.add_theme_stylebox_override("pressed", Ui.box(back.darkened(0.1), 8, 16, 8))
+	var col := VBoxContainer.new()
+	col.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	col.offset_left = 16
+	col.offset_right = -16
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.mouse_filter = MOUSE_FILTER_IGNORE
+	card.add_child(col)
+	col.add_child(Ui.label(info.nome, 22, ink, 700))
+	var line: String = Game.reais(info.custo)
+	match why:
+		"tem": line = "Comprada"
+		"breve": line = "Em breve"
+		"requer": line = "Bloqueada"
+	col.add_child(Ui.label(line, 20, ink, 500))
+
+
+func _show(id: String) -> void:
+	_focus = id
+	Ui.clear(_detail)
+	var info: Dictionary = Balance.MELHORIAS[id]
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = SIZE_EXPAND_FILL
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.add_child(Ui.label(info.nome, 28, Ui.INK, 800))
+	text.add_child(Ui.label(info.efeito, 22, Ui.SOFT))
+	_detail.add_child(text)
+	match Game.why_not(id):
+		"":
+			var row := HBoxContainer.new()
+			row.size_flags_vertical = SIZE_SHRINK_CENTER
+			row.add_child(Ui.key("Clique"))
+			row.add_child(Ui.label("Comprar por %s" % Game.reais(info.custo), 24, Ui.INK, 700))
+			_detail.add_child(row)
+		"requer":
+			_note("Compre antes: %s" % (Balance.MELHORIAS[info.requer].nome as String).to_lower())
+		"breve":
+			_note("Ainda não chegou na loja")
+		"caro":
+			_note("Faltam %s" % Game.reais(info.custo - Game.money))
+
+
+func _note(text: String) -> void:
+	var l := Ui.label(text, 24, Ui.INK, 700)
+	l.size_flags_vertical = SIZE_SHRINK_CENTER
+	_detail.add_child(l)
+
+
+func _press(id: String) -> void:
+	if Game.buy(id):
+		Sfx.play("compra", 0.6)
+	else:
+		Sfx.play("pedra", 0.2)

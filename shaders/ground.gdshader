@@ -18,6 +18,7 @@ void fragment() {
 	float grass = smoothstep(-0.16, -0.08, world.y) * smoothstep(0.75, 0.95, up);
 	vec3 green = mix(vec3(0.09, 0.2, 0.035), vec3(0.13, 0.26, 0.05), grain);
 	ALBEDO = mix(col, green, grass);
+	EMISSION = col * (1.0 - COLOR.a) * 2.0;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;
 }

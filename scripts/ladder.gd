@@ -38,6 +38,12 @@ func _ready() -> void:
 	_redraw()
 
 
+func restore(depth: float) -> void:
+	bottom = depth
+	_goal = depth
+	_redraw()
+
+
 ## O jogador cavou em `at`: se for perto, a escada desce até lá.
 func follow(at: Vector3) -> void:
 	if Vector2(at.x - AT.x, at.z - AT.z).length() < 2.4:
@@ -45,11 +51,16 @@ func follow(at: Vector3) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if bottom <= _goal + 0.1:
+		return
 	# Abre o próprio poço aos poucos, para nunca ficar presa atrás de terra.
-	if bottom > _goal + 0.1:
-		bottom = maxf(bottom - 0.12, _goal)
-		terrain.dig(Vector3(AT.x, bottom + 0.2, AT.z + 0.15), 0.75, 50.0)
-		_redraw()
+	bottom = maxf(bottom - 0.12, _goal)
+	terrain.dig(Vector3(AT.x, bottom + 0.2, AT.z + 0.15), 0.75, 50.0)
+	if bottom <= _goal + 0.1:   # abriu para uma caverna? desce até o chão dela
+		var ground := terrain.floor_below(AT.x, AT.z + 0.15, bottom)
+		if ground < bottom - 1.5:   # menos que isso é só o que ela mesma acabou de abrir
+			_goal = ground
+	_redraw()
 
 
 func touches(p: Vector3) -> bool:

@@ -5,13 +5,27 @@ const COIN_LINES := [
 	"Quase! A moeda caiu mais um pouco",
 	"Ela escorregou de novo. Coincidência",
 	"Isso já é pessoal",
-	"A moeda custa um real. A pá custou quarenta",
+	"A moeda vale um real. A pá custou oitenta",
 	"Desistir agora seria admitir",
 	"Está logo ali. Sempre está logo ali",
+	"Dá para ouvir ela rindo. Ou é o eco",
+	"Tecnicamente, você está mais perto",
+	"Quem cava, acha. Acha outra coisa",
+	"Um geólogo cobraria para ver isso",
+	"A moeda já rodou mais que muito carro",
+	"Ela caiu numa caverna. Claro que caiu",
+	"Os cogumelos viram para onde ela foi",
+	"Já dá para pagar aluguel aqui embaixo",
+	"Alguém varreu este chão. Não pergunte",
+	"A moeda entrou na cidade sem pagar pedágio",
+	"Aqui ela talvez valha dois reais",
+	"O troco disso tudo seria uma moeda",
+	"Falta pouco. Desta vez é sério",
 ]
 
 var player: Player
 var finds: Finds
+var shop: Shop
 
 var _root := Control.new()
 var _money := Ui.label("", 34, Ui.INK, 800)
@@ -30,6 +44,8 @@ var _say_tween: Tween
 var _reticle := Control.new()
 var _pause := Control.new()
 var _resume := Button.new()
+var _wipe := Button.new()
+var _wipe_sure := false
 
 
 func _ready() -> void:
@@ -67,14 +83,19 @@ func _ready() -> void:
 	_prompt.add_child(_prompt_row)
 	_prompt.hide()
 
+	_root.add_child(shop)
 	_build_pause()
+	Game.shop_opened.connect(shop.open_shop)
 	Game.changed.connect(_refresh)
 	Game.bought.connect(_on_bought)
-	Game.sold.connect(func(v: float, kg: float) -> void: say("Vendeu %d kg por %s. Tem gente para tudo" % [kg, Game.reais(v)], 4.0))
+	Game.sold.connect(func(v: float, kg: float) -> void: say("Vendeu %s kg por %s. Tem gente para tudo" % [Game.milhar(kg), Game.reais(v)], 4.0))
 	player.said.connect(say)
 	finds.coin_fell.connect(func(_d: float) -> void: say(COIN_LINES[(Game.coin_step - 1) % COIN_LINES.size()], 4.0))
 	_refresh()
-	say("Sua moeda caiu no buraquinho. Segure o botão esquerdo para cavar")
+	if Game.played < 5.0:
+		say("Sua moeda caiu no buraquinho. Segure o botão esquerdo para cavar")
+	else:
+		say("O buraco esperou por você", 4.0)
 
 
 func _corner(preset: Control.LayoutPreset, content: Array) -> PanelContainer:
@@ -123,13 +144,31 @@ func _build_pause() -> void:
 		Game.shake = on
 		name_shake.call())
 	col.add_child(shake)
+	_wipe.pressed.connect(_restart)
+	col.add_child(_wipe)
 	var quit := Button.new()
-	quit.text = "Sair do jogo"
+	quit.text = "Salvar e sair"
 	quit.pressed.connect(Game.quit)
 	col.add_child(quit)
 
 
+## Pede um segundo clique: apaga o buraco inteiro.
+func _restart() -> void:
+	if not _wipe_sure:
+		_wipe_sure = true
+		_wipe.text = "Clique de novo para apagar tudo"
+		return
+	Game.world = Callable()
+	Game.erase_save()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
 func set_paused(on: bool) -> void:
+	_wipe_sure = false
+	_wipe.text = "Começar de novo"
+	if on:
+		Game.save()
 	get_tree().paused = on
 	_pause.visible = on
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
@@ -137,15 +176,24 @@ func set_paused(on: bool) -> void:
 		_resume.grab_focus()
 
 
+## Antes dos botões, que usariam Tab para trocar o foco.
+func _input(event: InputEvent) -> void:
+	if shop.visible and (event.is_action_pressed("pause") or event.is_action_pressed("shop")):
+		shop.close_shop()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		set_paused(not get_tree().paused)
+	elif event.is_action_pressed("shop") and not get_tree().paused:
+		shop.open_shop()
 
 
 func _process(_delta: float) -> void:
 	_reticle.queue_redraw()
 	var under := maxf(-player.position.y, 0.0)
-	_depth.text = "%s de profundidade" % Game.metros(under) if under > 0.3 else "No quintal"
+	_depth.text = "%s, %s" % [Game.metros(under), Balance.CAMADAS[layer_at(under)].nome] if under > 0.3 else "No quintal"
 	var state := []
 	if player.rescue > 0.0:
 		state = ["R", "Segure para voltar ao quintal, %d%%" % int(player.rescue * 100.0), true]
@@ -168,6 +216,13 @@ func _process(_delta: float) -> void:
 	_prompt.reset_size()
 
 
+static func layer_at(depth: float) -> int:
+	var i := 0
+	while i + 1 < Balance.CAMADAS.size() and depth >= Balance.CAMADAS[i + 1].de:
+		i += 1
+	return i
+
+
 func _draw_reticle() -> void:
 	var r := 4.0 if player.can_reach else 2.5
 	_reticle.draw_circle(Vector2.ZERO, r + 2.0, Color(0.1, 0.06, 0.03, 0.7))
@@ -176,21 +231,28 @@ func _draw_reticle() -> void:
 
 func _refresh() -> void:
 	_money.text = Game.reais(Game.money)
-	_goal.text = "Pegue a moeda, a %s" % Game.metros(finds.coin_depth())
+	_goal.text = "Pegue a moeda, a %s" % Game.metros(finds.coin_depth()) if not finds.done else "A moeda está presa numa porta. A história continua em breve"
 	var offer := Game.next_offer()
-	_next.visible = not offer.is_empty()
-	if not offer.is_empty():
-		_next.text = "Próxima compra: %s, %s" % [offer.nome.to_lower(), Game.reais(offer.custo)]
+	_next.visible = offer != ""
+	if offer != "":
+		var info: Dictionary = Balance.MELHORIAS[offer]
+		if Game.money >= info.custo:
+			_next.text = "Aperte Tab para comprar: %s" % info.nome.to_lower()
+		else:
+			_next.text = "Próxima compra: %s, %s" % [info.nome.to_lower(), Game.reais(info.custo)]
+	_next.add_theme_color_override("font_color", Ui.INK if offer != "" and Game.money >= Balance.MELHORIAS[offer].custo else Ui.SOFT)
 	_bag.max_value = Game.capacity()
 	_bag.value = Game.load_kg()
-	_bag_text.text = "Mochila cheia" if Game.is_full() else "%d de %d kg" % [Game.load_kg(), Game.capacity()]
+	_bag_text.text = "Mochila cheia" if Game.is_full() else "%s de %s kg" % [Game.milhar(Game.load_kg()), Game.milhar(Game.capacity())]
 	_bag_value.text = Game.reais(Game.load_value())
 
 
 func _on_bought(id: String) -> void:
-	for m: Dictionary in Balance.MELHORIAS:
-		if m.id == id:
-			say("Pá na mão! Troque com 1 e 2" if id == "pa" else m.efeito, 5.0)
+	var info: Dictionary = Balance.MELHORIAS[id]
+	if Balance.FERRAMENTAS.has(id):
+		say("%s na mão. Troque de ferramenta com 1 a 4" % info.nome, 5.0)
+	else:
+		say(info.efeito, 5.0)
 
 
 func say(text: String, seconds := 0.0) -> void:

@@ -11,14 +11,24 @@ const CELL := 0.5
 const TOP := 0.75                    # altura do primeiro ponto; a superfície fica em y = 0
 const BLOCKS := Vector3i(4, 31, 4)
 const CELL_LITERS := CELL * CELL * CELL
-const KINDS := ["terra", "argila", "pedra"]
-const COLORS := [Color(0.54, 0.36, 0.22), Color(0.72, 0.42, 0.25), Color(0.5, 0.5, 0.54)]
+const KINDS := ["terra", "argila", "pedra", "carvão", "cobre", "rocha", "ferro", "cristal", "calcário", "ladrilho", "ouro"]
+## Alfa menor que 1 faz o material brilhar.
+const COLORS := [
+	Color(0.54, 0.36, 0.22), Color(0.72, 0.42, 0.25), Color(0.48, 0.52, 0.6), Color(0.17, 0.17, 0.2), Color(0.86, 0.47, 0.24),
+	Color(0.44, 0.36, 0.56), Color(0.66, 0.36, 0.3), Color(0.35, 0.9, 0.95, 0.55), Color(0.68, 0.62, 0.46), Color(0.3, 0.52, 0.5),
+	Color(1.0, 0.78, 0.22, 0.8)]
+## Salões da cidade perdida: teto e chão, em metros.
+const HALLS := [Vector2(-83.0, -91.0), Vector2(-95.0, -104.0), Vector2(-108.0, -116.0)]
 
 var density := PackedByteArray()
 var kinds := PackedByteArray()
 var deepest := 0.0                   # m do ponto mais fundo já cavado
 var stats := {}                      # tempos em ms; só os testes preenchem
 
+var blocked := -1                     # último material duro demais para a ferramenta; -1 = nenhum
+
+var _original: PackedByteArray       # terreno intacto, para salvar só o que mudou
+var _cells := PackedInt32Array()     # pontos já cavados
 var _palette := PackedColorArray()
 var _nodes := {}
 var _material := ShaderMaterial.new()
@@ -31,26 +41,61 @@ var _asked := 0
 
 
 func _init() -> void:
-	density.resize(LAYER * NY)
+	density.resize(LAYER * NY)   # as duas primeiras camadas ficam no ar
 	kinds.resize(LAYER * NY)
-	var noise := FastNoiseLite.new()
-	noise.seed = 12
-	noise.frequency = 0.09
+	var soft := _noise(12, 0.09)
+	var vein := _noise(77, 0.13)
+	var cave := _noise(5, 0.075)
 	for c: Color in COLORS:
 		_palette.append(c)
-	for y in NY:
+	for y in range(2, NY):
 		var h := TOP - y * CELL
 		for z in NX:
 			for x in NX:
 				var i := x + z * NX + y * LAYER
-				density[i] = 0 if h > 0.0 else 255
-				if h > 0.0:
+				density[i] = 255
+				var n := soft.get_noise_3d(x, y * 1.6, z)
+				var level := h - n * 4.0
+				if level > -15.0:
+					kinds[i] = 1 if n > 0.22 and h < -1.5 else 0
 					continue
-				var n := noise.get_noise_3d(x, y * 1.6, z)
-				if h < -15.0 + n * 3.0:
-					kinds[i] = 2
-				elif n > 0.22 and h < -1.5:
-					kinds[i] = 1
+				var v := vein.get_noise_3d(x, y, z)
+				if level > -45.0:
+					kinds[i] = 3 if v > 0.3 else (4 if v < -0.36 else 2)
+				elif level > -80.0:
+					kinds[i] = 6 if v > 0.33 else (7 if v < -0.4 else 5)
+					# A borda fica sempre cheia: é a parede do buraco.
+					if h > -79.0 and h < -48.0 and x > 1 and z > 1 and x < NX - 2 and z < NX - 2:
+						density[i] = clampi(int(128.0 + (0.2 - cave.get_noise_3d(x, y * 1.5, z)) * 1300.0), 0, 255)
+				else:
+					kinds[i] = 10 if v > 0.36 else 8
+					_carve_city(i, x, z, h)
+	_original = density
+
+
+func _noise(noise_seed: int, frequency: float) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = noise_seed
+	n.frequency = frequency
+	return n
+
+
+## Salões com colunas e muros quebrados de ladrilho.
+func _carve_city(i: int, x: int, z: int, h: float) -> void:
+	if x < 3 or z < 3 or x > NX - 4 or z > NX - 4:
+		return
+	for hall: Vector2 in HALLS:
+		if h > hall.x + 0.6 or h < hall.y - 1.0:
+			continue
+		var rise := h - hall.y
+		var column := x % 9 < 2 and z % 9 < 2
+		# A altura do muro varia ao longo dele: ruína.
+		var wall := (x % 9 == 4 and z > 18 or z % 9 == 4 and x < 13) and rise < 1.0 + ((x * 7 + z * 13) % 6) * 0.6
+		if rise <= 0.0 or h > hall.x or column or wall:
+			kinds[i] = 9
+		else:
+			density[i] = 0
+		return
 
 
 func _ready() -> void:
@@ -59,6 +104,8 @@ func _ready() -> void:
 	for z in BLOCKS.z:
 		for x in BLOCKS.x:
 			_dirty[Vector3i(x, 0, z)] = true
+			for y in range(11, BLOCKS.y):   # cavernas e cidade já nascem abertas
+				_dirty[Vector3i(x, y, z)] = true
 	flush()
 
 
@@ -118,6 +165,7 @@ func _apply_block(r: Dictionary) -> void:
 		if r.index.is_empty():
 			return
 		node = {"mesh": MeshInstance3D.new(), "shape": CollisionShape3D.new()}
+		node.mesh.visibility_range_end = 60.0   # o resto do poço fica escondido pela terra
 		add_child(node.mesh)
 		_body.add_child(node.shape)
 		_nodes[r.block] = node
@@ -162,6 +210,14 @@ func sample(p: Vector3) -> float:
 	return lerpf(a, b, fy)
 
 
+## Como o terreno nasceu, sem contar o que já foi cavado.
+func is_solid_at_start(p: Vector3) -> bool:
+	var x := clampi(roundi((p.x + 8.0) / CELL), 0, NX - 1)
+	var y := clampi(roundi((TOP - p.y) / CELL), 0, NY - 1)
+	var z := clampi(roundi((p.z + 8.0) / CELL), 0, NX - 1)
+	return _original[x + z * NX + y * LAYER] >= 128
+
+
 func kind_at(p: Vector3) -> int:
 	var x := clampi(roundi((p.x + 8.0) / CELL), 0, NX - 1)
 	var y := clampi(roundi((TOP - p.y) / CELL), 2, NY - 1)
@@ -180,7 +236,8 @@ func raycast(from: Vector3, dir: Vector3, reach: float) -> Vector3:
 
 
 ## Desgasta uma esfera. Devolve quilos por material.
-func dig(center: Vector3, radius: float, power: float, limit_kg := INF) -> Dictionary:
+func dig(center: Vector3, radius: float, power: float, limit_kg := INF, tool_level := 9) -> Dictionary:
+	blocked = -1
 	var lo := Vector3i(ceili((center.x - radius + 8.0) / CELL), ceili((TOP - center.y - radius) / CELL), ceili((center.z - radius + 8.0) / CELL))
 	var hi := Vector3i(floori((center.x + radius + 8.0) / CELL), floori((TOP - center.y + radius) / CELL), floori((center.z + radius + 8.0) / CELL))
 	# As bordas da grade são a parede do buraco e não cedem.
@@ -201,12 +258,18 @@ func dig(center: Vector3, radius: float, power: float, limit_kg := INF) -> Dicti
 				if q >= 1.0:
 					continue
 				var info: Dictionary = Balance.MATERIAIS[KINDS[kinds[i]]]
+				if info.nivel > tool_level:
+					blocked = kinds[i]
+					continue
 				var left := maxi(d - ceili(255.0 * power * (1.0 - q * q * 0.7) / info.dureza), 0)
 				if left < 50:
 					left = 0
+				if d == _original[i]:
+					_cells.append(i)
 				density[i] = left
 				touched = true
 				var kg: float = (d - left) / 255.0 * CELL_LITERS * info.peso
+				kg = minf(kg, limit_kg - total)
 				got[KINDS[kinds[i]]] = got.get(KINDS[kinds[i]], 0.0) + kg
 				total += kg
 				if left < 128:
@@ -230,3 +293,44 @@ func floor_below(x: float, z: float, from := 0.5) -> float:
 	while y > -119.0 and sample(Vector3(x, y, z)) < 128.0:
 		y -= 0.1
 	return y
+
+
+## Cópias baratas (só duplicam na próxima escrita): a thread que salva pode ler sem travar o jogo.
+func snapshot() -> Dictionary:
+	return {"cells": _cells, "density": density, "deepest": deepest}
+
+
+static func pack(snap: Dictionary) -> Dictionary:
+	var values := PackedByteArray()
+	values.resize(snap.cells.size())
+	for i in snap.cells.size():
+		values[i] = snap.density[snap.cells[i]]
+	return {"celulas": snap.cells, "valores": values, "fundo": snap.deepest}
+
+
+## Aplica o que foi salvo. Chame antes de entrar na árvore da cena.
+func restore(data: Dictionary) -> void:
+	deepest = data.fundo
+	_cells = data.celulas
+	for n in _cells.size():
+		var i := _cells[n]
+		if i < 0 or i >= density.size():
+			continue
+		density[i] = data.valores[n]
+		var at := Vector3i(i % NX, i / LAYER, (i / NX) % NX)
+		_mark(at, at)
+
+
+## Corte vertical do buraco em z = 0, para a tela de melhorias.
+func section() -> Image:
+	var img := Image.create_empty(NX, NY - 2, false, Image.FORMAT_RGBA8)
+	for y in range(2, NY):
+		for x in NX:
+			var i := x + (NX / 2) * NX + y * LAYER
+			var dug := density[i] < 128
+			var color: Color = COLORS[kinds[i]]
+			# Caverna que você ainda não abriu não aparece: é surpresa.
+			if dug and _original[i] < 128 and -(TOP - y * CELL) > deepest + 1.0:
+				dug = false
+			img.set_pixel(x, y - 2, Color(0.12, 0.08, 0.06) if dug else Color(color, 1.0))
+	return img

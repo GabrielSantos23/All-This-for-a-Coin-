@@ -5,10 +5,10 @@ var _players := {}
 
 
 func _ready() -> void:
-	for n: String in ["colher", "pa", "pedra", "terra", "passo", "queda", "item", "moeda", "corda", "venda", "compra"]:
+	for n: String in ["colher", "pa", "picareta", "britadeira", "clique", "pedra", "terra", "passo", "queda", "item", "moeda", "corda", "venda", "compra"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/audio/%s.ogg" % n)
-		p.max_polyphony = 6
+		p.max_polyphony = 8
 		add_child(p)
 		_players[n] = p
 

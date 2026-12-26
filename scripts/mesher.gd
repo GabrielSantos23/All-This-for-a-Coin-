@@ -65,7 +65,9 @@ static func build(density: PackedByteArray, kinds: PackedByteArray, palette: Pac
 						break
 				# Variação de tom fixa por célula, para o chão não parecer liso.
 				var h := ((p * 1103515245 + 12345) >> 8) & 255
-				colors.append(palette[kind] * (0.88 + h / 1062.0))
+				var tint := palette[kind] * (0.88 + h / 1062.0)
+				tint.a = palette[kind].a
+				colors.append(tint)
 
 	# Uma face para cada aresta que cruza a superfície e pertence a este bloco.
 	for ly in range(1, SPAN):

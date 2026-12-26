@@ -19,6 +19,7 @@ var stunned := 0.0
 
 var camera := Camera3D.new()
 var hands := Hands.new()
+var light := SpotLight3D.new()
 
 var _swing := -1.0         # andamento do golpe; -1 = parado
 var _landed := false       # o golpe atual já acertou
@@ -46,6 +47,18 @@ func _ready() -> void:
 	camera.far = 220
 	add_child(camera)
 	camera.add_child(hands)
+	light.position = Vector3(-0.25, 0.1, 0.1)
+	light.light_color = Color(1.0, 0.93, 0.8)
+	light.spot_attenuation = 0.7
+	light.spot_angle_attenuation = 1.6
+	light.shadow_enabled = true
+	light.visible = Game.owned.has("lanterna")
+	camera.add_child(light)
+	_set_light()
+	Game.bought.connect(func(id: String) -> void:
+		if id == "lanterna":
+			light.show())
+	Game.changed.connect(_set_light)
 	hands.show_tool(Game.tool)
 	Game.changed.connect(func() -> void: hands.show_tool(Game.tool))
 
@@ -57,10 +70,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		hands.sway += Vector2(-event.screen_relative.x, event.screen_relative.y)
 	elif event.is_action_pressed("use") and near and stunned <= 0.0:
 		near.use()
-	elif event.is_action_pressed("tool1"):
-		_pick("colher")
-	elif event.is_action_pressed("tool2"):
-		_pick("pa")
+	elif event.is_action_pressed("light") and Game.owned.has("lanterna"):
+		light.visible = not light.visible
+		Sfx.play("clique", 0.5)
+	for i in Balance.FERRAMENTAS.size():
+		if event.is_action_pressed("tool%d" % (i + 1)):
+			_pick(Balance.FERRAMENTAS.keys()[i])
+
+
+func _set_light() -> void:
+	var far := Game.mult("luz")
+	light.spot_range = 16.0 * far
+	light.spot_angle = 44.0 if far == 1.0 else 54.0
+	light.light_energy = 3.0 * far
 
 
 func _pick(id: String) -> void:
@@ -91,20 +113,21 @@ func _move(delta: float) -> void:
 			_climb(input, jump, run, delta)
 			return
 	_climbing = false
-	if ladder.touches(position):   # escorrega pela corda em vez de cair
-		velocity.y = maxf(velocity.y, -7.0)
+	var on_rope := ladder.touches(position)
+	if on_rope:   # escorrega pela corda em vez de cair
+		velocity.y = maxf(velocity.y, -Balance.JOGADOR.escorrega * Game.mult("escada"))
 
-	var wish := basis * Vector3(input.x, 0, input.y) * (Balance.JOGADOR.corre if run else Balance.JOGADOR.anda)
+	var wish := basis * Vector3(input.x, 0, input.y) * (Balance.JOGADOR.corre if run else Balance.JOGADOR.anda) * Game.mult("anda")
 	var grip := 12.0 if is_on_floor() else 4.0
 	var flat := Vector3(velocity.x, 0, velocity.z).lerp(wish, 1.0 - exp(-grip * delta))
 	velocity = Vector3(flat.x, velocity.y - 14.0 * delta, flat.z)
 	if is_on_floor() and jump:
-		velocity.y = Balance.JOGADOR.pulo
+		velocity.y = Balance.JOGADOR.pulo * Game.mult("pulo")
 	_fall = minf(velocity.y, 0.0)
 	move_and_slide()
 	if is_on_floor():
 		if _fall < -4.0:
-			_land(-_fall)
+			_land(minf(-_fall, Balance.JOGADOR.queda_ruim) if on_rope else -_fall)
 		var before := _walk
 		_walk += flat.length() * delta / 1.6
 		if int(_walk) != int(before):
@@ -119,7 +142,7 @@ func _climb(input: Vector2, jump: bool, run: bool, delta: float) -> void:
 	if up < 0.0 and position.y <= ladder.bottom + 0.35 or absf(input.x) > 0.5 and not jump:
 		_climbing = false
 		return
-	var speed: float = Balance.JOGADOR.escada * (1.7 if run else 1.0)
+	var speed: float = Balance.JOGADOR.escada * Game.mult("escada") * (1.7 if run else 1.0)
 	velocity = Vector3((ladder.AT.x - position.x) * 5.0, up * speed, (ladder.AT.z + 0.32 - position.z) * 5.0)
 	move_and_slide()
 	_climb_sound -= absf(up) * speed * delta
@@ -153,13 +176,13 @@ func _land(speed: float) -> void:
 
 ## Segurar R devolve à superfície, com parte da carga perdida.
 func _rescue(delta: float) -> void:
-	if not Input.is_action_pressed("rescue") or position.y > -0.5:
+	if not Input.is_action_pressed("rescue") or position.y > -0.2:
 		rescue = 0.0
 		return
 	rescue += delta / Balance.JOGADOR.segura_resgate
 	if rescue >= 1.0:
 		rescue = 0.0
-		Game.lose(Balance.JOGADOR.perde_resgate)
+		Game.lose(Balance.JOGADOR.perde_resgate * Game.mult("resgate"))
 		to_surface()
 		said.emit("De volta ao quintal. Parte da carga ficou pelo caminho", 4.0)
 
@@ -181,7 +204,7 @@ func _dig(delta: float) -> void:
 			return
 		_swing = 0.0
 		_landed = false
-	_swing += delta / tool.golpe
+	_swing += delta / tool.golpe * Game.mult("ritmo")
 	if not _landed and _swing >= tool.impacto:
 		_landed = true
 		if can_reach:
@@ -196,19 +219,33 @@ func _strike(hit: Vector3, dir: Vector3, tool: Dictionary) -> void:
 	var hard: bool = Balance.MATERIAIS[stuff].dureza > 3.0
 	fx.hit(hit, -dir, Terrain.COLORS[kind], tool.raio - 0.4)
 	_shake = maxf(_shake, tool.tremor)
-	Sfx.play("pedra" if hard else Game.tool, 0.5)
+	Sfx.play("pedra" if hard and tool.nivel == 1 else Game.tool, 0.5 if Game.tool != "britadeira" else 0.35)
 	if Game.is_full():
 		said.emit("Mochila cheia. Suba e venda tudo na banca", 3.0)
 		return
-	var got := terrain.dig(hit + dir * tool.raio * 0.25, tool.raio, tool.forca, Game.room())
+	var got := terrain.dig(hit + dir * tool.raio * 0.25, tool.raio, tool.forca * Game.mult("forca"), Game.room(), tool.nivel)
+	if terrain.blocked >= 0:
+		_too_hard(Terrain.KINDS[terrain.blocked], got.is_empty())
 	if got.is_empty():
 		return
 	Game.collect(got)
-	if Game.tool == "pa":
-		Sfx.play("terra", 0.3)
+	if Game.tool != "colher":
+		Sfx.play("terra", 0.3 if Game.tool != "britadeira" else 0.12)
 	ladder.follow(hit)
 	if Game.is_full():
 		said.emit("Mochila cheia. Suba e venda tudo na banca", 4.0)
+
+
+func _too_hard(stuff: String, nothing: bool) -> void:
+	if not nothing:
+		return
+	Sfx.play("pedra", 0.35)
+	var need := ""
+	for id: String in Balance.FERRAMENTAS:
+		if need == "" and Balance.FERRAMENTAS[id].nivel >= Balance.MATERIAIS[stuff].nivel:
+			need = id
+	var nome: String = Balance.FERRAMENTAS[need].nome
+	said.emit(("Duro demais. Troque para a %s" if Game.owned.has(need) else "Duro demais. Isso pede uma %s") % nome, 2.5)
 
 
 func _find_station() -> void:

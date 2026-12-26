@@ -35,17 +35,12 @@ func prompt() -> Array:
 	if kind == "venda":
 		var v := Game.load_value()
 		return ["Vender tudo por %s" % Game.reais(v), true] if v > 0.0 else ["Traga terra do buraco para vender", false]
-	var offer := Game.next_offer()
-	if offer.is_empty():
-		return ["Tudo comprado por enquanto", false]
-	if Game.money < offer.custo:
-		return ["%s custa %s. Faltam %s" % [offer.nome, Game.reais(offer.custo), Game.reais(offer.custo - Game.money)], false]
-	return ["Comprar %s por %s" % [offer.nome.to_lower(), Game.reais(offer.custo)], true]
+	return ["Ver melhorias", true]
 
 
 func use() -> void:
 	if kind == "venda":
 		if Game.sell():
 			Sfx.play("venda", 0.6)
-	elif Game.buy():
-		Sfx.play("compra", 0.6)
+	else:
+		Game.shop_opened.emit()
