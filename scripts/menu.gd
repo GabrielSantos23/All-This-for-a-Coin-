@@ -214,6 +214,8 @@ func _build_settings() -> void:
 		Game.volume = v
 		AudioServer.set_bus_volume_linear(0, v)
 		Sfx.play("moeda", 0.3))
+	_switch(game, "Música de fundo", Game.tune_on, func(on: bool) -> void: Game.tune_on = on)
+	Ui.slider(game, 0.0, 1.0, 0.05, Game.tune, func(v: float) -> String: return "Volume da música: %d%%" % roundi(v * 100.0), func(v: float) -> void: Game.tune = v)
 	Ui.slider(game, 0.0, 1.0, 0.05, Game.music, func(v: float) -> String: return "Radinho do vizinho: %d%%" % roundi(v * 100.0), func(v: float) -> void:
 		Game.music = v
 		AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Musica"), v))

@@ -1,12 +1,18 @@
 extends Node
-## Sons curtos, com variação de tom, e o ambiente de cada camada.
+## Sons curtos, com variação de tom, o ambiente de cada camada e a música de fundo.
 
 ## Ambiente: [m em que começa a entrar, já inteiro, começa a sair, sumiu].
 const PLACES := {"ar_quintal": [-2.0, -1.0, 1.0, 10.0], "ar_pedra": [2.0, 10.0, 44.0, 50.0], "ar_caverna": [44.0, 50.0, 78.0, 84.0], "ar_gelo": [78.0, 84.0, 118.0, 124.0], "ar_selva": [118.0, 124.0, 158.0, 164.0], "ar_cidade": [158.0, 164.0, 900.0, 901.0]}
 const AIR := 0.45
+## Lofis de HoliznaCC0, em domínio público. Baixados por tools/make_music.sh.
+const SONG := "res://assets/music/%s.ogg"
+const SONGS := ["city_in_the_rearview", "families", "opinions", "old_age", "dream_pop", "autumn", "blue_skies", "letting_go_of_the_past", "puppy_love", "clouds", "happy_but_a_little_off", "new_shoes"]
 
 var _players := {}
 var _air := {}
+var song := ""                 # a que está tocando
+var _queue: Array = []
+var _music := AudioStreamPlayer.new()
 
 
 func _ready() -> void:
@@ -23,6 +29,39 @@ func _ready() -> void:
 		(p.stream as AudioStreamOggVorbis).loop = true
 		add_child(p)
 		_air[n] = p
+	add_child(_music)
+	_music.finished.connect(next_song)
+
+
+func _process(_delta: float) -> void:
+	_music.stream_paused = not Game.tune_on
+	if Game.tune_on and song == "":
+		next_song()
+	var near := INF   # perto do radinho a música dá lugar à dele
+	var eye := get_viewport().get_camera_3d()
+	if eye and Game.music > 0.0:
+		for r: Node3D in get_tree().get_nodes_in_group("radinho"):
+			near = eye.global_position.distance_to(r.global_position)
+	_music.volume_linear = Game.tune * smoothstep(5.0, 16.0, near)
+
+
+## Sorteia sem repetir: toca todas antes de embaralhar de novo.
+func next_song() -> void:
+	_shuffle()
+	song = _queue.pop_back()
+	var path := SONG % song
+	_music.stream = ResourceLoader.load_threaded_get(path) if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE else load(path)
+	_music.play()
+	_shuffle()
+	ResourceLoader.load_threaded_request(SONG % _queue[-1])   # a seguinte, em outra thread: aqui travaria até 16 ms
+
+
+func _shuffle() -> void:
+	if _queue.is_empty():
+		_queue = SONGS.duplicate()
+		_queue.shuffle()
+		if _queue[-1] == song:
+			_queue.push_front(_queue.pop_back())
 
 
 ## Mistura o ambiente da profundidade com o calor do magma (0 a 1).
@@ -62,7 +101,8 @@ func loop_3d(n: String, volume := 0.5, reach := 35.0) -> AudioStreamPlayer3D:
 
 
 func stop_all() -> void:
-	for p: AudioStreamPlayer in _players.values() + _air.values():
+	set_process(false)
+	for p: AudioStreamPlayer in _players.values() + _air.values() + [_music]:
 		p.stop()
 		p.stream = null
 	for p: AudioStreamPlayer3D in get_tree().get_nodes_in_group("maquinas_som"):

@@ -342,6 +342,7 @@ func _build_yard() -> void:
 	# O radinho do vizinho, em cima do muro.
 	var radio := Sfx.loop_3d("radio", 0.4, 16.0)
 	radio.bus = "Musica"
+	radio.add_to_group("radinho")
 	radio.stream_paused = false
 	radio.position = Vector3(-17.0, 2.2, -3.9)
 	add_child(radio)

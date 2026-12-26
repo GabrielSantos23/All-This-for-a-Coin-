@@ -82,6 +82,7 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 - Com amigos na sala o menu não para o jogo: só os seus controles esperam.
 - Em rede, cada um cava na hora e avisa os outros. Um ponto do terreno só diminui, então a ordem das mensagens não importa e todos chegam ao mesmo buraco. Dinheiro, compras, baús e máquinas quem decide é o dono da sala.
 - Preços: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
+- Doze lofis tocam ao fundo em ordem sorteada, sem repetir antes de todos passarem; perto do radinho do vizinho eles dão lugar ao dele. `tools/make_music.sh` baixa e iguala a altura de todos.
 
 ## Exportar
 
@@ -158,3 +159,5 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `godot --headless --path . --script res://tests/medir.gd`: custo de cavar e checagem da malha
 
 Fonte Baloo 2 sob licença OFL (`assets/fonts/OFL.txt`).
+
+Músicas de HoliznaCC0, em domínio público (CC0): [Chill Beats](https://opengameart.org/content/chill-beats-collection) e [Happy Lo-Fi](https://opengameart.org/content/happy-lo-fi-lofi-collection).

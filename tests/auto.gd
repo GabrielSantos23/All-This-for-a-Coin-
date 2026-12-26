@@ -407,9 +407,17 @@ func _controls() -> void:
 	await _shot("ajustes_mouse")
 	main.hud.menu._first.ajustes.grab_focus()
 	# Ajustes pelo teclado: valem na hora, ficam no arquivo e sobrevivem a uma partida nova.
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_DOWN)
+	_check(Sfx._music.playing and Sfx.song != "", "a música de fundo toca: %s" % Sfx.song)
+	await _tap(KEY_ENTER)
+	await _wait(0.1)
+	_check(not Game.tune_on and Sfx._music.stream_paused, "Enter desliga a música de fundo")
+	await _tap(KEY_DOWN)
 	for i in 4:
 		await _tap(KEY_RIGHT)
 		await _tap(KEY_DOWN)
+	_check(is_equal_approx(Game.tune, 0.55), "seta muda o volume da música")
 	_check(is_equal_approx(Game.volume, 0.85) and is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.85), "seta muda o volume")
 	_check(is_equal_approx(Game.music, 0.55) and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Musica")), 0.55), "seta muda o radinho")
 	_check(is_equal_approx(Game.mouse, 1.1) and player.camera.fov == 81.0, "seta muda o mouse e o campo de visão")
@@ -423,7 +431,7 @@ func _controls() -> void:
 	Game.fov = 80.0
 	Game.reset()
 	Game.load_config()
-	_check(is_equal_approx(Game.volume, 0.85) and Game.fov == 81.0 and not Game.shake, "os ajustes voltam do arquivo")
+	_check(is_equal_approx(Game.volume, 0.85) and Game.fov == 81.0 and not Game.shake and not Game.tune_on and is_equal_approx(Game.tune, 0.55), "os ajustes voltam do arquivo")
 	var f := FileAccess.open(Game.config_path, FileAccess.WRITE)
 	f.store_string("[ajustes]\nvolume=\"alto\"\nmouse=99\nfov=null\n")
 	f.close()
@@ -431,6 +439,17 @@ func _controls() -> void:
 	_check(Game.volume == 0.8 and Game.mouse == 3.0 and Game.fov == 80.0 and Game.shake, "ajuste estragado volta ao padrão")
 	DirAccess.remove_absolute(Game.config_path)
 	Game.load_config()
+	await _wait(0.1)
+	_check(not Sfx._music.stream_paused, "ligar de novo continua a música")
+	Sfx._queue.clear()   # duas voltas inteiras: todas tocam, nenhuma se repete em seguida
+	var heard: Array[String] = []
+	var again := false
+	for i in Sfx.SONGS.size() * 2:
+		var before := Sfx.song
+		Sfx._music.finished.emit()
+		again = again or Sfx.song == before
+		heard.append(Sfx.song)
+	_check(not again and Sfx.SONGS.all(func(s: String) -> bool: return heard.count(s) == 2), "as músicas trocam sem repetir")
 
 
 ## Constrói as três com B e clique, anda, despacha e confere o apoio.

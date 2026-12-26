@@ -34,6 +34,8 @@ var played := 0.0            # segundos de jogo
 ## Ajustes de quem joga: ficam fora do jogo salvo e sobrevivem a "Começar de novo".
 var volume := 0.8
 var music := 0.5             # só o radinho
+var tune := 0.5              # música de fundo
+var tune_on := true
 var mouse := 1.0             # multiplica a sensibilidade
 var fov := 80.0
 var shake := true
@@ -61,6 +63,8 @@ func load_config() -> void:
 	c.load(config_path)   # sem arquivo, valem os padrões
 	volume = _between(c, "volume", 0.8, 0.0, 1.0)
 	music = _between(c, "musica", 0.5, 0.0, 1.0)
+	tune = _between(c, "fundo", 0.5, 0.0, 1.0)
+	tune_on = c.get_value("ajustes", "fundo_ligado", true) == true
 	mouse = _between(c, "mouse", 1.0, 0.2, 3.0)
 	fov = _between(c, "fov", 80.0, 70.0, 100.0)
 	shake = c.get_value("ajustes", "tremor", true) == true
@@ -86,7 +90,7 @@ func _between(c: ConfigFile, key: String, normal: float, low: float, high: float
 
 func save_config() -> void:
 	var c := ConfigFile.new()
-	for k: Array in [["volume", volume], ["musica", music], ["mouse", mouse], ["fov", fov], ["tremor", shake], ["nome", nick], ["camisa", shirt], ["chapeu", hat]]:
+	for k: Array in [["volume", volume], ["musica", music], ["fundo", tune], ["fundo_ligado", tune_on], ["mouse", mouse], ["fov", fov], ["tremor", shake], ["nome", nick], ["camisa", shirt], ["chapeu", hat]]:
 		c.set_value("ajustes", k[0], k[1])
 	for k: String in video:
 		c.set_value("video", k, video[k])

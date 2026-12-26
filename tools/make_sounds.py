@@ -183,38 +183,7 @@ def tile(): return tone([930, 1910, 3300], 0.16, 45) + grains(0.35, 18, 380, 37)
 def step_stone(): return noise(0.12, 38) * np.exp(-((t(0.12) - 0.02) / 0.013) ** 2) + tone([420, 910], 0.12, 60) * 0.4
 
 
-def pluck(f, sec, seed=1, bright=0.5):
-    """Corda beliscada (Karplus-Strong), um período por vez."""
-    n = int(SR / f)
-    y = np.random.default_rng(seed).uniform(-1, 1, n)
-    for _ in range(int(3 * (1 - bright))): y = (y + np.roll(y, 1)) / 2
-    out = [y]
-    for _ in range(int(sec * f)):
-        y = (y + np.roll(y, 1)) / 2 * 0.996
-        out.append(y)
-    x = np.concatenate(out)[:int(SR * sec)]
-    return x * np.minimum(np.arange(x.size)[::-1] / 2000, 1)
-
-
 NOTE = lambda n: 440 * 2 ** ((n - 69) / 12)   # número MIDI -> Hz
-
-
-def radio():
-    """O radinho do vizinho: violão macio e baixo, bem devagar. Sem chocalho nem agudos, para cansar menos."""
-    beat = 60 / 68
-    out = np.zeros(int(SR * beat * 64))
-    chords = [(48, 64, 67, 71), (45, 64, 67, 72), (50, 65, 69, 72), (43, 65, 71, 74)] * 2 + [(53, 64, 69, 72), (52, 62, 67, 71), (50, 65, 69, 72), (43, 65, 71, 76)] * 2
-    tune = [(0, 76, 1), (1.5, 74, .5), (2, 71, 1), (3.5, 72, .5), (4, 72, 1.5), (6, 69, 1), (7, 67, 1), (8, 69, 1), (9.5, 72, .5), (10, 74, 1), (11.5, 77, .5), (12, 74, 2.5)]
-    tune2 = [(0, 81, 1), (1.5, 79, .5), (2, 76, 1.5), (4, 79, 1), (5.5, 76, .5), (6, 74, 1.5), (8, 72, .5), (8.5, 74, .5), (9, 77, 1), (10.5, 76, .5), (11, 74, 1), (12, 71, 1), (13, 74, .5), (13.5, 72, 2)]
-    for bar, (low, *high) in enumerate(chords):
-        b = bar * 4
-        for at, n in ((0, low), (1.5, low + 7), (2, low + (12 if low < 48 else 7)), (3.5, low)):
-            put(out, pluck(NOTE(n), 0.9, bar, 0.1), (b + at) * beat, 0.8)
-        for at in (1, 2.5):
-            for i, n in enumerate(high): put(out, pluck(NOTE(n - 12), 1.1, bar * 7 + i, 0.1), (b + at) * beat + i * 0.03, 0.22)
-    for start, line in ((0, tune), (16, tune), (32, tune2), (48, tune2)):
-        for at, n, d in line: put(out, pluck(NOTE(n - 12), 0.5 + d * beat, n, 0.2), (start + at) * beat, 0.3)
-    return out
 
 
 def ending():
@@ -281,7 +250,7 @@ def pour():
 
 
 # Os contínuos saem com a mesma sonoridade; o jogo só mexe no volume.
-LOOPS = {"radio": (radio, "highpass=90,lowpass=2200"), "broca": (drill, "lowpass=700"), "ar_quintal": (birds, "highpass=150"), "ar_pedra": (shaft, "lowpass=2500"), "ar_caverna": (cave, "lowpass=6000"), "ar_cidade": (city, "lowpass=5000"), "jato": (jet, "lowpass=4000"), "ar_gelo": (ice, "highpass=80,lowpass=7000"), "ar_selva": (jungle, "highpass=80"), "ar_magma": (lava, "lowpass=3000")}
+LOOPS = {"broca": (drill, "lowpass=700"), "ar_quintal": (birds, "highpass=150"), "ar_pedra": (shaft, "lowpass=2500"), "ar_caverna": (cave, "lowpass=6000"), "ar_cidade": (city, "lowpass=5000"), "jato": (jet, "lowpass=4000"), "ar_gelo": (ice, "highpass=80,lowpass=7000"), "ar_selva": (jungle, "highpass=80"), "ar_magma": (lava, "lowpass=3000")}
 SOUNDS = {
     "sorte": (lucky, "aecho=0.8:0.5:60:0.25"), "conquista": (trophy, "aecho=0.8:0.6:90|170:0.3|0.15"), "recorde": (record, "aecho=0.8:0.5:80:0.25"), "embalo": (warm, "anull"),
     "bau": (chest, "aecho=0.8:0.5:90:0.25"), "boing": (boing, "lowpass=4000"), "abastece": (pour, "lowpass=4000"),
