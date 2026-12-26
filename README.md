@@ -82,7 +82,8 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 - Com amigos na sala o menu não para o jogo: só os seus controles esperam.
 - Em rede, cada um cava na hora e avisa os outros. Um ponto do terreno só diminui, então a ordem das mensagens não importa e todos chegam ao mesmo buraco. Dinheiro, compras, baús e máquinas quem decide é o dono da sala.
 - Preços: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
-- Doze lofis tocam ao fundo em ordem sorteada, sem repetir antes de todos passarem; perto do radinho do vizinho eles dão lugar ao dele. `tools/make_music.sh` baixa e iguala a altura de todos.
+- Trinta lofis tocam ao fundo em ordem sorteada, sem repetir antes de todos passarem; perto do radinho do vizinho eles dão lugar ao dele. `tools/make_music.sh` baixa e iguala a altura de todos.
+- Quem joga pode pôr as próprias músicas em `user://musicas` (Ajustes, "Escolher as músicas"). A pasta é relida quando a janela volta ao foco. Elas não vão dentro do jogo.
 
 ## Exportar
 
@@ -161,3 +162,5 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 Fonte Baloo 2 sob licença OFL (`assets/fonts/OFL.txt`).
 
 Músicas de HoliznaCC0, em domínio público (CC0): [Chill Beats](https://opengameart.org/content/chill-beats-collection) e [Happy Lo-Fi](https://opengameart.org/content/happy-lo-fi-lofi-collection).
+
+Músicas de [Purrple Cat](https://purrplecat.com), licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), com volume e formato ajustados, de [opengameart.org/users/purrplecat](https://opengameart.org/users/purrplecat): Beach Resort, Bookworm, Box of Kittens, Cloud Watching, Coffee Jelly, Getting a Haircut, It's Going to Be a Good Day, Just Relax, Let's Go Shopping, Loading Screen, My Cookie Fell Apart, Opening the Window for Some Fresh Air, Saturday Morning, Squeaky Computer Chair, Stale Cookies Still Taste Pretty Good, Tiny Ballerina, Turtle Sandbox e Walking to the Park at 3 AM. O crédito também aparece no jogo, na tela Músicas: a licença exige.

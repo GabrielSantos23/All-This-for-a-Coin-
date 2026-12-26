@@ -22,6 +22,8 @@ var _quit: Button
 var _wipe: Button
 var _wipe_sure := false
 var _video: VBoxContainer
+var _songs := VBoxContainer.new()
+var _only_mine: CheckButton
 var _feats := GridContainer.new()
 var _feats_title: Label
 var _room: VBoxContainer
@@ -36,8 +38,12 @@ func _ready() -> void:
 	_build_title()
 	_build_pause()
 	_build_settings()
+	_build_songs()
 	_build_feats()
 	_build_friends()
+	Sfx.songs_changed.connect(func() -> void:
+		if _page == "musicas":
+			_fill_songs())
 	Net.changed.connect(func() -> void:
 		if _page == "amigos":
 			_fill_friends()
@@ -59,6 +65,9 @@ func open(page := "pausa") -> void:
 		"inicio", "pausa": _fill_home()
 		"conquistas": _fill_feats()
 		"ajustes": _fill_video()
+		"musicas":
+			Sfx.scan()
+			_fill_songs()
 		"amigos": _fill_friends()
 	if _first.has(page):
 		_first[page].grab_focus()
@@ -76,6 +85,8 @@ func close() -> void:
 func back() -> void:
 	if _page == "pausa":
 		close()
+	elif _page == "musicas":
+		open("ajustes")
 	elif _page != "inicio":
 		if _page == "ajustes" or _page == "amigos":
 			Game.save_config()
@@ -216,6 +227,7 @@ func _build_settings() -> void:
 		Sfx.play("moeda", 0.3))
 	_switch(game, "Música de fundo", Game.tune_on, func(on: bool) -> void: Game.tune_on = on)
 	Ui.slider(game, 0.0, 1.0, 0.05, Game.tune, func(v: float) -> String: return "Volume da música: %d%%" % roundi(v * 100.0), func(v: float) -> void: Game.tune = v)
+	game.add_child(Ui.button("Escolher as músicas", open.bind("musicas")))
 	Ui.slider(game, 0.0, 1.0, 0.05, Game.music, func(v: float) -> String: return "Radinho do vizinho: %d%%" % roundi(v * 100.0), func(v: float) -> void:
 		Game.music = v
 		AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Musica"), v))
@@ -228,6 +240,43 @@ func _build_settings() -> void:
 	_switch(game, "Sincronia vertical", Game.video.vsync, func(on: bool) -> void: _set_video("vsync", on))
 	_video = _column(row, "Gráficos")
 	col.add_child(Ui.button("Voltar", back))
+
+
+func _build_songs() -> void:
+	var col := _add_page("musicas", "Músicas", 640)
+	col.add_child(Ui.label("Suas músicas", 26, Ui.INK, 800))
+	col.add_child(Ui.note("Ponha MP3, OGG ou WAV na pasta e volte ao jogo."))
+	_songs.add_theme_constant_override("separation", 12)
+	col.add_child(_songs)
+	var folder := Ui.primary(Ui.button("Abrir a pasta", func() -> void:
+		DirAccess.make_dir_recursive_absolute(Sfx.folder)
+		OS.shell_open(ProjectSettings.globalize_path(Sfx.folder))))
+	_first.musicas = folder
+	col.add_child(folder)
+	_only_mine = _switch(col, "Tocar só as suas", Game.tune_mine, func(on: bool) -> void:
+		Game.tune_mine = on
+		Sfx.reshuffle())
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 12
+	col.add_child(gap)
+	col.add_child(Ui.label("Músicas do jogo", 26, Ui.INK, 800))
+	# A licença do Purrple Cat pede autor, link e aviso de mudança à vista de quem joga.
+	col.add_child(Ui.note("Purrple Cat, purrplecat.com, com volume ajustado. Licença: creativecommons.org/licenses/by/4.0"))
+	col.add_child(Ui.note("HoliznaCC0, em domínio público"))
+	col.add_child(Ui.button("Voltar", back))
+
+
+func _fill_songs() -> void:
+	Ui.clear(_songs)
+	var n := Sfx.mine.size() - Sfx.broken.size()
+	_songs.add_child(Ui.label("Nenhuma música sua por enquanto" if n == 0 else "1 música sua no sorteio" if n == 1 else "%d músicas suas no sorteio" % n, 22, Ui.INK, 700))
+	if not Sfx.broken.is_empty():
+		var names := Sfx.broken.map(func(p: String) -> String: return p.get_file().left(40))
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Color("ffc9b0"), 12, 16, 12), 3))
+		p.add_child(Ui.note("Não deu para tocar %s%s. Tente salvar de novo como MP3." % [", ".join(names.slice(0, 2)), " e mais %d" % (names.size() - 2) if names.size() > 2 else ""], Ui.INK))
+		_songs.add_child(p)
+	_only_mine.visible = n > 0
 
 
 func _column(row: Control, heading: String) -> VBoxContainer:

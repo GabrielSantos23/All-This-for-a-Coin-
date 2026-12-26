@@ -37,6 +37,8 @@ func _ready() -> void:
 	Game.config_path = "user://teste_%d.cfg" % OS.get_process_id()
 	Game.load_config()   # começa nos padrões
 	Feats.path = "user://teste_%d_feitos.cfg" % OS.get_process_id()
+	Sfx.folder = "user://teste_%d_musicas" % OS.get_process_id()
+	Sfx.scan()
 	Feats.load_file()
 	Net.reload = _reopen
 	var args := OS.get_cmdline_user_args()
@@ -409,12 +411,15 @@ func _controls() -> void:
 	# Ajustes pelo teclado: valem na hora, ficam no arquivo e sobrevivem a uma partida nova.
 	await _tap(KEY_RIGHT)
 	await _tap(KEY_DOWN)
-	_check(Sfx._music.playing and Sfx.song != "", "a música de fundo toca: %s" % Sfx.song)
+	_check(Sfx._music.playing and Sfx.song != "", "a música de fundo toca: %s" % Sfx.song.get_file())
 	await _tap(KEY_ENTER)
 	await _wait(0.1)
 	_check(not Game.tune_on and Sfx._music.stream_paused, "Enter desliga a música de fundo")
 	await _tap(KEY_DOWN)
-	for i in 4:
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_DOWN)   # Escolher as músicas
+	await _tap(KEY_DOWN)
+	for i in 3:
 		await _tap(KEY_RIGHT)
 		await _tap(KEY_DOWN)
 	_check(is_equal_approx(Game.tune, 0.55), "seta muda o volume da música")
@@ -441,15 +446,75 @@ func _controls() -> void:
 	Game.load_config()
 	await _wait(0.1)
 	_check(not Sfx._music.stream_paused, "ligar de novo continua a música")
-	Sfx._queue.clear()   # duas voltas inteiras: todas tocam, nenhuma se repete em seguida
+	Game.tune_mine = false
+	Sfx.reshuffle()
+	await _swap()   # a que já estava aberta
 	var heard: Array[String] = []
 	var again := false
-	for i in Sfx.SONGS.size() * 2:
+	for i in Sfx.SONGS.size() * 2 - Sfx._queue.size() % Sfx.SONGS.size():
 		var before := Sfx.song
-		Sfx._music.finished.emit()
+		await _swap()
 		again = again or Sfx.song == before
 		heard.append(Sfx.song)
-	_check(not again and Sfx.SONGS.all(func(s: String) -> bool: return heard.count(s) == 2), "as músicas trocam sem repetir")
+	_check(not again and Sfx.songs().all(func(p: String) -> bool: return p in heard), "as %d músicas trocam sem repetir" % Sfx.SONGS.size())
+	await _own_songs()
+
+
+func _swap() -> void:
+	Sfx._music.finished.emit()
+	for i in 600:
+		await get_tree().process_frame
+		if not Sfx._change:
+			return
+
+
+## A pasta de quem joga: entra no sorteio, pode tocar sozinha e um arquivo ruim não cala o jogo.
+func _own_songs() -> void:
+	DirAccess.make_dir_recursive_absolute(Sfx.folder)
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var quiet := PackedByteArray()
+	quiet.resize(22050 * 2 * 30)
+	wav.data = quiet
+	wav.save_to_wav(Sfx.folder + "/a.wav")
+	wav.save_to_wav(Sfx.folder + "/b.wav")
+	FileAccess.open(Sfx.folder + "/capa.jpg", FileAccess.WRITE).store_string("x")
+	main.hud.menu.open("ajustes")
+	main.hud.menu.open("musicas")
+	_check(Sfx.mine.size() == 2 and Sfx.songs().size() == Sfx.SONGS.size() + 2, "as músicas da pasta entram no sorteio")
+	main.hud.menu._only_mine.button_pressed = true
+	for i in 3:
+		await _swap()
+	_check(Sfx.song in Sfx.mine and Sfx._music.playing, "tocar só as suas")
+	FileAccess.open(Sfx.folder + "/c.wav", FileAccess.WRITE).store_string("isto não é música")
+	Sfx.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	for i in 4:
+		await _swap()
+	_check(Sfx.broken == [Sfx.folder + "/c.wav"] and Sfx.song in Sfx.mine, "arquivo que não abre é pulado")
+	await _shot("musicas")
+	_rects(main.hud.menu)
+	await _tap(KEY_ESCAPE)
+	_check(main.hud.menu._page == "ajustes", "Esc volta das músicas para os ajustes")
+	Game.save_config()
+	Game.tune_mine = false
+	Game.load_config()
+	_check(Game.tune_mine, "a escolha fica no arquivo")
+	_drop_songs()
+	Sfx.scan()
+	await _swap()
+	_check(Sfx.song.begins_with("res://") and Sfx._music.playing, "com a pasta vazia voltam as do jogo")
+	main.hud.menu.open("musicas")
+	await _shot("musicas_vazia")
+	main.hud.menu.close()
+	DirAccess.remove_absolute(Game.config_path)
+	Game.load_config()
+
+
+func _drop_songs() -> void:
+	for f in DirAccess.get_files_at(Sfx.folder) if DirAccess.dir_exists_absolute(Sfx.folder) else PackedStringArray():
+		DirAccess.remove_absolute(Sfx.folder.path_join(f))
+	DirAccess.remove_absolute(Sfx.folder)
 
 
 ## Constrói as três com B e clique, anda, despacha e confere o apoio.
