@@ -48,9 +48,10 @@ func _ready() -> void:
 	_head = model.find_child("cabeca*", true, false)
 	for n: String in ["perna_e*", "perna_d*"]:
 		_legs.append(model.find_child(n, true, false))
-	for n: String in ["ombro_e*", "ombro_d*"]:
+	# No modelo, que olha para +z, "ombro_d" fica do lado esquerdo da pessoa.
+	for n: String in ["ombro_d*", "ombro_e*"]:
 		_arms.append(model.find_child(n, true, false))
-	_fist = Shape.add(_arms[0], Shape.ball(0.085, 0.0, 10), Shape.mat(Color("f0dfc0")), Vector3(0, -BRACO, 0))
+	_fist = Shape.add(_arms[0], Shape.ball(0.095, 0.0, 10), Shape.mat(Color("f0dfc0")), Vector3(0, -BRACO - 0.08, 0))
 	_jet = Models.put(_body, "jato", Vector3(0, 1.12, 0.2), PI)
 	_flame = Fx.flame()
 	_flame.position = Vector3(0, 0.78, 0.34)

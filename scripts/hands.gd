@@ -17,7 +17,8 @@ const DESLIZA := 0.14           # na picaretada, a mão da frente desce pelo cab
 const PULSO := deg_to_rad(24.0)   # o quanto o pulso dobra; além disso, é o cotovelo que se mexe
 
 const ANTEBRACO := 0.3          # nos bonecos: a manga da primeira pessoa é comprida demais
-const COTOVELO_LONGE := Vector3(0.4, -0.62, -0.12)
+const COTOVELO_LONGE := Vector3(0.46, -0.6, -0.16)
+const AO_CENTRO := Vector3(-0.17, 0.0, -0.1)
 
 var sway := Vector2.ZERO
 var far := false          # true nos bonecos dos outros: luz do mundo e sem encolher a profundidade
@@ -87,6 +88,8 @@ func pose(t: float, hit: float, walk: float, moving: float, delta: float) -> voi
 		now = _mix(now, p.pronta, smoothstep(0.72, 1.0, t))
 	now.origin += Vector3(cos(walk * PI) * 0.007, absf(sin(walk * PI)) * -0.01, 0) * moving + Vector3(sway.x, sway.y, 0) * 0.0006
 	now.origin.y -= _drop * 0.5
+	if far and _arms.size() == 2:   # na câmera a ferramenta fica de lado; no corpo, na frente do peito
+		now.origin += AO_CENTRO
 	transform = now
 	for arm: Node3D in _arms:
 		# O braço sai do modelo reto com a mão: o meio da caixa dele dá a direção.

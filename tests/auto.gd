@@ -781,6 +781,22 @@ func _dolls() -> void:
 		a.pitch = -0.2
 		main.add_child(a)
 		all.append(a)
+	player.set_physics_process(false)
+	for a in all:   # de perto, parado e em três momentos do golpe
+		a.yaw = PI
+		a._body.rotation.y = PI
+		a.set_process(false)
+		for t: float in [-1.0, 0.3, 0.55, 0.8]:
+			for k in 20:
+				a._process(0.02)
+			a._swing = t
+			a._process(0.0001)
+			for eye: Array in [["f", Vector3(0, 1.3, 2.0)], ["d", Vector3(-1.4, 1.9, 1.3)]]:
+				player.camera.look_at_from_position(a.position + eye[1], a.position + Vector3(0, 1.1, 0.2))
+				await _shot("braco_%s_%d_%s" % [a.tool, int(t * 100.0), eye[0]])
+			a._swing = -1.0
+		a.set_process(true)
+	player.set_physics_process(true)
 	_look(Vector3(0, 0.0, 14.6), 0.0, -0.1)
 	for side: Array in [["frente", PI], ["lado", PI / 2.0], ["costas", 0.0]]:
 		for a in all:
