@@ -1,6 +1,8 @@
 class_name Menu
 extends Control
-## Menu do Esc: pausa, ajustes, conquistas e a sala com amigos. Uma página por vez.
+## Tela inicial e menu do Esc: ajustes, conquistas e a sala com amigos. Uma página por vez.
+
+signal begun                 # saiu da tela inicial para o jogo
 
 const ON_OFF := {true: "sim", false: "não"}
 
@@ -8,10 +10,14 @@ var player: Player
 
 var _pages := {}
 var _page := ""
+var _home := "pausa"         # para onde as páginas de dentro voltam
 var _first := {}             # página -> quem recebe o foco
 var _title: Label            # da pausa
-var _friends: Button
-var _feats_button: Button
+var _start: Button
+var _progress: Label
+var _friends: Array[Button] = []         # um na tela inicial, outro na pausa
+var _feats_buttons: Array[Button] = []
+var _leave: Button
 var _quit: Button
 var _wipe: Button
 var _wipe_sure := false
@@ -27,6 +33,7 @@ var _code_typed := ""
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+	_build_title()
 	_build_pause()
 	_build_settings()
 	_build_feats()
@@ -34,20 +41,22 @@ func _ready() -> void:
 	Net.changed.connect(func() -> void:
 		if _page == "amigos":
 			_fill_friends()
-		elif _page == "pausa":
-			_fill_pause())
+		elif _page == _home:
+			_fill_home())
 
 
 func open(page := "pausa") -> void:
 	if _page == "":
-		Game.save()
+		_home = "inicio" if page == "inicio" else "pausa"
+		if _home == "pausa":
+			Game.save()
 		Game.halt(true)
 	_wipe_sure = false
 	for n: String in _pages:
 		_pages[n].visible = n == page
 	_page = page
 	match page:
-		"pausa": _fill_pause()
+		"inicio", "pausa": _fill_home()
 		"conquistas": _fill_feats()
 		"ajustes": _fill_video()
 		"amigos": _fill_friends()
@@ -63,14 +72,14 @@ func close() -> void:
 	Game.halt(false)
 
 
-## Esc: da página de dentro volta para a pausa; da pausa, para o jogo.
+## Esc: da página de dentro volta para a pausa ou a tela inicial; da pausa, para o jogo.
 func back() -> void:
 	if _page == "pausa":
 		close()
-	else:
+	elif _page != "inicio":
 		if _page == "ajustes" or _page == "amigos":
 			Game.save_config()
-		open("pausa")
+		open(_home)
 
 
 func is_open() -> bool:
@@ -83,31 +92,101 @@ func _add_page(id: String, heading: String, width: float) -> VBoxContainer:
 	return made[1]
 
 
+func _build_title() -> void:
+	var page := MarginContainer.new()
+	page.set_anchors_preset(PRESET_FULL_RECT)
+	page.mouse_filter = MOUSE_FILTER_IGNORE
+	page.add_theme_constant_override("margin_left", 96)
+	page.hide()
+	add_child(page)
+	_pages.inicio = page
+	var side := VBoxContainer.new()
+	side.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	side.size_flags_vertical = SIZE_SHRINK_CENTER
+	side.add_theme_constant_override("separation", 32)
+	page.add_child(side)
+	var name_label := Ui.label("Buraco\nSem Fundo", 128, Color.WHITE, 800)
+	name_label.add_theme_constant_override("line_spacing", -84)
+	name_label.add_theme_constant_override("outline_size", 36)
+	name_label.add_theme_color_override("font_outline_color", Ui.INK)
+	side.add_child(name_label)
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	panel.add_theme_stylebox_override("panel", Ui.sticker(Ui.PAPER, 20, 32, 32))
+	side.add_child(panel)
+	var col := VBoxContainer.new()
+	col.custom_minimum_size.x = 440
+	col.add_theme_constant_override("separation", 12)
+	panel.add_child(col)
+	_progress = Ui.label("", 22, Ui.SOFT, 600)
+	col.add_child(_progress)
+	_start = Ui.primary(Ui.button("", _begin))
+	_first.inicio = _start
+	col.add_child(_start)
+	_add_common(col)
+	col.add_child(Ui.button("Sair do jogo", Game.quit))
+	_wipe = Ui.quiet(Ui.button("", _restart))   # apaga tudo: fica discreto
+	col.add_child(_wipe)
+
+
+func _begin() -> void:
+	close()
+	begun.emit()
+	var veil := ColorRect.new()   # disfarça o corte da câmera
+	veil.color = Ui.INK
+	veil.mouse_filter = MOUSE_FILTER_IGNORE
+	veil.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(veil)
+	var tw := create_tween()
+	tw.tween_property(veil, "color:a", 0.0, 0.4)
+	tw.tween_callback(veil.queue_free)
+
+
+## O que a tela inicial e a pausa têm em comum.
+func _add_common(col: VBoxContainer) -> void:
+	_friends.append(Ui.button("", open.bind("amigos")))
+	col.add_child(_friends[-1])
+	_feats_buttons.append(Ui.button("", open.bind("conquistas")))
+	col.add_child(_feats_buttons[-1])
+	col.add_child(Ui.button("Ajustes", open.bind("ajustes")))
+
+
 func _build_pause() -> void:
 	var col := _add_page("pausa", "Jogo pausado", 440)
 	_title = col.get_child(0)
 	var resume := Ui.primary(Ui.button("Continuar", close))
 	_first.pausa = resume
 	col.add_child(resume)
-	_friends = Ui.button("Jogar com amigos", open.bind("amigos"))
-	col.add_child(_friends)
-	_feats_button = Ui.button("", open.bind("conquistas"))
-	col.add_child(_feats_button)
-	col.add_child(Ui.button("Ajustes", open.bind("ajustes")))
+	_add_common(col)
+	_leave = Ui.button("Voltar à tela inicial", _to_title)
+	col.add_child(_leave)
 	_quit = Ui.button("", Game.quit)
 	col.add_child(_quit)
-	_wipe = Ui.quiet(Ui.button("", _restart))   # apaga tudo: fica discreto
-	col.add_child(_wipe)
 
 
-func _fill_pause() -> void:
+func _fill_home() -> void:
 	# Com gente na sala o buraco não para, e o menu não pode dizer que parou.
 	_title.text = "Menu" if Net.on else "Jogo pausado"
-	_friends.text = "Sala com amigos, %d de %d" % [Net.people.size(), Net.MOST] if Net.on else "Jogar com amigos"
-	_feats_button.text = "Conquistas, %d de %d" % [Feats.done.size(), FeatList.TODAS.size()]
+	for b in _friends:
+		b.text = "Sala com amigos, %d de %d" % [Net.people.size(), Net.MOST] if Net.on else "Jogar com amigos"
+	for b in _feats_buttons:
+		b.text = "Conquistas, %d de %d" % [Feats.done.size(), FeatList.TODAS.size()]
+	_leave.visible = not Net.on   # com a sala aberta, sair dela vem antes
 	_quit.text = "Sair do jogo" if Net.guest else "Salvar e sair"
 	_wipe.text = "Começar de novo"
-	_wipe.visible = not Net.on
+	var begun_before := Game.played >= 5.0
+	_wipe.visible = begun_before and not Net.on
+	_start.text = "Continuar cavando" if begun_before else "Começar a cavar"
+	_progress.visible = begun_before
+	_progress.text = "Seu buraco: %s de fundura, %s" % [Game.metros(player.terrain.deepest), Game.reais(Game.money)]
+
+
+func _to_title() -> void:
+	Game.save()
+	Game.save_config()
+	Game.title = true
+	Game.halt(false)
+	Net.reload.call()
 
 
 ## Pede um segundo clique: apaga o buraco inteiro.
@@ -120,7 +199,7 @@ func _restart() -> void:
 	Game.erase_save()
 	Game.save_config()
 	Game.halt(false)
-	get_tree().reload_current_scene()
+	Net.reload.call()
 
 
 # ---------------------------------------------------------------- ajustes

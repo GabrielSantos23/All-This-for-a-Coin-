@@ -138,6 +138,14 @@ func _ready() -> void:
 	Graphics.apply(get_tree(), Game.video)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Net.enter(self)
+	if Game.title and not Net.guest:
+		var opening := Opening.new()
+		opening.player = player
+		opening.awake = [terrain, street]
+		add_child(opening)
+		hud.show_title()
+		hud.menu.begun.connect(opening.finish)
+	Game.title = false
 
 
 ## Quem decide é o dono da sala: um baú só paga uma vez.

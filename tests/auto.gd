@@ -39,9 +39,12 @@ func _ready() -> void:
 	Feats.path = "user://teste_%d_feitos.cfg" % OS.get_process_id()
 	Feats.load_file()
 	Net.reload = _reopen
-	_open()
 	var args := OS.get_cmdline_user_args()
-	if "dono" in args:
+	Game.title = "inicio" in args
+	_open()
+	if "inicio" in args:
+		await _title()
+	elif "dono" in args:
 		await _coop_host()
 	elif "visita" in args:
 		await _coop_guest()
@@ -80,6 +83,67 @@ func _open() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	player = main.player
+
+
+## Tela inicial: jogo novo, páginas de dentro, começar, voltar, continuar e recomeçar.
+func _title() -> void:
+	var menu: Menu = main.hud.menu
+	await _wait(2.5)
+	_check(menu._page == "inicio" and get_tree().paused and not main.hud._root.visible, "o jogo abre na tela inicial, parado")
+	_check(menu._start.has_focus() and menu._start.text == "Começar a cavar" and not menu._wipe.visible and not menu._progress.visible, "sem jogo salvo, só dá para começar")
+	var cars: float = main.find_children("*", "Street", false, false)[0]._cars[0].node.position.x
+	await _shot_if("inicio_novo")
+	_check(cars != main.find_children("*", "Street", false, false)[0]._cars[0].node.position.x, "a rua anda atrás do menu")
+	await _tap(KEY_ESCAPE)
+	_check(menu._page == "inicio", "Esc não sai da tela inicial")
+	for page: String in ["ajustes", "conquistas", "amigos"]:
+		menu.open(page)
+		await _wait(0.1)
+		await _tap(KEY_ESCAPE)
+		_check(menu._page == "inicio" and menu._start.has_focus(), "Esc em %s volta para a tela inicial" % page)
+	_check(not FileAccess.file_exists(Game.save_path), "olhar o menu não cria jogo salvo")
+	await _tap(KEY_ENTER)
+	await _wait(0.6)
+	_check(not get_tree().paused and player.camera.current and player.hands.visible and main.hud._root.visible and not Game.busy, "Enter começa o jogo")
+	Game.money = 1520.0
+	Game.played = 300.0
+	_pit(9.0)
+	player.position = Vector3(0, 0.1, 1.8)
+	Game.refresh()
+	await _wait(1.0)
+	await _tap(KEY_ESCAPE)
+	await _shot_if("pausa")
+	main.hud.menu._leave.pressed.emit()
+	await _wait(2.5)
+	menu = main.hud.menu
+	_check(menu._page == "inicio" and menu._start.text == "Continuar cavando" and menu._wipe.visible and menu._progress.text.ends_with("R$ 1.520"), "voltar ao início salva: %s" % menu._progress.text)
+	await _shot_if("inicio")
+	_rects(menu)
+	var frames := Engine.get_frames_drawn()
+	await _wait(3.0)
+	print("tela inicial: %.0f FPS" % ((Engine.get_frames_drawn() - frames) / 3.0))
+	var before := Game.record
+	Net.host(false)
+	await _wait(1.0)
+	_check(Net.on and menu._page == "inicio" and not player.camera.current and Game.busy and not menu._wipe.visible, "abrir a sala pela tela inicial não sai dela")
+	Net.leave()
+	await _wait(0.5)
+	# Com a sala aberta o jogo anda: caído no poço, o jogador bate o recorde de 10 m.
+	var cash := 1520.0 + (Balance.record_value(Game.record) if Game.record > before else 0.0)
+	_check(get_tree().paused and menu._page == "inicio", "fechar a sala volta a parar o jogo")
+	menu._start.pressed.emit()
+	await _wait(0.5)
+	_check(is_equal_approx(Game.money, cash) and player.camera.current and not get_tree().paused, "continuar abre o buraco salvo")
+	menu.open()
+	menu._leave.pressed.emit()
+	await _wait(1.5)
+	menu = main.hud.menu
+	menu._wipe.pressed.emit()
+	_check(is_equal_approx(Game.money, cash) and menu._wipe_sure, "recomeçar pede um segundo clique")
+	await _shot_if("inicio_apagar")
+	menu._wipe.pressed.emit()
+	await _wait(1.0)
+	_check(Game.money == 0.0 and not get_tree().paused and main.hud.menu._page == "", "recomeçar vai direto para um buraco novo")
 
 
 func _reopen() -> void:

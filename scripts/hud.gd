@@ -170,7 +170,8 @@ func _ready() -> void:
 	_root.add_child(stall)
 	Game.stall_opened.connect(stall.open)
 	menu.player = player
-	_root.add_child(menu)
+	menu.theme = _root.theme
+	add_child(menu)   # fora de _root: na tela inicial só ele aparece
 	_build_ending()
 	Game.shop_opened.connect(shop.open_shop)
 	Game.changed.connect(_refresh)
@@ -197,6 +198,19 @@ func _ready() -> void:
 	finds.discovered.connect(func(i: int) -> void:
 		tell("Descoberta %d de %d: %s" % [Game.found.size(), Texts.ACHADOS.size(), Texts.ACHADOS[i].nome], Texts.ACHADOS[i].fala))
 	_refresh()
+	if not Game.title or Net.guest:
+		_greet()
+
+
+func show_title() -> void:
+	_root.hide()
+	menu.open("inicio")
+	menu.begun.connect(func() -> void:
+		_root.show()
+		_greet())
+
+
+func _greet() -> void:
 	if Net.news != "":
 		say(Net.news, 7.0)
 		Net.news = ""

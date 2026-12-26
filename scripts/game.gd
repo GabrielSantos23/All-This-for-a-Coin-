@@ -26,6 +26,7 @@ var record := 0.0            # última marca de profundidade premiada
 var fuel := 0.0              # litros na mochila a jato
 var fury := 0.0              # s de cavar em dobro, prêmio de baú
 var items := {}              # da loja: id de Balance.USOS -> quantos
+var title := true            # a próxima partida abre na tela inicial
 var busy := false            # há um menu na frente: os controles esperam
 var heard := {}              # fala do vizinho -> já dita
 var played := 0.0            # segundos de jogo

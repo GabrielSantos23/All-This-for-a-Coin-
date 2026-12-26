@@ -22,11 +22,11 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 | Espaço na escada | subir (S desce, A/D solta) |
 | Segurar Espaço no ar | voar, com a mochila a jato e gasolina |
 | Segurar R no buraco | voltar ao quintal perdendo 30% da terra |
-| Esc | menu: jogar com amigos, conquistas, ajustes e gráficos |
+| Esc | pausa: jogar com amigos, conquistas, ajustes e voltar à tela inicial |
 
 ## Jogar com amigos
 
-1. Quem empresta o buraco abre **Esc > Jogar com amigos > Abrir sala** e manda o código de 16 letras.
+1. Quem empresta o buraco abre **Jogar com amigos > Abrir sala**, na tela inicial ou no Esc, e manda o código de 16 letras.
 2. Os outros digitam o código na mesma tela e entram. Cabem 4 pessoas, com a mesma versão do jogo.
 
 - **O código é o endereço de quem abriu**, escrito em letras. Não há servidor nem cadastro, mas quem recebe o código consegue descobrir o IP: mande só para conhecidos.
@@ -51,6 +51,7 @@ Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --pa
 - Sem a esteira, o elevador fica com 30% da carga como frete. Com ela, paga o preço cheio.
 - Montar ou mudar o elevador, a esteira e a broca custa dinheiro toda vez (`Balance.OBRA`).
 - A faixa branca marca os 16 x 16 m que cedem. A mira e um anel no chão dizem antes do golpe: anel inteiro cava; X não cava (fora da faixa, duro demais ou ocupado).
+- A tela inicial mostra o seu quintal salvo, com o jogo parado e só a rua andando (`scripts/opening.gd`). "Começar de novo" fica só nela, longe da pausa.
 - Nos menus só há um item aceso: passar o mouse leva o foco junto, como as setas.
 - A conversa com o vizinho é só visual. Assuntos, tons e reações ficam em `Texts.PAPOS`.
 - Acertar um amigo com a ferramenta o derruba por 2,4 s, e ele fica 2 s sem poder cair de novo. Ele não perde nada. Cada computador simula o boneco mole por conta própria, puxado para a posição real.
@@ -140,6 +141,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 ## Testes
 
 - `tests/run.sh`: controles com teclas reais, máquinas e salvamento
+- `tests/run.sh inicio`: tela inicial, do primeiro jogo ao recomeço
 - `tests/run.sh quintal`: vizinho e conversa, loja, morador, descobertas, estante e ruínas
 - `tests/run.sh final`: da última moeda ao cartão final, e reabrir depois
 - `tests/run.sh novo`: baús, jato, cogumelos, embalo, conquistas, menus, gráficos e código da sala
