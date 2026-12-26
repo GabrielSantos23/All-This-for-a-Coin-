@@ -9,6 +9,7 @@ var player: Player
 var clock := 0.0
 var last_buy := 0.0
 var trips := 0
+var _layer := 1
 var rescues := 0
 var _slow := "lento" in OS.get_cmdline_user_args()
 var _playing := false
@@ -27,6 +28,9 @@ var _last := Vector3.ZERO
 
 func _ready() -> void:
 	_rng.seed = 3
+	for a in OS.get_cmdline_user_args():
+		if a.is_valid_int():   # outro sorteio do robô
+			_rng.seed = int(a)
 	# Nunca toca no jogo salvo de verdade.
 	Game.save_path = "user://teste_%d.save" % OS.get_process_id()
 	Game.erase_save()
@@ -109,10 +113,13 @@ func _physics_process(delta: float) -> void:
 	if not _playing:
 		return
 	clock += delta
-	_release()
+	if _layer < Balance.CAMADAS.size() and main.terrain.deepest >= Balance.CAMADAS[_layer].de:
+		print("%4d s  camada %d" % [clock, Balance.CAMADAS[_layer].de])
+		_layer += 1
 	if player.position.distance_to(_last) > 0.4 or Input.is_action_pressed("dig"):
 		_last = player.position
 		_stuck = 0.0
+	_release()
 	_stuck += delta
 	var under := player.position.y < -0.25
 	_leaving = _leaving + delta if Game.is_full() and not player.riding else 0.0
@@ -170,7 +177,8 @@ func _use_lift(under: bool) -> void:
 	elif not under:
 		_dig(0.0)
 	elif lift._blocked():
-		_walk(Vector3(-1.0, 0, 0.4))
+		if lift._trapped():
+			lift.use()
 	elif lift.in_reach(player.position):
 		_stuck = 0.0   # esperar a cabine não é estar preso
 		if lift.target == 0 and lift.prompt()[1] and not player.riding:
@@ -220,6 +228,8 @@ func _dig(delta: float) -> void:
 		if _idle > 4.0:   # nada ao alcance: cava onde está
 			_spot = player.position + Vector3(0.2, -0.3, 0.3)
 		_spot_time = 1.6
+	if player.position.y < -192.0:   # perto da porta, vai atrás da moeda em vez de cavar por baixo dela
+		_spot = main.finds._coin.position
 	var eye := player.camera.global_position
 	var way := _spot - eye
 	if Vector2(way.x, way.z).length() > 1.5 or way.length() > 2.4:
@@ -388,6 +398,16 @@ func _machines() -> void:
 	await _tap(KEY_E)
 	await _wait(2.0)
 	_check(m.lift.at_bottom() and player.riding == null, "E chama a cabine que ficou lá em cima")
+	m.lift.y = m.lift.bottom + 4.0
+	await _wait(0.2)
+	m.lift.target = -1
+	_look(Vector3(m.lift.column.x, m.lift.bottom + 0.1, m.lift.column.y), 0.0, 0.3)
+	await _wait(1.0)
+	_check(m.lift._blocked(), "a cabine não desce em cima de ninguém")
+	await _tap(KEY_E)
+	await _wait(1.5)
+	_check(m.lift.at_bottom() and player.riding == null and player.position.y > m.lift.y - 0.1, "E embaixo da cabine sobe nela")
+	_look(Vector3(0.0, -7.8, 1.2), PI / 2.0, -0.4)
 	await _tap(KEY_B)
 	_check(m.building == "esteira", "B passa para a esteira")
 	await _click_once()

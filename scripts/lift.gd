@@ -231,8 +231,10 @@ func _can_dispatch() -> bool:
 
 
 func prompt() -> Array:
+	if _trapped():
+		return ["Subir na cabine", true]
 	if target != 0:
-		return ["Saia de baixo do elevador" if _blocked() else "Elevador a caminho", false]
+		return ["Tem gente embaixo do elevador" if _blocked() else "Elevador a caminho", false]
 	if not _cabin_near():
 		return ["Chamar o elevador", true]
 	if _can_dispatch():
@@ -242,7 +244,17 @@ func prompt() -> Array:
 	return ["Subir de elevador", true]
 
 
+## A cabine espera porque você está embaixo dela. Com a mochila cheia não dá para cavar uma saída.
+func _trapped() -> bool:
+	return player.riding == null and _blocked() and player.position.y < y and _over(player.position, HALF + 0.3)
+
+
 func use() -> void:
+	if _trapped():
+		Sfx.play("clique", 0.5)
+		player.riding = self   # termina de descer com você e solta lá embaixo
+		_stood = 0.0
+		return
 	if target != 0 or at_top() and _cabin_near() and bottom >= -1.5:
 		return
 	Sfx.play("clique", 0.5)

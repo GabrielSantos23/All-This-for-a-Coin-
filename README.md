@@ -2,11 +2,11 @@
 
 Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Godot 4.8, GDScript.
 
-**Estado: etapa 5 de 6, com uma expansão.** Quatro ferramentas, seis camadas até 200 m, 30 melhorias, três máquinas, mochila a jato, 15 baús, 26 conquistas, até 4 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante. Faltam o balanceamento fino e o `.exe`.
+**Estado: as 6 etapas prontas, com uma expansão.** Quatro ferramentas, seis camadas até 200 m, 30 melhorias, três máquinas, mochila a jato, 15 baús, 26 conquistas, até 4 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
 
 ## Jogar
 
-`godot --path .`
+Abra `build/BuracoSemFundo.exe` (veja [Exportar](#exportar)) ou rode `godot --path .`.
 
 | Tecla | Ação |
 |---|---|
@@ -46,6 +46,7 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 - O jogo salva a cada 20 s, em cada compra, na pausa e ao sair, em outra thread. Grava só os pontos cavados e mantém uma cópia anterior, usada se o arquivo estragar.
 - A moeda foge quando fica exposta ou quando você chega bem perto, para ninguém passar por ela sem ver.
 - O elevador pende de um pórtico apoiado no gramado e abre o próprio poço, então cavar embaixo não o deixa no ar. Ele acompanha o que for cavado a até 6 m.
+- A cabine não desce em cima de ninguém. Quem está embaixo sobe nela com E: de mochila cheia não dá para cavar uma saída.
 - Com a esteira, E perto da cabine manda a carga para a venda sem você subir, e a cabine volta sozinha.
 - A broca cava embaixo de si e desce junto. Ninguém mais cava no chão que a sustenta. Se estiver a até 6 m do elevador com esteira, ela mesma despacha o que cavou; senão, guarda até 30 t para você buscar.
 - Vetores do GDScript são compartilhados, não copiados: tudo que vai para outra thread leva `duplicate()`.
@@ -69,35 +70,54 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 - Em rede, cada um cava na hora e avisa os outros. Um ponto do terreno só diminui, então a ordem das mensagens não importa e todos chegam ao mesmo buraco. Dinheiro, compras, baús e máquinas quem decide é o dono da sala.
 - Preços: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
 
-## Medidas (RX 6500 XT, 1080p, sem vsync)
+## Exportar
+
+Presets em `export_presets.cfg`, com os modelos de exportação do Godot 4.8 instalados:
+
+- `godot --path . --export-release Windows` cria `build/BuracoSemFundo.exe`, um arquivo só. Sem `--headless`: os shaders são preparados na placa de vídeo.
+- `godot --path . --export-release Teste` cria `build/teste/teste.exe`, com os testes dentro. Ponha ao lado um `override.cfg` com `[application]` e `run/main_scene="res://tests/auto.tscn"` e rode `teste.console.exe -- novo`. Os erros de "save PNG" são esperados: não dá para gravar fotos dentro do executável.
+- O `.exe` não é assinado, então o Windows pode avisar que não conhece o autor.
+
+## Medidas (executável, RX 6500 XT, 1080p, sem vsync)
 
 | O quê | Resultado |
 |---|---|
-| Quintal parado | 396 FPS |
-| Britadeira na terra, 10 s | 307 FPS, pior quadro 11,2 ms |
-| Britadeira e as três máquinas nas cavernas, 14 s | 317 FPS, pior quadro 15,0 ms |
-| Beirada do magma, 5 s | 463 FPS, pior quadro 10,2 ms |
-| Salvar (thread principal) | 0,08 ms |
-| Refazer um bloco (outra thread, golpe de 1,5 m) | média 2,3 ms, máximo 7,4 ms |
-| Aplicar as malhas (thread principal) | média 1,8 ms, máximo 4,9 ms |
-| Golpe até aparecer na tela | média 4,5 ms, máximo 17 ms |
+| Quintal parado | 404 FPS |
+| Britadeira na terra, 10 s | 318 FPS, pior quadro 9,9 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 350 FPS, pior quadro 9,7 ms |
+| Beirada do magma, 5 s | 475 FPS, pior quadro 6,8 ms |
+| Refazer um bloco (outra thread) | máximo 4,5 ms |
+| Aplicar as malhas (thread principal) | máximo 3,7 ms |
+| Abrir até ver o jogo | cerca de 3 s |
+| Fechar, já salvo | 0,3 s |
+
+Um quadro de 60 FPS dura 16,7 ms: nenhum passou disso.
 
 ## Ritmo simulado
 
-Robô rápido, sem hesitar. O lento cava metade do tempo e demora mais na loja. Uma pessoa deve ficar perto do lento ou acima dele.
+Seis partidas inteiras de um robô, com sorteios diferentes: três sem hesitar (rápido) e três cavando metade do tempo e demorando mais na loja (lento). Uma pessoa deve ficar perto do lento ou acima dele. Medianas:
 
-| Compra | Rápido | Lento |
+| Marco | Rápido | Lento |
 |---|---|---|
-| Pá | 12 s | 23 s |
-| Picareta | 1 min 42 s | 2 min 20 s |
-| Elevador | 3 min 24 s | 4 min 13 s |
-| Esteira | 6 min 29 s | 8 min 16 s |
-| Mochila a jato | 7 min 28 s | 9 min 36 s |
-| Britadeira | 7 min 51 s | 10 min 8 s |
-| Broca automática | 10 min 46 s | 12 min 32 s |
-| Última moeda, 195,8 m | 16 min 34 s | cerca de 18 min |
+| Pá | 12 s | 15 s |
+| Picareta | 1 min 46 s | 2 min 20 s |
+| Elevador | 3 min 10 s | 4 min 16 s |
+| Pedra, 15 m | 4 min 17 s | 5 min 48 s |
+| Esteira | 6 min 8 s | 7 min 49 s |
+| Mochila a jato | 7 min 1 s | 9 min 6 s |
+| Britadeira | 7 min 29 s | 9 min 37 s |
+| Cavernas, 45 m | 8 min 21 s | 10 min 24 s |
+| Broca automática | 9 min 44 s | 12 min 6 s |
+| Geleira, 80 m | 10 min 35 s | 12 min 48 s |
+| Selva, 120 m | 12 min 22 s | 14 min 48 s |
+| Cidade perdida, 160 m | 13 min 46 s | 16 min 28 s |
+| Última moeda, 195,8 m | 14 min 50 s | 19 min 45 s |
 
-Uma rodada de cada. A maior espera entre compras foi de 91 s no rápido e 88 s no lento; a meta é 90 s. O robô não usa o jato e às vezes se enrosca na escada e precisa de resgate (7 vezes no rápido). Rever na etapa 6.
+- A meta é uma compra a cada 30 a 90 s. Das 180 compras, 179 vieram em até 90 s; a exceção levou 134 s, depois de dois resgates seguidos do robô.
+- Nos primeiros 3 minutos as compras vêm mais rápido que a meta, a cada 10 a 30 s. Ficou assim de propósito: é o que segura quem acabou de começar.
+- O robô não usa o jato e às vezes se enrosca (17 resgates nas seis partidas).
+
+Para repetir: `tests/run.sh ritmo [lento] 1 > r1.txt` (o número é o sorteio) e `python tests/ritmo.py r1.txt r2.txt ...`.
 
 ## Modelos
 
@@ -120,7 +140,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh bonecos`: os bonecos com cada ferramenta
 - `tests/run.sh maos [ferramenta]`: o golpe de cada ferramenta em 12 quadros
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
-- `tests/run.sh ritmo [lento]`: tempo até cada compra
+- `tests/run.sh ritmo [lento] [sorteio]`: tempo até cada compra; `tests/ritmo.py` resume várias rodadas
 - `tests/run.sh fps`: desempenho; rode sozinho
 - `godot --headless --path . --script res://tests/medir.gd`: custo de cavar e checagem da malha
 

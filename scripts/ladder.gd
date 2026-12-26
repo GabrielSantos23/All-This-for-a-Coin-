@@ -64,7 +64,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func touches(p: Vector3) -> bool:
-	return Vector2(p.x - AT.x, p.z - AT.z).length() < 0.95 and p.y > bottom - 0.6 and p.y < 0.6 and bottom < -0.6
+	return Vector2(p.x - AT.x, p.z - AT.z).length() < 0.95 and p.y > bottom - 0.8 and p.y < 0.6 and bottom < -0.3
 
 
 func _redraw() -> void:

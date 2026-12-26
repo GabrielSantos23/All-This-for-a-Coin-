@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Uso: tests/run.sh [quintal | final | novo | coop [janela] | fotos | maos [ferramenta] | ritmo [lento] | fps]. Sem argumento: controles, máquinas e jogo salvo. Para no primeiro erro de script.
+# Uso: tests/run.sh [quintal | final | novo | coop [janela] | fotos | maos [ferramenta] | ritmo [lento] [sorteio] | fps]. Sem argumento: controles, máquinas e jogo salvo. Para no primeiro erro de script.
 cd "$(dirname "$0")/.." || exit 1
 play() {
 	log=$(mktemp)
-	timeout 100 godot $opts --path . res://tests/auto.tscn -- "$@" >"$log" 2>&1 &
+	timeout ${limit:-100} godot $opts --path . res://tests/auto.tscn -- "$@" >"$log" 2>&1 &
 	pid=$!
 	while kill -0 $pid 2>/dev/null; do
 		grep -q "SCRIPT ERROR" "$log" && kill $pid
