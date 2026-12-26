@@ -36,11 +36,14 @@ func _ready() -> void:
 		await _pace()
 	elif "fps" in args:
 		await _fps()
+	elif "quintal" in args:
+		await _yard()
+	elif "fotos" in args:
+		await _photos()
 	else:
 		await _controls()
 		await _machines()
 		await _saving()
-		await _photos()
 	_release()
 	Game.world = Callable()
 	Game.erase_save()
@@ -368,6 +371,45 @@ func _machines() -> void:
 	m.drill.set_physics_process(false)   # parada, para comparar o jogo salvo
 
 
+## Vizinho, estante, descobertas e o que acontece com quem perde o chão.
+func _yard() -> void:
+	_pit(8.0)
+	_look(Vector3(-13.0, 0.1, -6.0), PI / 2.0, 0.0)
+	await _wait(3.0)
+	_check(Game.heard.size() > 0 and main.hud._card.visible, "o vizinho comenta sozinho: %s" % main.hud._card_text.text)
+	await _wait(4.0)
+	main.hud._card.hide()
+	await _tap(KEY_E)
+	_check(main.hud._card.visible, "E conversa com o vizinho")
+	var spot: Vector3 = Texts.ACHADOS[1].lugar
+	main.terrain.dig(spot, 1.6, 50.0)
+	_look(spot + Vector3(0.6, -0.8, 0.6), 0.0, 0.0)
+	await _wait(0.4)
+	_check(Game.found.has(1), "a descoberta vem para a mão")
+	await _shot("descoberta")
+	_look(Vector3(-6.4, 0.1, -7.6), 0.0, 0.0)
+	await _wait(0.4)
+	_check(player.near == main.shelf and main.shelf._shown.has(1), "a estante mostra: %s" % main.shelf.prompt()[0])
+	Game.save()
+	await _reopen()
+	_check(Game.found.has(1) and not Game.heard.is_empty() and main.shelf._shown.has(1) and not main.finds._wonders.has(1), "descoberta e conversas voltam ao abrir")
+	# Morador: ninguém cava o chão dele nem monta máquina em cima.
+	var h: Vector3 = main.decor.home
+	_check(main.terrain.dig(h + Vector3.DOWN * 0.6, 0.8, 9.0).is_empty(), "ninguém cava o chão do morador")
+	_check(main.machines._blocked("broca", h) != "", "máquina em cima da casa: %s" % main.machines._blocked("broca", h))
+	player.light.visible = false
+	_look(main.decor.resident.global_position + main.decor.resident.global_basis * Vector3(0, 0.1, 2.2), main.decor.resident.rotation.y, 0.0)
+	await _wait(0.5)
+	await _tap(KEY_E)
+	_check(player.near == main.decor.resident and main.hud._card_who.text == "Morador", "o morador responde: %s" % main.hud._card_text.text)
+	var ruin: Node3D = main.decor._props[0].node
+	var high := ruin.position.y
+	for i in 6:
+		main.terrain.dig(ruin.position + Vector3(0, -i * 0.5, 0), 1.6, 50.0)
+	await _wait(2.0)
+	_check(ruin.position.y < high - 1.0 and main.decor.floating() == 0, "ruína sem chão cai %.1f m e nada flutua" % (high - ruin.position.y))
+
+
 func _click_once() -> void:
 	_click(true)
 	await _wait(0.1)
@@ -435,6 +477,23 @@ func _look(at: Vector3, yaw: float, pitch: float) -> void:
 	player.pitch = pitch
 
 
+## Foto a 2,2 m do primeiro ponto que tiver vista livre.
+func _portrait(n: String, spots: Array) -> void:
+	player.set_physics_process(false)
+	for at: Vector3 in spots:
+		for i in 8:
+			var way := Vector3(sin(i * PI / 4.0), 0.25, cos(i * PI / 4.0))
+			if range(3, 12).all(func(k: int) -> bool: return main.terrain.sample(at + way * k * 0.25) < 90.0):
+				_look(at + way * 2.2 - Vector3.UP * Balance.JOGADOR.olhos, i * PI / 4.0, -0.2)
+				player._view(0.016)
+				await _wait(0.6)
+				await _shot(n)
+				player.set_physics_process(true)
+				return
+	player.set_physics_process(true)
+	print("sem vista livre para ", n)
+
+
 func _shot(n: String) -> void:
 	DirAccess.make_dir_recursive_absolute("res://tests/shots")
 	await RenderingServer.frame_post_draw
@@ -442,8 +501,15 @@ func _shot(n: String) -> void:
 
 
 func _photos() -> void:
-	_release()
-	await _wait(1.0)
+	Game.owned = {"pa": true, "elevador": true, "esteira": true, "broca": true}
+	Game.tool = "pa"
+	Game.refresh()
+	_pit(8.0)
+	main.machines.place("elevador", Vector3(2.4, -7.0, 1.0))
+	main.machines.place("esteira", Vector3.ZERO)
+	main.machines.place("broca", Vector3(-2.4, -7.0, 1.6))
+	main.machines.belt.send({"mochila": {"terra": 10.0}, "tralhas": {}})
+	await _wait(2.0)
 	_look(Vector3(0.6, -6.9, 2.0), 0.3, -0.5)
 	Input.action_press("dig")
 	await _wait(0.36)
@@ -465,6 +531,19 @@ func _photos() -> void:
 	_look(Vector3(0, 0.1, -9.0), PI, -0.3)
 	await _wait(0.6)
 	await _shot("casa")
+	for i in 6:
+		Game.found[i] = true
+	Game.changed.emit()
+	_look(Vector3(-6.4, 0.1, -7.6), 0.0, -0.1)
+	await _wait(0.8)
+	await _shot("estante")
+	_look(Vector3(-13.6, 0.1, -5.2), PI / 2.0 + 0.25, 0.1)
+	await _wait(1.5)
+	await _tap(KEY_E)
+	await _wait(0.4)
+	await _shot("vizinho")
+	_rects(main.hud._root)
+	Game.found = {}
 	# Árvore no meio da partida.
 	Game.money = 1000.0
 	Game.layer = 1
@@ -475,11 +554,15 @@ func _photos() -> void:
 	await _shot("arvore")
 	_rects(main.hud.shop)
 	main.hud.shop.close_shop()
+	for w: Node3D in main.finds._wonders.values():
+		w.queue_free()
+	main.finds._wonders.clear()
 	# Uma foto por camada, com o poço até lá.
 	_pit(100.0)
 	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true}
 	Game.layer = 3
-	for p: Array in [["pedra", 30.0, "picareta"], ["caverna", 62.0, "britadeira"], ["cidade", 100.0, "britadeira"]]:
+	main.hud._card.hide()
+	for p: Array in [["pedra", 30.0, "picareta"], ["caverna", 68.0, "britadeira"], ["cidade", 100.0, "britadeira"]]:
 		Game.tool = p[2]
 		Game.refresh()
 		player.light.visible = true
@@ -489,6 +572,23 @@ func _photos() -> void:
 		await _shot(p[0])
 		print("%s: em %s" % [p[0], player.position])
 	Input.action_release("dig")
+	await _portrait("cogumelo", main.finds._items.filter(func(it: Dictionary) -> bool: return it.kind == "cogumelo").map(func(it: Dictionary) -> Vector3: return it.node.position + Vector3.UP * 0.4))
+	var gems: Array = []
+	for slice in range(12, 19):
+		for o: Array in main.decor._ores.get(slice, []):
+			if o[0].mesh.resource_name.begins_with("cristal") and main.terrain.sample(o[2]) < 170.0:
+				gems.append(o[2])
+	print("cristais expostos: ", gems.size())
+	await _portrait("cristal", gems)
+	var h: Vector3 = main.decor.home
+	_look(h + Vector3(-1.6, 0.3, 6.0), -0.25, -0.02)
+	await _wait(1.0)
+	await _shot("cidade_larga")
+	_look(main.decor.resident.global_position + main.decor.resident.global_basis * Vector3(0.2, 0.2, 2.6), main.decor.resident.rotation.y, 0.0)
+	await _wait(0.6)
+	await _tap(KEY_E)
+	await _wait(0.5)
+	await _shot("morador")
 	player.light.visible = false
 	await _wait(0.8)
 	await _shot("sem_lanterna")

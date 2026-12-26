@@ -1,15 +1,8 @@
 class_name Shape
-## Formas simples para a etapa 1. Os modelos do Blender entram na etapa 4.
+## Formas simples e colisões. O que tem forma de verdade vem do Blender, por Models.
 
-static func mat(color: Color, metal := 0.0, near := false) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.metallic = metal
-	m.roughness = 0.4 if metal > 0.0 else 0.9
-	if near:   # mãos e ferramentas: encolhe a profundidade para não atravessar paredes
-		m.use_z_clip_scale = true
-		m.z_clip_scale = 0.15
-	return m
+static func mat(color: Color) -> StandardMaterial3D:
+	return Models.toon(color)
 
 
 static func add(parent: Node3D, mesh: PrimitiveMesh, material: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:

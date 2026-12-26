@@ -5,29 +5,29 @@ extends Node3D
 var kind := "venda"
 
 
-static func make(parent: Node3D, k: String, title: String, at: Vector3, awning: Color) -> Station:
+static func make(parent: Node3D, k: String, title: String, at: Vector3) -> Station:
 	var s := Station.new()
 	s.kind = k
 	parent.add_child(s)
 	s.position = at
-	var wood := Shape.mat(Color(0.55, 0.37, 0.21))
-	Shape.add(s, Shape.box(Vector3(2.2, 0.9, 0.7)), wood, Vector3(0, 0.45, -0.7))
-	Shape.solid(s, Vector3(2.2, 1.4, 0.7), Vector3(0, 0.7, -0.7))
-	for x: float in [-1.05, 1.05]:
-		Shape.add(s, Shape.box(Vector3(0.08, 2.3, 0.08)), wood, Vector3(x, 1.15, -0.98))
-	for i in 6:   # toldo listrado
-		Shape.add(s, Shape.box(Vector3(0.4, 0.06, 1.2)), Shape.mat(awning if i % 2 == 0 else Color(0.95, 0.92, 0.85)), Vector3(-1.0 + i * 0.4, 2.3, -0.6), Vector3(0.22, 0, 0))
-	var plate := Label3D.new()
-	plate.text = title
-	plate.font = Ui.font(800)
-	plate.font_size = 96
-	plate.pixel_size = 0.0035
-	plate.modulate = Color(0.97, 0.93, 0.84)
-	plate.outline_modulate = Ui.INK
-	plate.outline_size = 24
-	plate.position = Vector3(0, 0.5, -0.33)
-	s.add_child(plate)
+	Models.put(s, k, Vector3.ZERO)
+	Shape.solid(s, Vector3(2.4, 1.4, 0.8), Vector3(0, 0.7, -0.7))
+	plate(s, title, Vector3(0, 0.44, -0.29) if k == "venda" else Vector3(0, 2.5, -1.06), 0.0035)
 	return s
+
+
+static func plate(parent: Node3D, text: String, at: Vector3, size: float) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = Ui.font(800)
+	l.font_size = 96
+	l.pixel_size = size
+	l.modulate = Color(1.0, 0.96, 0.85)
+	l.outline_modulate = Ui.INK
+	l.outline_size = 28
+	l.position = at
+	parent.add_child(l)
+	return l
 
 
 func center(_p: Vector3) -> Vector3:

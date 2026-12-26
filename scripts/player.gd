@@ -49,6 +49,11 @@ func _ready() -> void:
 	camera.far = 220
 	add_child(camera)
 	camera.add_child(hands)
+	var ink := Shape.add(camera, QuadMesh.new(), ShaderMaterial.new(), Vector3(0, 0, -1))
+	(ink.mesh.surface_get_material(0) as ShaderMaterial).shader = load("res://shaders/ink.gdshader")
+	(ink.mesh.surface_get_material(0) as ShaderMaterial).render_priority = -100   # antes da poeira
+	ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ink.extra_cull_margin = 16000.0
 	light.position = Vector3(-0.25, 0.1, 0.1)
 	light.light_color = Color(1.0, 0.93, 0.8)
 	light.spot_attenuation = 0.7

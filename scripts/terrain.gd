@@ -8,15 +8,16 @@ const NX := Mesher.NX
 const LAYER := Mesher.LAYER
 const NY := 242
 const CELL := 0.5
+const APPLY_MS := 3.0                # tempo por quadro para entregar malhas novas
 const TOP := 0.75                    # altura do primeiro ponto; a superfície fica em y = 0
 const BLOCKS := Vector3i(4, 31, 4)
 const CELL_LITERS := CELL * CELL * CELL
 const KINDS := ["terra", "argila", "pedra", "carvão", "cobre", "rocha", "ferro", "cristal", "calcário", "ladrilho", "ouro"]
 ## Alfa menor que 1 faz o material brilhar.
 const COLORS := [
-	Color(0.54, 0.36, 0.22), Color(0.72, 0.42, 0.25), Color(0.48, 0.52, 0.6), Color(0.17, 0.17, 0.2), Color(0.86, 0.47, 0.24),
-	Color(0.44, 0.36, 0.56), Color(0.66, 0.36, 0.3), Color(0.35, 0.9, 0.95, 0.55), Color(0.68, 0.62, 0.46), Color(0.3, 0.52, 0.5),
-	Color(1.0, 0.78, 0.22, 0.8)]
+	Color(0.66, 0.4, 0.22), Color(0.88, 0.48, 0.26), Color(0.5, 0.57, 0.74), Color(0.2, 0.19, 0.3), Color(1.0, 0.53, 0.26),
+	Color(0.5, 0.39, 0.7), Color(0.82, 0.38, 0.3), Color(0.35, 0.9, 0.98, 0.55), Color(0.84, 0.74, 0.5), Color(0.25, 0.63, 0.6),
+	Color(1.0, 0.8, 0.2, 0.8)]
 ## Salões da cidade perdida: teto e chão, em metros.
 const HALLS := [Vector2(-83.0, -91.0), Vector2(-95.0, -104.0), Vector2(-108.0, -116.0)]
 
@@ -112,8 +113,10 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if _group >= 0 and WorkerThreadPool.is_group_task_completed(_group):
-		_apply()
-	if _group < 0 and not _dirty.is_empty():
+		_collect()
+	if _group < 0 and not _results.is_empty():
+		_apply(APPLY_MS)
+	if _group < 0 and _results.is_empty() and not _dirty.is_empty():
 		_start()
 
 
@@ -125,10 +128,12 @@ func _exit_tree() -> void:
 
 ## Refaz tudo que está pendente antes de voltar. Só para o carregamento e testes.
 func flush() -> void:
-	while _group >= 0 or not _dirty.is_empty():
-		if _group < 0:
+	while _group >= 0 or not _results.is_empty() or not _dirty.is_empty():
+		if _group < 0 and _results.is_empty():
 			_start()
-		_apply()
+		if _group >= 0:
+			_collect()
+		_apply(INF)
 
 
 func _start() -> void:
@@ -147,16 +152,22 @@ func _start() -> void:
 		_results[i] = r, _batch.size(), -1, true)
 
 
-func _apply() -> void:
+func _collect() -> void:
 	WorkerThreadPool.wait_for_group_task_completion(_group)
 	_group = -1
+
+
+## Entrega as malhas prontas; as que passarem de `budget` ms ficam para o próximo quadro.
+func _apply(budget: float) -> void:
 	var t := Time.get_ticks_usec()
-	for r in _results:
+	while not _results.is_empty() and (Time.get_ticks_usec() - t) / 1000.0 < budget:
+		var r: Dictionary = _results.pop_back()
 		if stats:
 			stats.build_ms.append(r.ms)
 		_apply_block(r)
 	if stats:
 		stats.apply_ms.append((Time.get_ticks_usec() - t) / 1000.0)
+	if stats and _results.is_empty():
 		stats.wait_ms.append((Time.get_ticks_usec() - _asked) / 1000.0)
 
 

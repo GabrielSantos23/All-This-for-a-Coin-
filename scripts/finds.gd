@@ -3,6 +3,9 @@ extends Node3D
 ## Tralhas enterradas e a moeda.
 
 signal coin_fell(depth: float)
+signal discovered(id: int)
+
+const SENSE := 7.0            # m para a ferramenta tremer perto de uma descoberta
 
 var terrain: Terrain
 var player: Player
@@ -12,6 +15,8 @@ var done := false
 
 var _items: Array[Dictionary] = []
 var _flying: Array[Dictionary] = []
+var _wonders := {}             # descoberta ainda enterrada -> Node3D
+var _sensed := {}
 var _coin := Node3D.new()
 var _coin_busy := false
 var _frame := 0
@@ -46,63 +51,29 @@ func _ready() -> void:
 			n.position = at
 			n.rotation = turn
 			_items.append({"node": n, "kind": kind, "id": id})
-	var gold := Shape.mat(Color(1.0, 0.78, 0.2), 0.9)
-	gold.emission_enabled = true
-	gold.emission = Color(0.6, 0.38, 0.05)
-	Shape.add(_coin, Shape.rod(0.11, 0.11, 0.025, 16), gold, Vector3.ZERO)
+	Models.put(_coin, "moeda", Vector3.ZERO)
 	add_child(_coin)
 	_place_coin()
+	for i in Texts.ACHADOS.size():
+		if not Game.found.has(i):
+			_wonders[i] = Models.put(self, "achado%d" % (i + 1), Texts.ACHADOS[i].lugar, i * 1.3, 1.3)
 
 
 func _model(kind: String, id: int) -> Node3D:
-	var n := Node3D.new()
-	match kind:
-		"minhoca":
-			for i in 4:
-				Shape.add(n, Shape.ball(0.035, 0.08, 6), Shape.mat(Color(0.87, 0.45, 0.47)), Vector3(i * 0.05 - 0.075, sin(i * 1.6) * 0.025, 0), Vector3(0, 0, PI / 2.0))
-		"latinha":
-			Shape.add(n, Shape.rod(0.07, 0.07, 0.2, 10), Shape.mat(Color(0.8, 0.2, 0.16), 0.5), Vector3.ZERO)
-			Shape.add(n, Shape.rod(0.066, 0.066, 0.212, 10), Shape.mat(Color(0.8, 0.82, 0.85), 0.8), Vector3.ZERO)
-		"garrafa":
-			Shape.add(n, Shape.rod(0.065, 0.06, 0.2, 9), Shape.mat(Color(0.2, 0.55, 0.36)), Vector3.ZERO)
-			Shape.add(n, Shape.rod(0.03, 0.025, 0.14, 8), Shape.mat(Color(0.2, 0.55, 0.36)), Vector3(0, 0.16, 0))
-		"trilobita":
-			var bone := Shape.mat(Color(0.8, 0.74, 0.6))
-			for i in 5:
-				Shape.add(n, Shape.box(Vector3(0.2 - i * 0.026, 0.05, 0.05)), bone, Vector3(0, 0, i * 0.055 - 0.1))
-			Shape.add(n, Shape.ball(0.11, 0.09), bone, Vector3(0, 0, -0.14))
-		"geodo":
-			Shape.add(n, Shape.ball(0.16, 0.0, 7), Shape.mat(Color(0.4, 0.36, 0.42)), Vector3.ZERO)
-			for i in 5:
-				var a := i * TAU / 5.0
-				Shape.add(n, Shape.rod(0.035, 0.0, 0.16, 5), _glow(Color(0.7, 0.4, 0.95), 0.8), Vector3(cos(a) * 0.06, 0.15, sin(a) * 0.06), Vector3(sin(a) * 0.4, 0, -cos(a) * 0.4))
-		"cogumelo":
-			var tall := 0.35 + (id % 5) * 0.12
-			var hue := Color(0.25, 0.9, 0.75) if id % 3 else Color(0.55, 0.5, 1.0)
-			Shape.add(n, Shape.rod(0.07, 0.045, tall, 7), Shape.mat(Color(0.85, 0.85, 0.75)), Vector3(0, tall * 0.5, 0))
-			Shape.add(n, Shape.ball(0.24, 0.24, 9), _glow(hue, 1.6), Vector3(0, tall, 0))
-			var lamp := OmniLight3D.new()
-			lamp.light_color = hue
-			lamp.light_energy = 1.6
-			lamp.omni_range = 6.0
-			lamp.distance_fade_enabled = true
-			lamp.distance_fade_begin = 25.0
-			lamp.position.y = tall + 0.4
-			n.add_child(lamp)
-		"relíquia":
-			var gold := _glow(Color(0.95, 0.72, 0.25), 0.25)
-			Shape.add(n, Shape.rod(0.05, 0.12, 0.14, 8), gold, Vector3(0, 0.07, 0))
-			Shape.add(n, Shape.rod(0.12, 0.07, 0.1, 8), gold, Vector3(0, 0.19, 0))
-			Shape.add(n, Shape.ball(0.045), _glow(Color(0.2, 0.8, 0.7), 1.0), Vector3(0, 0.27, 0))
+	if kind != "cogumelo":
+		return Models.make("reliquia" if kind == "relíquia" else kind)
+	var green := id % 3 > 0
+	var n := Models.make("cogumelo1" if green else "cogumelo2")
+	n.scale = Vector3.ONE * (0.9 + (id % 5) * 0.22)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(0.25, 0.95, 0.75) if green else Color(0.6, 0.5, 1.0)
+	lamp.light_energy = 1.8
+	lamp.omni_range = 6.5
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 25.0
+	lamp.position.y = 1.0
+	n.add_child(lamp)
 	return n
-
-
-func _glow(color: Color, energy: float) -> StandardMaterial3D:
-	var m := Shape.mat(color)
-	m.emission_enabled = true
-	m.emission = color
-	m.emission_energy_multiplier = energy
-	return m
 
 
 ## O que está voando até o jogador já saiu do chão: o jogo salvo conta como recolhido.
@@ -132,11 +103,15 @@ func _process(delta: float) -> void:
 			continue
 		var it := _items[i]
 		var at: Vector3 = it.node.position
+		var under := Vector3(0, -0.3, 0) if it.kind == "cogumelo" else Vector3.ZERO
+		var open := terrain.sample(at + under) < 110.0
 		if at.distance_to(player.position) > 5.0:
+			if open:   # uma máquina cavou em volta: cai até o chão em vez de flutuar
+				it.node.position.y = terrain.floor_below(at.x, at.z, at.y)
+				it.loose = true
 			continue
 		# Enterrada: solta quando a terra em volta some. Cogumelo: quando some o chão dele.
-		var under := Vector3(0, -0.3, 0) if it.kind == "cogumelo" else Vector3.ZERO
-		if terrain.sample(at + under) < 110.0:
+		if open or it.has("loose"):
 			_items.remove_at(i)
 			taken[it.id] = true
 			_flying.append({"node": it.node, "kind": it.kind, "from": it.node.position, "t": 0.0})
@@ -156,6 +131,7 @@ func _process(delta: float) -> void:
 			Game.add_trinket(f.kind)
 			Sfx.play("item", 0.5, 1.2)
 			player.said.emit("%s: vale %s" % [Balance.TRALHAS[f.kind].nome, Game.reais(Game.trinket_price(f.kind) * Game.mult("preco"))], 2.0)
+	_look_for_wonders()
 	# Exposta, ou tão perto que você passaria ao lado sem ver.
 	var gap := _coin.position.distance_to(player.position + Vector3.UP * 0.8)
 	if not _coin_busy and (gap < 1.7 or gap < 4.5 and terrain.sample(_coin.position) < 110.0):
@@ -183,3 +159,41 @@ func _drop_coin() -> void:
 		Sfx.play("moeda", 0.25, 0.7)
 		coin_fell.emit(coin_depth())
 		Game.changed.emit())
+
+
+func _look_for_wonders() -> void:
+	for i: int in _wonders:
+		var n: Node3D = _wonders[i]
+		var gap := n.position.distance_to(player.position + Vector3.UP * 0.8)
+		if gap < SENSE and not _sensed.has(i):
+			_sensed[i] = true
+			player.said.emit("Sua ferramenta tremeu. Tem algo esquisito a %s" % Game.metros(-n.position.y), 5.0)
+			Sfx.play("moeda", 0.3, 0.5)
+		var open := terrain.sample(n.position) < 110.0
+		if gap < 2.2 or gap < 4.5 and open:
+			_wonders.erase(i)
+			_present(i, n)
+			return
+		if open and _frame % 10 == 0:
+			n.position.y = terrain.floor_below(n.position.x, n.position.z, n.position.y)
+
+
+## Vem até a frente dos olhos, gira para ser admirada e vai para a estante.
+func _present(i: int, n: Node3D) -> void:
+	Game.found[i] = true
+	Game.changed.emit()
+	Game.save()
+	discovered.emit(i)
+	Sfx.play("compra", 0.6, 1.25)
+	n.reparent(player.camera)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.9, 0.65)
+	lamp.omni_range = 2.5
+	lamp.light_energy = 0.9
+	lamp.position = Vector3(0.3, 0.7, 0.7)
+	n.add_child(lamp)
+	var tw := create_tween()
+	tw.tween_property(n, "position", Vector3(0, -0.28, -1.45), 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(n, "rotation", Vector3(0.15, TAU * 1.5, 0), 3.2).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(n, "scale", Vector3.ONE * 0.01, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(n.queue_free)

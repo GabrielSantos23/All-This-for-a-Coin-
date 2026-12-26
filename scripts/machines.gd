@@ -4,6 +4,7 @@ extends Node3D
 
 signal said(text: String, seconds: float)
 
+const CLEAR := 3.2          # m entre uma máquina e a casa do morador
 const ORDER := ["elevador", "esteira", "broca"]
 
 var terrain: Terrain
@@ -13,6 +14,7 @@ var belt: Belt
 var drill: Drill
 
 var building := ""          # máquina sendo posicionada; "" = nenhuma
+var home := Vector3.INF      # casa do morador: ninguém passa obra em cima
 var hint := ""              # por que não dá para colocar; "" = dá
 var _spot := Vector3.ZERO
 var _ghost: Node3D
@@ -32,6 +34,10 @@ func _ghost_mat(color: Color) -> StandardMaterial3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return m
+
+
+func clear_of(at: Vector3) -> bool:
+	return not (lift and lift.column.distance_to(Vector2(at.x, at.z)) < CLEAR or drill and Vector2(drill.position.x - at.x, drill.position.z - at.z).length() < CLEAR)
 
 
 func built(id: String) -> bool:
@@ -126,6 +132,8 @@ func _blocked(id: String, at: Vector3) -> String:
 		var there := Vector2(drill.position.x, drill.position.z) if id == "elevador" else lift.column
 		if there.distance_to(Vector2(at.x, at.z)) < 2.9:
 			return "Muito perto %s" % ("da broca" if id == "elevador" else "do elevador")
+	if Vector2(home.x - at.x, home.z - at.z).length() < CLEAR:
+		return "Tem gente morando aí embaixo"
 	if id == "broca" and Vector2(player.position.x - at.x, player.position.z - at.z).length() < 1.3:
 		return "Dê um passo para trás"
 	return ""

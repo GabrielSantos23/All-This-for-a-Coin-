@@ -22,20 +22,15 @@ var _goal := 0.0
 var _wait := 0.0
 var _cabin := AnimatableBody3D.new()
 var _cable := MeshInstance3D.new()
-var _load_mesh: MeshInstance3D
+var _load_mesh: Node3D
 var _motor := Sfx.loop_3d("motor")
 
 
 func _ready() -> void:
-	var steel := Shape.mat(Color(0.86, 0.55, 0.16))
-	var dark := Shape.mat(Color(0.24, 0.24, 0.28))
 	_cabin.sync_to_physics = false
 	add_child(_cabin)
-	Shape.add(_cabin, Shape.box(Vector3(HALF * 2.0, 0.12, HALF * 2.0)), dark, Vector3(0, -0.06, 0))
-	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		Shape.add(_cabin, Shape.box(Vector3(0.07, 2.1, 0.07)), steel, Vector3(c.x * 0.8, 1.05, c.y * 0.8))
-	Shape.add(_cabin, Shape.box(Vector3(1.75, 0.08, 1.75)), steel, Vector3(0, 2.14, 0))
-	_load_mesh = Shape.add(_cabin, Shape.ball(0.62, 0.8, 7), Shape.mat(Terrain.COLORS[0]), Vector3(0, 0.1, 0))
+	Models.put(_cabin, "cabine", Vector3.ZERO)
+	_load_mesh = Models.put(_cabin, "carga", Vector3.ZERO)
 	_load_mesh.hide()
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -44,35 +39,40 @@ func _ready() -> void:
 	shape.position.y = -0.06
 	_cabin.add_child(shape)
 	var lamp := OmniLight3D.new()
-	lamp.position.y = 1.95
+	lamp.position.y = 1.7
 	lamp.light_color = Color(1.0, 0.85, 0.6)
 	lamp.light_energy = 1.4
 	lamp.omni_range = 7.0
 	_cabin.add_child(lamp)
 	_cabin.add_child(_motor)
 	var rope := Shape.rod(0.02, 0.02, 1.0, 5)
-	rope.material = dark
+	rope.material = Shape.mat(Color(0.18, 0.16, 0.22))
 	_cable.mesh = rope
 	add_child(_cable)
-	_build_frame(steel, dark)
+	_build_frame()
 	_move_cabin()
 
 
 ## Passarela e pórtico, da beira do gramado até a coluna.
-func _build_frame(steel: Material, dark: Material) -> void:
+func _build_frame() -> void:
 	var side := signf(column.x)
 	var from := column.x + side * (HALF + 0.05)
 	var length := absf(side * 9.0 - from)
-	var mid := (from + side * 9.0) / 2.0
-	Shape.add(self, Shape.box(Vector3(length, 0.1, 1.5)), dark, Vector3(mid, 0.05, column.y))
-	Shape.solid(self, Vector3(length, 0.12, 1.5), Vector3(mid, 0.06, column.y))
-	for z: float in [-0.75, 0.75]:
-		Shape.add(self, Shape.box(Vector3(length + 1.0, 0.16, 0.1)), steel, Vector3(mid + side * 0.5, 0.0, column.y + z))
-		Shape.add(self, Shape.box(Vector3(0.14, 3.2, 0.14)), steel, Vector3(side * 8.6, 1.6, column.y + z))
-	var reach := absf(side * 8.6 - column.x)
-	Shape.add(self, Shape.box(Vector3(reach + 0.6, 0.18, 0.18)), steel, Vector3((column.x + side * 8.6) / 2.0, 3.2, column.y))
-	Shape.add(self, Shape.box(Vector3(0.14, 0.14, 1.64)), steel, Vector3(side * 8.6, 3.2, column.y))
-	Shape.add(self, Shape.rod(0.2, 0.2, 0.3, 10), dark, Vector3(column.x, 3.1, column.y), Vector3(PI / 2.0, 0, 0))
+	Shape.solid(self, Vector3(length, 0.12, 1.5), Vector3((from + side * 9.0) / 2.0, 0.06, column.y))
+	_row("passarela", from, side * 9.0, 0.0)
+	_row("viga", column.x - side * 0.3, side * 8.6, 3.2)
+	Models.put(self, "torre", Vector3(side * 8.6, 0, column.y), 0.0 if side > 0.0 else PI)
+	Models.put(self, "roldana", Vector3(column.x, 3.0, column.y))
+
+
+## Módulos de 1 m lado a lado, de `from` até `to`.
+func _row(id: String, from: float, to: float, height: float) -> void:
+	var n := ceili(absf(to - from))
+	var step := (to - from) / n
+	var places: Array[Transform3D] = []
+	for i in n:
+		places.append(Transform3D(Basis.from_scale(Vector3(absf(step), 1, 1)), Vector3(from + step * (i + 0.5), height, column.y)))
+	Models.many(self, id, places)
 
 
 func restore(depth: float) -> void:
@@ -148,9 +148,10 @@ func _arrive() -> void:
 
 func _move_cabin() -> void:
 	_cabin.position = Vector3(column.x, y, column.y)
-	var length := 3.1 - (y + 2.18)
+	var length := 3.0 - (y + 2.6)
+	_cable.visible = length > 0.01
 	_cable.scale.y = maxf(length, 0.01)
-	_cable.position = Vector3(column.x, 3.1 - length / 2.0, column.y)
+	_cable.position = Vector3(column.x, 3.0 - length / 2.0, column.y)
 
 
 func _over(p: Vector3, half := HALF) -> bool:

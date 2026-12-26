@@ -18,6 +18,8 @@ var shake := true
 var coin_step := 0
 var layer := 0               # camada mais funda já visitada
 var sold_kg := 0.0
+var found := {}              # descoberta (0 a 5) -> true
+var heard := {}              # fala do vizinho -> já dita
 var played := 0.0            # segundos de jogo
 
 var save_path := "user://buraco.save"   # os testes trocam, para não tocar no jogo salvo
@@ -49,6 +51,8 @@ func reset() -> void:
 	coin_step = 0
 	layer = 0
 	sold_kg = 0.0
+	found = {}
+	heard = {}
 	played = 0.0
 	refresh()
 
@@ -210,7 +214,7 @@ func save() -> void:
 		return
 	wait_save()
 	var data := {"versao": SAVE_VERSION, "dinheiro": money, "mochila": bag.duplicate(), "tralhas": trinkets.duplicate(), "melhorias": owned.keys(),
-		"ferramenta": tool, "tremor": shake, "moeda": coin_step, "camada": layer, "vendido": sold_kg, "tempo": played}
+		"ferramenta": tool, "tremor": shake, "moeda": coin_step, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys()}
 	var now: Dictionary = world.call()
 	# O que ainda está voando até o jogador já conta.
 	for kind: String in now.voando:
@@ -269,6 +273,10 @@ func load_save() -> Dictionary:
 		layer = data.camada
 		sold_kg = data.vendido
 		played = data.tempo
+		for i: int in data.get("descobertas", []):   # jogos salvos até a etapa 3 não têm
+			found[i] = true
+		for i: int in data.get("ouvidas", []):
+			heard[i] = true
 		refresh()
 		return data.mundo
 	return {}

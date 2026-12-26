@@ -41,6 +41,10 @@ var _prompt_shown := []
 var _say := PanelContainer.new()
 var _say_text := Ui.label("", 24, Ui.INK, 600)
 var _say_tween: Tween
+var _card := PanelContainer.new()       # fala de alguém ou descoberta
+var _card_who := Ui.label("", 22, Ui.INK, 800)
+var _card_text := Ui.label("", 26, Ui.INK, 600)
+var _card_tween: Tween
 var _reticle := Control.new()
 var _pause := Control.new()
 var _resume := Button.new()
@@ -63,7 +67,7 @@ func _ready() -> void:
 	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_depth.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_bag.show_percentage = false
-	_bag.custom_minimum_size = Vector2(260, 12)
+	_bag.custom_minimum_size = Vector2(260, 20)
 	var top := HBoxContainer.new()
 	_bag_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_bag_text)
@@ -83,6 +87,21 @@ func _ready() -> void:
 	_prompt.add_child(_prompt_row)
 	_prompt.hide()
 
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	var tag := PanelContainer.new()
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	tag.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Color("8fdcc4"), 10, 12, 0), 3))
+	tag.add_child(_card_who)
+	_card_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(tag)
+	col.add_child(_card_text)
+	_card.add_child(col)
+	_root.add_child(_card)
+	_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 32)
+	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_card.hide()
+
 	_root.add_child(shop)
 	_build_pause()
 	Game.shop_opened.connect(shop.open_shop)
@@ -91,6 +110,8 @@ func _ready() -> void:
 	Game.sold.connect(func(v: float, kg: float) -> void: say("Vendeu %s kg por %s. Tem gente para tudo" % [Game.milhar(kg), Game.reais(v)], 4.0))
 	player.said.connect(say)
 	finds.coin_fell.connect(func(_d: float) -> void: say(COIN_LINES[(Game.coin_step - 1) % COIN_LINES.size()], 4.0))
+	finds.discovered.connect(func(i: int) -> void:
+		tell("Descoberta %d de %d: %s" % [Game.found.size(), Texts.ACHADOS.size(), Texts.ACHADOS[i].nome], Texts.ACHADOS[i].fala))
 	_refresh()
 	if Game.played < 5.0:
 		say("Sua moeda caiu no buraquinho. Segure o botão esquerdo para cavar")
@@ -124,7 +145,7 @@ func _build_pause() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Ui.box(Color(Ui.PAPER, 1.0), 12, 32, 32))
+	panel.add_theme_stylebox_override("panel", Ui.sticker(Ui.PAPER, 20, 32, 32))
 	center.add_child(panel)
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 360
@@ -272,3 +293,21 @@ func say(text: String, seconds := 0.0) -> void:
 		_say_tween.tween_interval(seconds)
 		_say_tween.tween_property(_say, "modulate:a", 0.0, 0.4)
 		_say_tween.tween_callback(_say.hide)
+
+
+## Alguém fala, ou uma descoberta se apresenta: no alto, sem cobrir a mira nem o que E faz.
+func tell(who: String, text: String) -> void:
+	if _card_tween:
+		_card_tween.kill()
+	_card_who.text = who
+	_card_text.text = text
+	_card.reset_size()
+	_card.show()
+	_card.modulate.a = 1.0
+	_card.pivot_offset = _card.size / 2.0
+	_card.scale = Vector2.ONE * 0.85
+	_card_tween = create_tween()
+	_card_tween.tween_property(_card, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_card_tween.tween_interval(3.0 + text.length() * 0.05)
+	_card_tween.tween_property(_card, "modulate:a", 0.0, 0.4)
+	_card_tween.tween_callback(_card.hide)

@@ -79,7 +79,7 @@ func _ready() -> void:
 
 	var foot := PanelContainer.new()
 	foot.custom_minimum_size.y = 120
-	foot.add_theme_stylebox_override("panel", Ui.box(Color(Ui.PAPER, 1.0), 8, 24, 16))
+	foot.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Ui.PAPER, 12, 24, 16), 3))
 	foot.add_child(_detail)
 	_detail.add_theme_constant_override("separation", 32)
 	right.add_child(foot)
@@ -165,9 +165,10 @@ func _fill_card(id: String) -> void:
 		"requer":
 			back = Color("e4d1a8")
 			ink = Ui.SOFT
-	card.add_theme_stylebox_override("normal", Ui.box(back, 8, 16, 8))
-	card.add_theme_stylebox_override("hover", Ui.box(back, 8, 16, 8))
-	card.add_theme_stylebox_override("pressed", Ui.box(back.darkened(0.1), 8, 16, 8))
+	var line_px := 0 if why == "requer" else 3   # o que está bloqueado fica sem contorno, em segundo plano
+	card.add_theme_stylebox_override("normal", Ui.inked(Ui.box(back, 12, 16, 8), line_px))
+	card.add_theme_stylebox_override("hover", Ui.inked(Ui.box(back, 12, 16, 8), line_px))
+	card.add_theme_stylebox_override("pressed", Ui.inked(Ui.box(back.darkened(0.1), 12, 16, 8), line_px))
 	var col := VBoxContainer.new()
 	col.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	col.offset_left = 16

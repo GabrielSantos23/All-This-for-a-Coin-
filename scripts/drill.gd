@@ -13,24 +13,15 @@ var hopper := {}            # material -> kg
 
 var _t := 0.0
 var _ground := 0.0
-var _spin: Node3D = Node3D.new()
+var _spin: Node3D
 var _lamp := OmniLight3D.new()
 var _motor := Sfx.loop_3d("motor")
 
 
 func _ready() -> void:
-	var yellow := Shape.mat(Color(0.92, 0.62, 0.14))
-	var dark := Shape.mat(Color(0.2, 0.2, 0.24))
-	var steel := Shape.mat(Color(0.6, 0.6, 0.64), 0.3)
-	Shape.add(self, Shape.box(Vector3(1.2, 0.8, 1.2)), yellow, Vector3(0, 1.5, 0))
-	Shape.add(self, Shape.box(Vector3(0.9, 0.35, 0.9)), dark, Vector3(0, 2.05, 0))
-	for i in 4:
-		var a := i * PI / 2.0 + PI / 4.0
-		Shape.add(self, Shape.box(Vector3(0.12, 1.7, 0.12)), dark, Vector3(cos(a) * 0.85, 0.8, sin(a) * 0.85), Vector3(sin(a) * -0.2, 0, cos(a) * 0.2))
-	add_child(_spin)
-	Shape.add(_spin, Shape.rod(0.0, 0.42, 1.1, 8), steel, Vector3(0, 0.55, 0))
-	for i in 3:
-		Shape.add(_spin, Shape.box(Vector3(0.62 - i * 0.16, 0.05, 0.2)), dark, Vector3(0, 0.95 - i * 0.28, 0), Vector3(0, i * 1.1, 0.25))
+	var body := Models.put(self, "broca", Vector3.ZERO)
+	_spin = body.find_child("helice*", true, false)
+	body.rotation.y = atan2(-position.x, -position.z)   # encara o meio do buraco
 	Shape.solid(self, Vector3(1.3, 2.2, 1.3), Vector3(0, 1.1, 0))
 	_lamp.position.y = 2.5
 	_lamp.omni_range = 7.0

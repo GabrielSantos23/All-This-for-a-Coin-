@@ -62,7 +62,19 @@ def buy():
     return out
 
 
+def talk():
+    """Fala sem palavras: sílabas com vogais trocadas, como em desenho animado."""
+    out = np.zeros(int(SR * 1.0))
+    for i, (f, a, b) in enumerate([(165, 700, 1200), (190, 450, 1900), (150, 500, 900), (178, 700, 1300), (140, 350, 2100), (160, 550, 1000)]):
+        x = t(0.13)
+        voice = sum(np.sin(2 * np.pi * f * k * (1 + 0.04 * np.sin(x * 25)) * x) / k * (np.exp(-((f * k - a) / 260) ** 2) + 0.6 * np.exp(-((f * k - b) / 320) ** 2) + 0.08) for k in range(1, 22))
+        s = int(SR * 0.145 * i)
+        out[s:s + x.size] += voice * np.sin(np.pi * x / 0.13) ** 0.7
+    return out
+
+
 SOUNDS = {
+    "fala": (talk, "highpass=120,lowpass=4200"),
     "colher": (spoon, "highpass=300"), "pa": (shovel, "lowpass=5000"), "pedra": (stone, "highpass=400"),
     "picareta": (pick, "lowpass=7000"), "britadeira": (hammer, "lowpass=5000"), "motor": (motor, "lowpass=900"), "clique": (click, "highpass=500"),
     "terra": (crumble, "highpass=400,lowpass=4500"), "passo": (step, "lowpass=2500"), "queda": (land, "lowpass=2500"),

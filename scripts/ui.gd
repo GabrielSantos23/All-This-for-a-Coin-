@@ -1,10 +1,10 @@
 class_name Ui
-## Peças de interface: plaquinhas de feira, papel creme com tinta marrom. Mostarda só para ação.
+## Peças de interface no traço do jogo: papel creme, contorno de tinta marrom. Mostarda só para ação.
 
-const PAPER := Color(0.965, 0.918, 0.82, 0.96)
-const INK := Color("2b1d12")
-const SOFT := Color("6a5340")
-const ACTION := Color("f2b82e")
+const PAPER := Color(1.0, 0.957, 0.855)
+const INK := Color("2b1712")
+const SOFT := Color("6b4a38")
+const ACTION := Color("ffc02e")
 
 static var _fonts := {}
 
@@ -32,6 +32,23 @@ static func box(color: Color, radius: int, pad_x: int, pad_y: int) -> StyleBoxFl
 	return b
 
 
+## Contorno de tinta, como o dos objetos.
+static func inked(b: StyleBoxFlat, width := 4) -> StyleBoxFlat:
+	b.set_border_width_all(width)
+	b.border_color = INK
+	b.anti_aliasing_size = 1.0
+	return b
+
+
+## Placa que flutua sobre o jogo: contorno e uma sombra curta e dura.
+static func sticker(color: Color, radius: int, pad_x: int, pad_y: int) -> StyleBoxFlat:
+	var b := inked(box(color, radius, pad_x, pad_y))
+	b.shadow_color = Color(INK, 0.55)
+	b.shadow_size = 1
+	b.shadow_offset = Vector2(0, 5)
+	return b
+
+
 static func label(text: String, px: int, color := INK, weight := 500) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -45,36 +62,36 @@ static func label(text: String, px: int, color := INK, weight := 500) -> Label:
 static func theme() -> Theme:
 	var th := Theme.new()
 	th.default_font = font(500)
-	th.set_stylebox("panel", "PanelContainer", box(PAPER, 8, 24, 16))
+	th.set_stylebox("panel", "PanelContainer", sticker(PAPER, 16, 24, 16))
 	th.set_constant("separation", "HBoxContainer", 12)
 	th.set_constant("separation", "VBoxContainer", 4)
-	th.set_stylebox("background", "ProgressBar", box(Color(INK, 0.16), 6, 0, 0))
-	th.set_stylebox("fill", "ProgressBar", box(Color("9a5b2c"), 6, 0, 0))
+	th.set_stylebox("background", "ProgressBar", inked(box(Color("e9d3a8"), 8, 0, 0), 3))
+	th.set_stylebox("fill", "ProgressBar", inked(box(Color("e07a3a"), 8, 0, 0), 3))
 	for kind: String in ["Button", "CheckButton"]:
 		th.set_font_size("font_size", kind, 22)
 		th.set_font("font", kind, font(700))
 		for c: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 			th.set_color(c, kind, INK)
-		th.set_stylebox("normal", kind, box(Color(INK, 0.09), 8, 24, 8))
-		th.set_stylebox("hover", kind, box(Color(INK, 0.17), 8, 24, 8))
-		th.set_stylebox("pressed", kind, box(Color(INK, 0.24), 8, 24, 8))
-		var focus := box(Color.TRANSPARENT, 8, 24, 8)
-		focus.set_border_width_all(3)
+		th.set_stylebox("normal", kind, inked(box(Color("ffe9bd"), 12, 24, 8), 3))
+		th.set_stylebox("hover", kind, inked(box(Color("ffdc93"), 12, 24, 8), 3))
+		th.set_stylebox("pressed", kind, inked(box(Color("f0c878"), 12, 24, 8), 3))
+		var focus := box(Color.TRANSPARENT, 12, 24, 8)
+		focus.set_border_width_all(6)
 		focus.border_color = INK
 		th.set_stylebox("focus", kind, focus)
 	return th
 
 
 static func primary(b: Button) -> Button:
-	b.add_theme_stylebox_override("normal", box(ACTION, 8, 24, 8))
-	b.add_theme_stylebox_override("hover", box(ACTION.lightened(0.25), 8, 24, 8))
-	b.add_theme_stylebox_override("pressed", box(ACTION.darkened(0.12), 8, 24, 8))
+	b.add_theme_stylebox_override("normal", inked(box(ACTION, 12, 24, 8), 3))
+	b.add_theme_stylebox_override("hover", inked(box(ACTION.lightened(0.3), 12, 24, 8), 3))
+	b.add_theme_stylebox_override("pressed", inked(box(ACTION.darkened(0.12), 12, 24, 8), 3))
 	return b
 
 
 static func key(text: String) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(ACTION, 8, 12, 0))
+	p.add_theme_stylebox_override("panel", inked(box(ACTION, 10, 12, 0), 3))
 	p.add_child(label(text, 24, INK, 800))
 	return p
 

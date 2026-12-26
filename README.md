@@ -2,7 +2,7 @@
 
 Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Godot 4.8, GDScript.
 
-**Estado: etapa 3 de 6.** Quatro ferramentas, quatro camadas até 120 m, 22 melhorias, elevador, esteira, broca automática e salvamento. As formas ainda são simples: os modelos do Blender chegam na etapa 4.
+**Estado: etapa 4 de 6.** Quatro ferramentas, quatro camadas até 120 m, 22 melhorias, três máquinas, salvamento, modelos do Blender, vizinho, morador da cidade perdida e seis descobertas. Faltam a porta gigante, os ajustes de som e mouse e o `.exe`.
 
 ## Jogar
 
@@ -13,7 +13,7 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 | WASD, mouse | andar, olhar |
 | Shift, Espaço | correr, pular |
 | Botão esquerdo | cavar (segure) |
-| E | vender na banca, abrir melhorias na bancada |
+| E | vender, abrir melhorias, conversar, pegar tralhas, ver a estante |
 | Tab | melhorias, de qualquer lugar |
 | 1 a 4 | colher, pá, picareta, britadeira |
 | F | lanterna |
@@ -37,18 +37,25 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 - Com a esteira, E perto da cabine manda a carga para a venda sem você subir, e a cabine volta sozinha.
 - A broca cava embaixo de si e desce junto. Ninguém mais cava no chão que a sustenta. Se estiver a até 6 m do elevador com esteira, ela mesma despacha o que cavou; senão, guarda até 30 t para você buscar.
 - Vetores do GDScript são compartilhados, não copiados: tudo que vai para outra thread leva `duplicate()`.
-- Preços e valores: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
+- Visual de desenho animado: formas gordinhas, luz em degraus, cores fortes e contorno de tinta feito em tela cheia (`shaders/ink.gdshader`). O menu usa a mesma tinta.
+- O serrilhado é tratado com SMAA. Com MSAA, a profundidade sai listrada na RX 6500 XT e estraga o contorno.
+- Cada descoberta tem lugar fixo, entre 6 e 99 m. A 7 m dela, o jogo avisa que a ferramenta tremeu.
+- As falas ficam em `data/texts.gd`. Embaixo da terra, o vizinho grita de vez em quando.
+- Ninguém cava embaixo da casa do morador nem monta máquina em cima dela. Ruínas sem chão caem.
+- As malhas prontas entram no jogo aos poucos, até 3 ms por quadro. Entregar tudo de uma vez causava travadas de 13 ms.
+- Preços: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
 
 ## Medidas (RX 6500 XT, 1080p, sem vsync)
 
 | O quê | Resultado |
 |---|---|
-| Britadeira na terra, 10 s | 361 FPS, pior quadro 9,7 ms |
-| Britadeira e as três máquinas nas cavernas, 14 s | 339 FPS, pior quadro 14,7 ms |
-| Salvar (thread principal) | 0,06 ms |
-| Refazer um bloco (outra thread, golpe de 1,5 m) | média 2,4 ms, máximo 5,5 ms |
-| Aplicar as malhas (thread principal) | média 1,1 ms, máximo 2,6 ms |
-| Golpe até aparecer na tela | média 3,8 ms, máximo 10,7 ms |
+| Quintal parado | 424 FPS |
+| Britadeira na terra, 10 s | 337 FPS, pior quadro 9,9 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 388 FPS, pior quadro 18,6 ms (1 de 5.431 passou de 16,7 ms) |
+| Salvar (thread principal) | 0,08 ms |
+| Refazer um bloco (outra thread, golpe de 1,5 m) | média 2,3 ms, máximo 7,4 ms |
+| Aplicar as malhas (thread principal) | média 1,8 ms, máximo 4,9 ms |
+| Golpe até aparecer na tela | média 4,5 ms, máximo 17 ms |
 
 ## Ritmo simulado
 
@@ -57,19 +64,32 @@ Robô rápido, sem hesitar. O lento cava metade do tempo e demora mais na loja. 
 | Compra | Rápido | Lento |
 |---|---|---|
 | Pá | 14 s | 23 s |
-| Picareta | 1 min 44 s | 2 min 33 s |
-| Elevador | 3 min 1 s | 4 min 9 s |
-| Esteira | 5 min 22 s | 7 min 33 s |
-| Britadeira | 6 min 16 s | 9 min 13 s |
-| Broca automática | 7 min 55 s | 11 min 34 s |
-| Broca nervosa (última) | 9 min 15 s | 13 min 59 s |
-| Última moeda, 118 m | 10 min 6 s | 14 min 14 s |
+| Picareta | 1 min 44 s | 2 min 35 s |
+| Elevador | 3 min 9 s | 4 min 3 s |
+| Esteira | 5 min 38 s | 6 min 56 s |
+| Britadeira | 6 min 37 s | 8 min 45 s |
+| Broca automática | 8 min 32 s | 10 min 52 s |
+| Broca nervosa (última) | 9 min 55 s | 13 min 27 s |
+| Fim da simulação, 119 m | 12 min 12 s | 14 min 33 s |
 
-Maior espera entre compras: 44 s no rápido, 75 s no lento. A meta é até 90 s.
+A meta é até 90 s entre compras. Maior espera: 53 s no rápido; no lento, 72, 68 e 100 s em três rodadas. A de 100 s (a da tabela) veio de três resgates seguidos do robô, que se enrosca na escada. Rever na etapa 6.
+
+## Modelos
+
+`art/gerar.py` cria tudo no Blender, grava `art/modelos.blend` e exporta para `assets/models/`. No console Python do Blender:
+
+```python
+p = r"<pasta do projeto>/art/gerar.py"
+exec(open(p, encoding="utf-8").read(), {"__file__": p})
+```
+
+Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 
 ## Testes
 
-- `tests/run.sh`: controles com teclas reais e fotos em `tests/shots/`
+- `tests/run.sh`: controles com teclas reais, máquinas e salvamento
+- `tests/run.sh quintal`: vizinho, morador, descobertas, estante e ruínas
+- `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
 - `tests/run.sh ritmo [lento]`: tempo até cada compra
 - `tests/run.sh fps`: desempenho; rode sozinho
 - `godot --headless --path . --script res://tests/medir.gd`: custo de cavar e checagem da malha
