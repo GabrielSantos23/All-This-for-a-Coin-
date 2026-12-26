@@ -9,13 +9,14 @@ const AMBIENT := [
 
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
-	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "light": [KEY_F], "shop": [KEY_TAB], "pause": [KEY_ESCAPE],
+	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "light": [KEY_F], "build": [KEY_B], "shop": [KEY_TAB], "pause": [KEY_ESCAPE],
 }
 
 var terrain := Terrain.new()
 var ladder := Ladder.new()
 var player := Player.new()
 var finds := Finds.new()
+var machines := Machines.new()
 var fx := Fx.new()
 var hud := Hud.new()
 
@@ -23,6 +24,7 @@ var _env := Environment.new()
 var _sun := DirectionalLight3D.new()
 var _autosave := AUTOSAVE
 var _mound: MeshInstance3D
+var _mound_kg := -1.0
 
 
 func _ready() -> void:
@@ -47,13 +49,19 @@ func _ready() -> void:
 	player.stations = [
 		Station.make(self, "venda", "VENDA", Vector3(-2.6, 0, -9.4), Color(0.82, 0.3, 0.22)),
 		Station.make(self, "bancada", "BANCADA", Vector3(2.6, 0, -9.4), Color(0.2, 0.45, 0.62))]
+	player.machines = machines
 	add_child(player)
+	machines.terrain = terrain
+	machines.player = player
+	add_child(machines)
+	machines.said.connect(func(text: String, seconds: float) -> void: hud.say(text, seconds))
 	if not saved.is_empty():
 		player.position = saved.jogador
 		player.rotation.y = saved.giro
 		if terrain.sample(player.position + Vector3.UP) >= 128.0:
 			player.to_surface()
 		finds.taken = saved.recolhidas
+		machines.restore(saved.get("maquinas", {}))
 	finds.terrain = terrain
 	finds.player = player
 	add_child(finds)
@@ -63,7 +71,7 @@ func _ready() -> void:
 	hud.shop.terrain = terrain
 	hud.shop.ladder = ladder
 	add_child(hud)
-	Game.sold.connect(func(_v: float, _kg: float) -> void: _grow_mound())
+	Game.changed.connect(_grow_mound)
 	Game.world = _state
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -95,7 +103,7 @@ func _light(depth: float, blend: float) -> void:
 
 func _state() -> Dictionary:
 	return {"terreno": terrain.snapshot(), "escada": ladder.bottom, "jogador": player.position, "giro": player.rotation.y,
-		"recolhidas": finds.taken.duplicate(), "voando": finds.flying()}
+		"recolhidas": finds.taken.duplicate(), "voando": finds.flying(), "maquinas": machines.state()}
 
 
 func _bind_input() -> void:
@@ -183,13 +191,17 @@ func _build_yard() -> void:
 		for o: Vector3 in [Vector3(0, 3.4, 0), Vector3(1.0, 2.8, 0.3), Vector3(-0.8, 2.9, -0.5)]:
 			Shape.add(self, Shape.ball((1.5 if o.x == 0.0 else 1.0) * s), Shape.mat(Color(0.25, 0.46, 0.18)), t[0] + o * s)
 		Shape.solid(self, Vector3(0.5, 3, 0.5) * s, t[0] + Vector3.UP * 1.5 * s)
-	_mound = Shape.add(self, Shape.rod(1.0, 0.0, 0.75, 9), Shape.mat(Terrain.COLORS[0]), Vector3(-7.0, 0, -11.5))
+	_mound = Shape.add(self, Shape.rod(1.0, 0.0, 0.75, 9), Shape.mat(Terrain.COLORS[0]), Vector3(-13.0, 0, -13.0))
 	_grow_mound()
 
 
-## O monte atrás da banca cresce com tudo que já foi vendido.
+## O monte no canto do quintal cresce com tudo que já foi vendido.
 func _grow_mound() -> void:
-	var size := pow(Game.sold_kg / 1000.0, 1.0 / 3.0) * 0.95
+	if Game.sold_kg == _mound_kg:
+		return
+	_mound_kg = Game.sold_kg
+	# Cresce rápido no começo e para antes de engolir a esteira.
+	var size := 3.2 * (1.0 - exp(-pow(Game.sold_kg / 250000.0, 0.45)))
 	_mound.visible = size > 0.01
 	var tw := create_tween()
 	tw.tween_property(_mound, "scale", Vector3.ONE * maxf(size, 0.01), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

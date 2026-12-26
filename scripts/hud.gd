@@ -197,6 +197,9 @@ func _process(_delta: float) -> void:
 	var state := []
 	if player.rescue > 0.0:
 		state = ["R", "Segure para voltar ao quintal, %d%%" % int(player.rescue * 100.0), true]
+	elif player.machines.building != "":
+		var m := player.machines
+		state = ["Clique", "Colocar %s. B troca ou cancela" % (Balance.MELHORIAS[m.building].nome as String).to_lower(), true] if m.hint == "" else ["B", m.hint, false]
 	elif player.near:
 		state = ["E"] + player.near.prompt()
 	elif player.ladder.touches(player.position) and (Game.is_full() or player._climbing):
@@ -249,7 +252,9 @@ func _refresh() -> void:
 
 func _on_bought(id: String) -> void:
 	var info: Dictionary = Balance.MELHORIAS[id]
-	if Balance.FERRAMENTAS.has(id):
+	if id in Machines.ORDER:
+		say("%s: aperte B para colocar" % info.nome, 8.0)
+	elif Balance.FERRAMENTAS.has(id):
 		say("%s na mão. Troque de ferramenta com 1 a 4" % info.nome, 5.0)
 	else:
 		say(info.efeito, 5.0)

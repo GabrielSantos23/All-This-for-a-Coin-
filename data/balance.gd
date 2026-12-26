@@ -4,6 +4,7 @@ class_name Balance
 const JOGADOR := {
 	"anda": 4.2,              # m/s
 	"corre": 6.8,
+	"elevador": 12.0,         # m/s da cabine
 	"escorrega": 9.0,         # m/s descendo pela corda
 	"escada": 3.4,            # m/s subindo; correndo, 1,7 vez mais
 	"pulo": 4.9,
@@ -60,10 +61,12 @@ const TRALHAS := {
 
 const MOCHILA := 400.0        # kg no começo
 
+## Broca automática: quanto cava e quanto guarda até alguém buscar.
+const BROCA := {"kg_por_s": 1100.0, "deposito": 30000.0}
+
 const RAMOS := {"escavacao": "Escavação", "carga": "Carga", "automacao": "Automação", "exploracao": "Exploração"}
 
 ## Árvore de melhorias. "efeitos" multiplicam atributos; "mochila" é a capacidade em kg.
-## "breve" marca o que ainda não existe e não pode ser comprado.
 const MELHORIAS := {
 	"pa": {"ramo": "escavacao", "nome": "Pá", "efeito": "Tira sete vezes mais terra por golpe que a colher", "custo": 80},
 	"fio": {"ramo": "escavacao", "nome": "Fio afiado", "efeito": "Cada golpe tira 50% a mais", "custo": 320, "requer": "pa", "efeitos": {"forca": 1.5}},
@@ -76,9 +79,11 @@ const MELHORIAS := {
 	"labia": {"ramo": "carga", "nome": "Boa lábia", "efeito": "Tudo vale 25% a mais na venda", "custo": 1500, "requer": "mochila2", "efeitos": {"preco": 1.25}},
 	"mochila3": {"ramo": "carga", "nome": "Mochila absurda", "efeito": "Carrega 14 toneladas por viagem", "custo": 4000, "requer": "mochila2", "mochila": 14000.0},
 	"mochila4": {"ramo": "carga", "nome": "Mochila ilegal", "efeito": "Carrega 45 toneladas por viagem", "custo": 24000, "requer": "mochila3", "mochila": 45000.0},
-	"elevador": {"ramo": "automacao", "nome": "Elevador de carga", "efeito": "Leva você e a carga até o quintal", "custo": 3000, "breve": true},
-	"esteira": {"ramo": "automacao", "nome": "Esteira", "efeito": "Leva a carga do elevador até a venda", "custo": 9000, "requer": "elevador", "breve": true},
-	"broca": {"ramo": "automacao", "nome": "Broca automática", "efeito": "Cava sozinha enquanto você olha", "custo": 30000, "requer": "esteira", "breve": true},
+	"elevador": {"ramo": "automacao", "nome": "Elevador de carga", "efeito": "Leva você e a carga até o quintal. Coloque com B", "custo": 3000},
+	"esteira": {"ramo": "automacao", "nome": "Esteira", "efeito": "Vende a carga sozinha. Você nem precisa subir", "custo": 8000, "requer": "elevador"},
+	"broca": {"ramo": "automacao", "nome": "Broca automática", "efeito": "Cava sozinha enquanto você olha. Coloque com B", "custo": 32000, "requer": "esteira"},
+	"broca2": {"ramo": "automacao", "nome": "Broca nervosa", "efeito": "A broca cava três vezes mais rápido", "custo": 90000, "requer": "broca", "efeitos": {"broca": 3.0}},
+	"motor": {"ramo": "automacao", "nome": "Motor de avião", "efeito": "O elevador anda duas vezes mais rápido", "custo": 18000, "requer": "elevador", "efeitos": {"elevador": 2.0}},
 	"lanterna": {"ramo": "exploracao", "nome": "Lanterna", "efeito": "Ilumina o escuro. Liga e desliga com F", "custo": 240},
 	"luvas": {"ramo": "exploracao", "nome": "Luvas de corda", "efeito": "Sobe e desce a escada duas vezes mais rápido", "custo": 700, "requer": "lanterna", "efeitos": {"escada": 2.0}},
 	"botas": {"ramo": "exploracao", "nome": "Botas com mola", "efeito": "Anda 25% mais rápido e pula mais alto", "custo": 1900, "requer": "luvas", "efeitos": {"anda": 1.25, "pulo": 1.25}},

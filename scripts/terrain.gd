@@ -25,6 +25,7 @@ var kinds := PackedByteArray()
 var deepest := 0.0                   # m do ponto mais fundo já cavado
 var stats := {}                      # tempos em ms; só os testes preenchem
 
+var protected := {}                  # máquina -> AABB do chão que a sustenta
 var blocked := -1                     # último material duro demais para a ferramenta; -1 = nenhum
 
 var _original: PackedByteArray       # terreno intacto, para salvar só o que mudou
@@ -70,7 +71,7 @@ func _init() -> void:
 				else:
 					kinds[i] = 10 if v > 0.36 else 8
 					_carve_city(i, x, z, h)
-	_original = density
+	_original = density.duplicate()   # atribuir só dividiria o mesmo vetor
 
 
 func _noise(noise_seed: int, frequency: float) -> FastNoiseLite:
@@ -137,7 +138,7 @@ func _start() -> void:
 	_results.resize(_batch.size())
 	_asked = Time.get_ticks_usec()
 	# As threads leem uma cópia: cavar de novo durante o trabalho não as afeta.
-	var d := density
+	var d := density.duplicate()
 	var k := kinds
 	_group = WorkerThreadPool.add_group_task(func(i: int) -> void:
 		var t := Time.get_ticks_usec()
@@ -236,8 +237,12 @@ func raycast(from: Vector3, dir: Vector3, reach: float) -> Vector3:
 
 
 ## Desgasta uma esfera. Devolve quilos por material.
-func dig(center: Vector3, radius: float, power: float, limit_kg := INF, tool_level := 9) -> Dictionary:
+func dig(center: Vector3, radius: float, power: float, limit_kg := INF, tool_level := 9, owner_machine: Node = null) -> Dictionary:
 	blocked = -1
+	var guards: Array[AABB] = []
+	for m: Node in protected:
+		if m != owner_machine:
+			guards.append(protected[m])
 	var lo := Vector3i(ceili((center.x - radius + 8.0) / CELL), ceili((TOP - center.y - radius) / CELL), ceili((center.z - radius + 8.0) / CELL))
 	var hi := Vector3i(floori((center.x + radius + 8.0) / CELL), floori((TOP - center.y + radius) / CELL), floori((center.z + radius + 8.0) / CELL))
 	# As bordas da grade são a parede do buraco e não cedem.
@@ -255,7 +260,7 @@ func dig(center: Vector3, radius: float, power: float, limit_kg := INF, tool_lev
 					continue
 				var at := Vector3(x * CELL - 8.0, TOP - y * CELL, z * CELL - 8.0)
 				var q := at.distance_to(center) / radius
-				if q >= 1.0:
+				if q >= 1.0 or not guards.is_empty() and guards.any(func(b: AABB) -> bool: return b.has_point(at)):
 					continue
 				var info: Dictionary = Balance.MATERIAIS[KINDS[kinds[i]]]
 				if info.nivel > tool_level:
@@ -295,9 +300,9 @@ func floor_below(x: float, z: float, from := 0.5) -> float:
 	return y
 
 
-## Cópias baratas (só duplicam na próxima escrita): a thread que salva pode ler sem travar o jogo.
+## Cópias de verdade: em GDScript os vetores são compartilhados, e a thread que salva leria pela metade.
 func snapshot() -> Dictionary:
-	return {"cells": _cells, "density": density, "deepest": deepest}
+	return {"cells": _cells.duplicate(), "density": density.duplicate(), "deepest": deepest}
 
 
 static func pack(snap: Dictionary) -> Dictionary:
@@ -311,11 +316,13 @@ static func pack(snap: Dictionary) -> Dictionary:
 ## Aplica o que foi salvo. Chame antes de entrar na árvore da cena.
 func restore(data: Dictionary) -> void:
 	deepest = data.fundo
-	_cells = data.celulas
-	for n in _cells.size():
-		var i := _cells[n]
+	var cells: PackedInt32Array = data.celulas
+	for n in cells.size():
+		var i := cells[n]
 		if i < 0 or i >= density.size():
 			continue
+		if density[i] == _original[i]:
+			_cells.append(i)
 		density[i] = data.valores[n]
 		var at := Vector3i(i % NX, i / LAYER, (i / NX) % NX)
 		_mark(at, at)

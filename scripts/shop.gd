@@ -162,7 +162,7 @@ func _fill_card(id: String) -> void:
 		"tem":
 			back = Color("5a4030")
 			ink = Color(Ui.PAPER, 1.0)
-		"breve", "requer":
+		"requer":
 			back = Color("e4d1a8")
 			ink = Ui.SOFT
 	card.add_theme_stylebox_override("normal", Ui.box(back, 8, 16, 8))
@@ -179,7 +179,6 @@ func _fill_card(id: String) -> void:
 	var line: String = Game.reais(info.custo)
 	match why:
 		"tem": line = "Comprada"
-		"breve": line = "Em breve"
 		"requer": line = "Bloqueada"
 	col.add_child(Ui.label(line, 20, ink, 500))
 
@@ -203,8 +202,6 @@ func _show(id: String) -> void:
 			_detail.add_child(row)
 		"requer":
 			_note("Compre antes: %s" % (Balance.MELHORIAS[info.requer].nome as String).to_lower())
-		"breve":
-			_note("Ainda não chegou na loja")
 		"caro":
 			_note("Faltam %s" % Game.reais(info.custo - Game.money))
 

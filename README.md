@@ -2,7 +2,7 @@
 
 Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Godot 4.8, GDScript.
 
-**Estado: etapa 2 de 6.** Quatro ferramentas, quatro camadas até 120 m, árvore com 17 melhorias compráveis e salvamento automático. Formas ainda simples. As três automações aparecem na árvore como "Em breve".
+**Estado: etapa 3 de 6.** Quatro ferramentas, quatro camadas até 120 m, 22 melhorias, elevador, esteira, broca automática e salvamento. As formas ainda são simples: os modelos do Blender chegam na etapa 4.
 
 ## Jogar
 
@@ -17,6 +17,7 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 | Tab | melhorias, de qualquer lugar |
 | 1 a 4 | colher, pá, picareta, britadeira |
 | F | lanterna |
+| B | construir ou mudar uma máquina de lugar; clique coloca |
 | Espaço na escada | subir (S desce, A/D solta) |
 | Segurar R no buraco | voltar ao quintal perdendo 30% da terra |
 | Esc | pausa, começar de novo, salvar e sair |
@@ -32,14 +33,18 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 - Melhorias se compram de qualquer lugar com Tab, para não gastar uma viagem só para isso.
 - O jogo salva a cada 20 s, em cada compra, na pausa e ao sair, em outra thread. Grava só os pontos cavados e mantém uma cópia anterior, usada se o arquivo estragar.
 - A moeda foge quando fica exposta ou quando você chega bem perto, para ninguém passar por ela sem ver.
+- O elevador pende de um pórtico apoiado no gramado e abre o próprio poço, então cavar embaixo não o deixa no ar. Ele acompanha o que for cavado a até 6 m.
+- Com a esteira, E perto da cabine manda a carga para a venda sem você subir, e a cabine volta sozinha.
+- A broca cava embaixo de si e desce junto. Ninguém mais cava no chão que a sustenta. Se estiver a até 6 m do elevador com esteira, ela mesma despacha o que cavou; senão, guarda até 30 t para você buscar.
+- Vetores do GDScript são compartilhados, não copiados: tudo que vai para outra thread leva `duplicate()`.
 - Preços e valores: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
 
 ## Medidas (RX 6500 XT, 1080p, sem vsync)
 
 | O quê | Resultado |
 |---|---|
-| Britadeira na terra, 10 s | 357 FPS, pior quadro 8,5 ms |
-| Britadeira nas cavernas, 12 s | 318 FPS, 1% pior 8,8 ms; 4 de 3813 quadros acima de 16,7 ms (o teste abre um poço de 66 m de uma vez nesse trecho) |
+| Britadeira na terra, 10 s | 361 FPS, pior quadro 9,7 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 339 FPS, pior quadro 14,7 ms |
 | Salvar (thread principal) | 0,06 ms |
 | Refazer um bloco (outra thread, golpe de 1,5 m) | média 2,4 ms, máximo 5,5 ms |
 | Aplicar as malhas (thread principal) | média 1,1 ms, máximo 2,6 ms |
@@ -52,14 +57,15 @@ Robô rápido, sem hesitar. O lento cava metade do tempo e demora mais na loja. 
 | Compra | Rápido | Lento |
 |---|---|---|
 | Pá | 14 s | 23 s |
-| Lanterna | 42 s | 63 s |
-| Picareta | 1 min 43 s | 2 min 36 s |
-| Mochila absurda | 3 min 6 s | 5 min 1 s |
-| Britadeira | 5 min 25 s | 8 min 35 s |
-| Ponta de diamante (última) | 8 min 51 s | 12 min 41 s |
-| Última moeda, 118 m | 14 min 46 s | 19 min 37 s |
+| Picareta | 1 min 44 s | 2 min 33 s |
+| Elevador | 3 min 1 s | 4 min 9 s |
+| Esteira | 5 min 22 s | 7 min 33 s |
+| Britadeira | 6 min 16 s | 9 min 13 s |
+| Broca automática | 7 min 55 s | 11 min 34 s |
+| Broca nervosa (última) | 9 min 15 s | 13 min 59 s |
+| Última moeda, 118 m | 10 min 6 s | 14 min 14 s |
 
-Fora da meta: as duas últimas compras levam de 90 a 134 s cada, e depois delas não há o que comprar. As automações da etapa 3 entram nesse trecho; o ajuste fino é da etapa 6.
+Maior espera entre compras: 44 s no rápido, 75 s no lento. A meta é até 90 s.
 
 ## Testes
 

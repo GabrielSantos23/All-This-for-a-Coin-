@@ -44,6 +44,9 @@ func _run() -> void:
 	assert(not _t.dig(Vector3(5, -25, 5), 1.0, 2.0, INF, 2).is_empty(), "picareta não cavou pedra")
 	var some := _t.dig(Vector3(-5, -5, -5), 1.5, 9.0, 300.0)
 	assert(absf(some.values().reduce(func(a: float, b: float) -> float: return a + b) - 300.0) < 0.01, "passou do limite da mochila")
+	var unique := {}
+	for i in _t._cells: unique[i] = true
+	assert(unique.size() == _t._cells.size() and _t.is_solid_at_start(Vector3(0, -2, 0)), "o terreno original foi alterado")
 	print("OK terreno")
 	_t.free()
 	quit()

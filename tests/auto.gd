@@ -38,6 +38,7 @@ func _ready() -> void:
 		await _fps()
 	else:
 		await _controls()
+		await _machines()
 		await _saving()
 		await _photos()
 	_release()
@@ -62,6 +63,10 @@ func _pace() -> void:
 	Game.bought.connect(func(id: String) -> void:
 		print("%4d s  +%3d s  %-10s viagem %d, %.0f m" % [clock, clock - last_buy, id, trips, main.terrain.deepest])
 		last_buy = clock)
+	Game.bought.connect(func(id: String) -> void:
+		if id in Machines.ORDER:
+			var deep := minf(-main.terrain.deepest + 0.8, -2.0)
+			main.machines.place(id, Vector3(2.4, deep, 1.2) if id == "elevador" else Vector3(-2.4, deep, 1.6)))
 	Game.sold.connect(func(_v: float, _k: float) -> void:
 		trips += 1
 		if trips == 1:
@@ -84,11 +89,13 @@ func _physics_process(delta: float) -> void:
 		_stuck = 0.0
 	_stuck += delta
 	var under := player.position.y < -0.25
-	_leaving = _leaving + delta if Game.is_full() else 0.0
+	_leaving = _leaving + delta if Game.is_full() and not player.riding else 0.0
 	_pause -= delta
 	if _pause > 0.0:   # escolhendo na árvore
+		_stuck = 0.0
+		_idle = 0.0
 		return
-	if Game.load_kg() != _load or not under:
+	if Game.load_kg() != _load or not under or Game.is_full():
 		_load = Game.load_kg()
 		_idle = 0.0
 	_idle += delta
@@ -104,13 +111,15 @@ func _physics_process(delta: float) -> void:
 		_stuck = 0.0
 		_leaving = 0.0
 		_idle = 0.0
+	elif Game.is_full() and main.machines.lift:
+		_use_lift(under)
 	elif Game.is_full():
 		if under:
 			_climb()
 		else:
 			# Pela ponte: na diagonal cairia no buraco já alargado.
 			_visit(Vector3(-2.6, 0, -8.9) if player.position.z < -8.2 else Vector3(0, 0, -8.7))
-	elif not under and Game.next_offer() != "" and Game.buy(Game.next_offer()):
+	elif (not under or main.machines.belt) and Game.next_offer() != "" and Game.buy(Game.next_offer()):
 		_pause = 5.0 if _slow else 2.0
 	else:
 		_dig(delta)
@@ -119,6 +128,29 @@ func _physics_process(delta: float) -> void:
 func _release() -> void:
 	for a: String in ["forward", "jump", "dig", "rescue", "run", "back"]:
 		Input.action_release(a)
+
+
+func _use_lift(under: bool) -> void:
+	var lift: Lift = main.machines.lift
+	if not under and not lift.has_belt:   # desce da passarela e dá a volta pelo gramado
+		if player.position.z < -8.2:
+			_visit(Vector3(-2.6, 0, -8.9))
+		elif player.position.x > 8.2:
+			_visit(Vector3(8.8, 0, -8.8))
+		elif player.position.x > 1.4:
+			_visit(Vector3(8.8, 0, lift.column.y))
+		else:
+			_visit(Vector3(0, 0, -8.7))
+	elif not under:
+		_dig(0.0)
+	elif lift._blocked():
+		_walk(Vector3(-1.0, 0, 0.4))
+	elif lift.in_reach(player.position):
+		_stuck = 0.0   # esperar a cabine não é estar preso
+		if lift.target == 0 and lift.prompt()[1] and not player.riding:
+			lift.use()
+	elif _walk(Vector3(lift.column.x - 1.0, 0, lift.column.y)) > 0.0 and _stuck > 0.7:
+		Input.action_press("jump")
 
 
 func _walk(to: Vector3) -> float:
@@ -159,6 +191,8 @@ func _dig(delta: float) -> void:
 			if y > best:
 				best = y
 				_spot = Vector3(p.x, y, p.y + 0.4)
+		if _idle > 4.0:   # nada ao alcance: cava onde está
+			_spot = player.position + Vector3(0.2, -0.3, 0.3)
 		_spot_time = 1.6
 	var eye := player.camera.global_position
 	var way := _spot - eye
@@ -270,10 +304,86 @@ func _controls() -> void:
 	main.hud.set_paused(false)
 
 
+## Constrói as três com B e clique, anda, despacha e confere o apoio.
+func _machines() -> void:
+	var m: Machines = main.machines
+	Game.bag = {}
+	Game.trinkets = {}
+	Game.owned.merge({"elevador": true, "esteira": true, "broca": true, "mochila3": true})
+	Game.refresh()
+	_look(Vector3(0.0, -7.0, 1.0), -PI / 2.0, -0.5)
+	await _wait(1.2)
+	await _tap(KEY_B)
+	_check(m.building == "elevador" and m.hint == "", "B mostra o elevador (%s)" % m.hint)
+	await _shot("construir")
+	await _click_once()
+	_check(m.lift != null, "clique constrói o elevador")
+	await _wait(2.0)
+	_check(m.lift.bottom < -7.0, "o elevador abriu o poço até %.1f m" % m.lift.bottom)
+	_check(m.lift.at_bottom(), "a cabine desce junto com o poço")
+	await _tap(KEY_E)
+	await _wait(2.5)
+	_check(player.position.y > -0.1 and player.riding == null, "E sobe com o jogador até %s" % player.position)
+	await _shot("elevador")
+	await _tap(KEY_E)
+	await _wait(2.0)
+	_check(player.position.y < -7.0, "E desce até %.1f m" % player.position.y)
+	await _tap(KEY_E)
+	await _wait(2.5)
+	_look(Vector3(0.0, -7.8, 1.2), PI / 2.0, -0.4)
+	await _wait(0.4)
+	await _tap(KEY_E)
+	await _wait(2.0)
+	_check(m.lift.at_bottom() and player.riding == null, "E chama a cabine que ficou lá em cima")
+	await _tap(KEY_B)
+	_check(m.building == "esteira", "B passa para a esteira")
+	await _click_once()
+	await _tap(KEY_B)
+	_check(m.building == "broca" and m.hint == "", "B passa para a broca (%s)" % m.hint)
+	await _click_once()
+	_check(m.belt != null and m.drill != null, "esteira e broca construídas")
+	if m.drill == null:
+		return
+	await _wait(0.3)
+	await _shot("broca")
+	var under: Vector3 = m.drill.position + Vector3.DOWN * 0.7
+	_check(main.terrain.dig(under, 0.8, 9.0).is_empty(), "ninguém cava sob a broca")
+	await _wait(2.0)
+	_check(m.drill.kg() > 1000.0 and absf(m.drill.position.y - main.terrain.floor_below(m.drill.position.x, m.drill.position.z, m.drill.position.y + 0.6)) < 0.8, "a broca cavou %.0f kg e está apoiada" % m.drill.kg())
+	var cash := Game.money
+	m.drill.hopper = {}
+	Game.take_load()
+	Game.collect({"terra": 1000.0})
+	_look(Vector3(m.lift.column.x - 2.4, m.lift.bottom + 0.4, m.lift.column.y), -PI / 2.0, 0.0)
+	await _wait(0.3)
+	if not m.lift.at_bottom():
+		await _wait(3.0)
+	await _tap(KEY_E)
+	_check(Game.load_kg() == 0.0 and not m.lift.cargo.is_empty(), "E despacha a carga sem o jogador")
+	_look(Vector3(4.5, 0.1, -8.6), 0.1 - PI / 4.0, -0.2)
+	await _wait(3.5)
+	await _shot("esteira")
+	await _wait(8.0)
+	_check(absf(Game.money - cash - 120.0) < 1.0, "a esteira vendeu por %s" % Game.reais(Game.money - cash))
+	m.drill.set_physics_process(false)   # parada, para comparar o jogo salvo
+
+
+func _click_once() -> void:
+	_click(true)
+	await _wait(0.1)
+	_click(false)
+	await _wait(0.1)
+
+
 func _tap(code: Key) -> void:
 	_key(code, true)
 	_key(code, false)
 	await _wait(0.1)
+
+
+func _machine_facts() -> Array:
+	var m: Machines = main.machines
+	return [m.lift.column, m.lift.bottom, m.belt != null, m.drill.position, m.drill.hopper] if m.drill and m.lift else []
 
 
 ## Fecha e abre: tudo que importa precisa voltar igual.
@@ -286,12 +396,15 @@ func _saving() -> void:
 	var t := Time.get_ticks_usec()
 	Game.save()
 	var ms := (Time.get_ticks_usec() - t) / 1000.0
+	var live: PackedByteArray = main.terrain.density.duplicate()
+	for i in 40:   # cavar enquanto grava não pode estragar o arquivo
+		main.terrain.dig(Vector3(-5, -i * 0.2, -5), 1.3, 9.0)
 	Game.wait_save()
-	var before := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, main.terrain.density, main.ladder.bottom, main.finds.taken, player.position]
+	var before := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, live, main.ladder.bottom, main.finds.taken, player.position, _machine_facts()]
 	Game.world = Callable()
 	Game.reset()
 	await _reopen()
-	var after := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, main.terrain.density, main.ladder.bottom, main.finds.taken, player.position]
+	var after := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, main.terrain.density, main.ladder.bottom, main.finds.taken, player.position, _machine_facts()]
 	_check(before == after, "fechar e abrir mantém tudo (salvar travou %.2f ms)" % ms)
 	if before != after:
 		for i in before.size():
@@ -412,7 +525,14 @@ func _fps() -> void:
 	await _sample("britadeira na terra", 10.0)
 	_pit(66.0)
 	player.position = Vector3(0.3, -60.0, 1.0)
-	await _sample("britadeira nas cavernas", 12.0)
+	Game.owned.merge({"elevador": true, "esteira": true, "broca": true, "broca2": true})
+	Game.refresh()
+	main.machines.place("elevador", Vector3(2.4, -65.0, 1.0))
+	main.machines.place("esteira", Vector3.ZERO)
+	main.machines.place("broca", Vector3(-2.4, -65.0, 1.6))
+	await _wait(12.0)   # o elevador abre o poço dele
+	main.terrain.stats = {"build_ms": [], "apply_ms": [], "wait_ms": []}
+	await _sample("britadeira e as três máquinas nas cavernas", 14.0)
 	_playing = false
 	for n: String in main.terrain.stats:
 		var l: Array = main.terrain.stats[n]

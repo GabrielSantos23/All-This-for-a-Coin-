@@ -30,6 +30,14 @@ static func make(parent: Node3D, k: String, title: String, at: Vector3, awning: 
 	return s
 
 
+func center(_p: Vector3) -> Vector3:
+	return global_position + Vector3.UP
+
+
+func in_reach(p: Vector3) -> bool:
+	return global_position.distance_to(p) < Balance.JOGADOR.alcance_uso
+
+
 ## O que E faz agora: [texto, dá para fazer].
 func prompt() -> Array:
 	if kind == "venda":

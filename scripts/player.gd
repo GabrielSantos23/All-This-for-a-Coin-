@@ -8,12 +8,14 @@ const RADIUS := 0.3
 var terrain: Terrain
 var fx: Fx
 var ladder: Ladder
-var stations: Array[Station] = []
+var stations: Array[Node3D] = []   # tudo que responde a E: in_reach, center, prompt e use
 
 var sensitivity := 0.0022
 var pitch := -0.85
 var can_reach := false
-var near: Station          # banca ao alcance de E
+var machines: Machines
+var riding: Lift
+var near: Node3D           # banca ao alcance de E
 var rescue := 0.0          # 0..1 enquanto segura R
 var stunned := 0.0
 
@@ -93,7 +95,11 @@ func _pick(id: String) -> void:
 func _physics_process(delta: float) -> void:
 	stunned = maxf(stunned - delta, 0.0)
 	_rescue(delta)
-	if _exit != Vector3.INF:
+	if riding:
+		velocity = Vector3.ZERO
+		position = position.move_toward(Vector3(riding.column.x, riding.y, riding.column.y), delta * 40.0)
+		_fall = 0.0
+	elif _exit != Vector3.INF:
 		_leave_ladder(delta)
 	else:
 		_move(delta)
@@ -176,7 +182,7 @@ func _land(speed: float) -> void:
 
 ## Segurar R devolve à superfície, com parte da carga perdida.
 func _rescue(delta: float) -> void:
-	if not Input.is_action_pressed("rescue") or position.y > -0.2:
+	if not Input.is_action_pressed("rescue") or position.y > -0.2 or riding:
 		rescue = 0.0
 		return
 	rescue += delta / Balance.JOGADOR.segura_resgate
@@ -200,7 +206,7 @@ func _dig(delta: float) -> void:
 	var hit := terrain.raycast(from, dir, tool.alcance)
 	can_reach = hit != Vector3.INF
 	if _swing < 0.0:
-		if not Input.is_action_pressed("dig") or stunned > 0.0 or _climbing:
+		if not Input.is_action_pressed("dig") or machines.building != "" or riding or stunned > 0.0 or _climbing:
 			return
 		_swing = 0.0
 		_landed = false
@@ -221,7 +227,7 @@ func _strike(hit: Vector3, dir: Vector3, tool: Dictionary) -> void:
 	_shake = maxf(_shake, tool.tremor)
 	Sfx.play("pedra" if hard and tool.nivel == 1 else Game.tool, 0.5 if Game.tool != "britadeira" else 0.35)
 	if Game.is_full():
-		said.emit("Mochila cheia. Suba e venda tudo na banca", 3.0)
+		_say_full()
 		return
 	var got := terrain.dig(hit + dir * tool.raio * 0.25, tool.raio, tool.forca * Game.mult("forca"), Game.room(), tool.nivel)
 	if terrain.blocked >= 0:
@@ -233,7 +239,11 @@ func _strike(hit: Vector3, dir: Vector3, tool: Dictionary) -> void:
 		Sfx.play("terra", 0.3 if Game.tool != "britadeira" else 0.12)
 	ladder.follow(hit)
 	if Game.is_full():
-		said.emit("Mochila cheia. Suba e venda tudo na banca", 4.0)
+		_say_full()
+
+
+func _say_full() -> void:
+	said.emit("Mochila cheia. Mande a carga pelo elevador" if machines.belt else "Mochila cheia. Suba e venda tudo na banca", 4.0)
 
 
 func _too_hard(stuff: String, nothing: bool) -> void:
@@ -250,8 +260,15 @@ func _too_hard(stuff: String, nothing: bool) -> void:
 
 func _find_station() -> void:
 	near = null
+	var best := -INF
 	for s in stations:
-		if s.global_position.distance_to(global_position) < Balance.JOGADOR.alcance_uso:
+		if not s.in_reach(position):
+			continue
+		# Entre duas máquinas perto, vale a que você olha.
+		var way: Vector3 = s.center(position) - camera.global_position
+		var facing := way.normalized().dot(-camera.global_basis.z)
+		if facing > best:
+			best = facing
 			near = s
 
 

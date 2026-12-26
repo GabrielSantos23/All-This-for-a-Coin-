@@ -88,11 +88,15 @@ func capacity() -> float:
 	return best
 
 
-func load_kg() -> float:
+func weight(what: Dictionary) -> float:
 	var kg := 0.0
-	for k: String in bag:
-		kg += bag[k]
+	for k: String in what:
+		kg += what[k]
 	return kg
+
+
+func load_kg() -> float:
+	return weight(bag)
 
 
 func room() -> float:
@@ -104,11 +108,15 @@ func is_full() -> bool:
 
 
 func load_value() -> float:
+	return value_of(bag, trinkets)
+
+
+func value_of(dirt: Dictionary, junk: Dictionary) -> float:
 	var v := 0.0
-	for k: String in bag:
-		v += bag[k] * Balance.MATERIAIS[k].preco
-	for k: String in trinkets:
-		v += trinkets[k] * trinket_price(k)
+	for k: String in dirt:
+		v += dirt[k] * Balance.MATERIAIS[k].preco
+	for k: String in junk:
+		v += junk[k] * trinket_price(k)
 	return v * mult("preco")
 
 
@@ -138,22 +146,31 @@ func sell() -> bool:
 	if value <= 0.0:
 		return false
 	var kg := load_kg()
-	money += value
-	sold_kg += kg
-	bag = {}
-	trinkets = {}
+	sell_cargo(take_load())
 	sold.emit(value, kg)
-	changed.emit()
 	return true
 
 
-## "" se dá para comprar; senão, "tem", "breve", "requer" ou "caro".
+## Esvazia a mochila e devolve o que havia nela.
+func take_load() -> Dictionary:
+	var cargo := {"mochila": bag, "tralhas": trinkets}
+	bag = {}
+	trinkets = {}
+	changed.emit()
+	return cargo
+
+
+func sell_cargo(cargo: Dictionary) -> void:
+	money += value_of(cargo.mochila, cargo.tralhas)
+	sold_kg += weight(cargo.mochila)
+	changed.emit()
+
+
+## "" se dá para comprar; senão, "tem", "requer" ou "caro".
 func why_not(id: String) -> String:
 	var m: Dictionary = Balance.MELHORIAS[id]
 	if owned.has(id):
 		return "tem"
-	if m.has("breve"):
-		return "breve"
 	if m.has("requer") and not owned.has(m.requer):
 		return "requer"
 	return "caro" if money < m.custo else ""
