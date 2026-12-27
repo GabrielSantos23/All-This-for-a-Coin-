@@ -23,6 +23,7 @@ var _load := 0.0
 var _idle := 0.0           # tempo sem encher nada
 var _dull := 0.0
 var _leaving := 0.0        # tempo tentando sair com a mochila cheia
+var _filling := 0.0          # s cavando desde a última mochila vazia
 var _reach := 1.0          # raio do poço; alarga quando o fundo é duro demais
 var _last := Vector3.ZERO
 
@@ -269,7 +270,16 @@ func _physics_process(delta: float) -> void:
 	_release()
 	_stuck += delta
 	var under := player.position.y < -0.25
-	_leaving = _leaving + delta if Game.is_full() else 0.0
+	if Game.is_full() and _filling > 0.0:
+		if _filling > 1.0:   # a esmola que coube depois de uma queda não conta
+			print("%4d s    encheu em %d s: %s, %d kg" % [clock, _filling, Game.tool, Game.capacity()])
+		_filling = 0.0
+	elif Input.is_action_pressed("dig") or player.is_digging():
+		_filling += delta
+	# Cheio, ou quando a carga já paga a próxima compra: com elevador, a partir de 30% da mochila; sem ele, só se parou no que não quebra.
+	var offer := Game.next_offer()
+	var full: bool = Game.is_full() or (Game.load_kg() > Game.capacity() * 0.3 if main.machines.lift else main.terrain.blocked >= 0 and Game.load_kg() > 0.0) and offer != "" and Game.money + Game.load_value() >= Game.price(offer)
+	_leaving = _leaving + delta if full else 0.0
 	_pause -= delta
 	var drill: Drill = main.machines.drill
 	if drill and drill.fuel < drill.tank() * 0.2 and Game.money > 3000.0:   # uma pessoa abastece quando passa por ela
@@ -285,15 +295,15 @@ func _physics_process(delta: float) -> void:
 		player.to_surface()
 		_spot = Vector3.INF
 		_dull = 0.0
-	if Game.load_kg() != _load or not under or Game.is_full():
+	if Game.load_kg() != _load or not under or full:
 		_load = Game.load_kg()
 		_idle = 0.0
 	_idle += delta
-	var lost: bool = _stuck > 5.0 or _leaving > 18.0 + main.terrain.deepest * 0.4 or not Game.is_full() and _idle > 9.0 + main.terrain.deepest * 0.15
+	var lost: bool = _stuck > 5.0 or _leaving > 18.0 + main.terrain.deepest * 0.4 or not full and _idle > 9.0 + main.terrain.deepest * 0.15
 	if under and (lost or _rescuing):
 		if not _rescuing:
 			rescues += 1
-			print("%4d s    resgate em %s, escada até %.1f, cheio %s" % [clock, player.position, main.ladder.bottom, Game.is_full()])
+			print("%4d s    resgate em %s, escada até %.1f, cheio %s" % [clock, player.position, main.ladder.bottom, full])
 		_rescuing = true   # segura R até chegar lá em cima
 		Input.action_press("rescue")
 	elif _rescuing:
@@ -301,9 +311,9 @@ func _physics_process(delta: float) -> void:
 		_stuck = 0.0
 		_leaving = 0.0
 		_idle = 0.0
-	elif Game.is_full() and main.machines.lift:
+	elif full and main.machines.lift:
 		_use_lift(under)
-	elif Game.is_full():
+	elif full:
 		if under:
 			_climb()
 		else:
@@ -693,13 +703,13 @@ func _upgraded_machines(m: Machines) -> void:
 	var had: Dictionary = Game.owned.duplicate()
 	m.drill.set_physics_process(false)
 	Game.money = 0.0
-	m.lift.take({"mochila": {"terra": 30000.0}, "tralhas": {"latinha": 2}})
+	m.lift.take({"mochila": {"terra": 58000.0}, "tralhas": {"latinha": 2}})
 	await _until(func() -> bool: return m.lift.target == 1, 3.0)
-	_check(absf(Game.weight(m.lift.cargo.mochila) - Balance.CABINE) < 1.0 and absf(Game.weight(m.lift.waiting.mochila) - 18000.0) < 1.0, "a cabine sobe 12 t e o resto espera")
+	_check(absf(Game.weight(m.lift.cargo.mochila) - Balance.CABINE) < 1.0 and absf(Game.weight(m.lift.waiting.mochila) - 18000.0) < 1.0, "a cabine sobe 40 t e o resto espera")
 	Game.owned.merge({"rolete": true, "motor": true, "motor2": true})
 	Game.refresh()
-	await _until(func() -> bool: return Game.money >= 3609.0, 25.0)
-	_check(absf(Game.money - 3610.0) < 1.0, "e em três viagens nada se perde: %s" % Game.reais(Game.money))
+	await _until(func() -> bool: return Game.money >= 6969.0, 25.0)
+	_check(absf(Game.money - 6970.0) < 1.0, "e em todas as viagens nada se perde: %s" % Game.reais(Game.money))
 	Game.money = 0.0
 	Game.owned.merge({"peneira": true, "cabine": true, "arremesso": true})
 	Game.collect({"terra": 10.0})
@@ -711,9 +721,9 @@ func _upgraded_machines(m: Machines) -> void:
 	Game.bag = {}
 	m.belt.arrived.emit({"mochila": {"terra": 1000.0}, "tralhas": {}})
 	_check(absf(Game.money - 138.0) < 0.1, "com a peneira, 1 t de terra vale %s" % Game.reais(Game.money))
-	m.lift.take({"mochila": {"terra": 30000.0}, "tralhas": {}})
+	m.lift.take({"mochila": {"terra": 100000.0}, "tralhas": {}})
 	await _until(func() -> bool: return m.lift.target == 1, 3.0)
-	_check(m.lift.waiting.is_empty(), "a cabine reforçada sobe 30 t de uma vez")
+	_check(m.lift.waiting.is_empty(), "a cabine reforçada sobe 100 t de uma vez")
 	await _until(func() -> bool: return m.lift.loads().is_empty() and m.belt.pending().is_empty(), 15.0)
 	Game.owned = had
 	Game.refresh()

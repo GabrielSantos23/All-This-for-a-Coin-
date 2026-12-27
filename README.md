@@ -60,7 +60,7 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - O elevador leva só carga. No buraco, a até 6 m dele e em qualquer profundidade, E joga a terra da mochila na cabine; se ela está fora, a terra espera no fundo do poço. A cabine não tem colisão, então não prende nem esmaga ninguém.
 - Sem a esteira, o elevador fica com 30% da carga como frete. Com ela, paga o preço cheio.
 - A ferramenta que abre a próxima camada custa menos que os luxos da camada em que você está. Assim, quem compra sempre o mais barato também passa.
-- A cabine do elevador começa com 12 t por viagem. O que não coube fica embaixo e sobe sozinho na viagem seguinte.
+- As mochilas vão de 4 t a 1.500 t, para levar uns 20 a 60 s cavando com a ferramenta da mesma fase. A cabine do elevador começa com 40 t por viagem. O que não coube fica embaixo e sobe sozinho na viagem seguinte.
 - Melhorias da esteira aumentam o preço só do que passa por ela.
 - Montar ou mudar o elevador, a esteira e a escavadora custa dinheiro toda vez (`Balance.OBRA`).
 - A faixa branca marca os 16 x 16 m que cedem. A mira e um anel no chão dizem antes do golpe: anel inteiro cava; X não cava (fora da faixa, duro demais ou ocupado).
@@ -149,29 +149,29 @@ Um quadro de 60 FPS dura 16,7 ms: nenhum passou disso. Uma rodada de cada; o tem
 
 ## Ritmo simulado
 
-Quatro partidas inteiras de um robô, com sorteios diferentes: duas sem hesitar (rápido) e duas cavando metade do tempo e demorando mais na loja (lento). Uma pessoa deve ficar perto do lento ou acima dele. Medianas:
+Seis partidas inteiras de um robô, com sorteios diferentes: três sem hesitar (rápido) e três cavando metade do tempo e demorando mais na loja (lento). Uma pessoa deve ficar perto do lento ou acima dele. Medianas:
 
 | Marco | Rápido | Lento |
 |---|---|---|
-| Pá | 11 s | 20 s |
-| Picareta | 2 min 22 s | 3 min 19 s |
-| Elevador | 3 min 3 s | 3 min 47 s |
-| Pedra, 15 m | 3 min 10 s | 3 min 43 s |
-| Cavernas, 45 m | 5 min 34 s | 8 min 33 s |
-| Esteira | 6 min 22 s | 8 min 44 s |
-| Escavadora | 7 min 17 s | 9 min 38 s |
-| Britadeira | 16 min 33 s | 21 min 33 s |
-| Mochila a jato | 18 min 30 s | 26 min 20 s |
-| Geleira, 80 m | 18 min 43 s | 26 min 19 s |
-| Maçarico | 20 min 35 s | 31 min 14 s |
-| Selva, 120 m | 22 min 43 s | 35 min 24 s |
-| Laser | 24 min 15 s | 38 min 5 s |
-| Cidade perdida, 160 m | 24 min 21 s | 38 min 17 s |
-| Última moeda, 195,8 m | 25 min 0 s | 39 min 16 s |
+| Pá | 23 s | 55 s |
+| Picareta | 1 min 53 s | 3 min 39 s |
+| Elevador | 2 min 23 s | 4 min 57 s |
+| Pedra, 15 m | 2 min 0 s | 3 min 25 s |
+| Cavernas, 45 m | 3 min 58 s | 8 min 9 s |
+| Esteira | 4 min 4 s | 8 min 14 s |
+| Escavadora | 4 min 18 s | 9 min 25 s |
+| Britadeira | 11 min 16 s | 22 min 3 s |
+| Mochila a jato | 13 min 10 s | 27 min 14 s |
+| Geleira, 80 m | 13 min 30 s | 27 min 57 s |
+| Maçarico | 15 min 28 s | 32 min 31 s |
+| Selva, 120 m | 17 min 21 s | 36 min 17 s |
+| Laser | 18 min 39 s | 39 min 4 s |
+| Cidade perdida, 160 m | 18 min 47 s | 39 min 21 s |
+| Última moeda, 195,8 m | 19 min 10 s | 39 min 59 s |
 
-- Chegar ao fim leva cerca de 2,4 vezes o que levava na 1.0.1 (10 e 17 min). As melhorias mais caras não são necessárias para isso: comprar tudo leva bem mais.
-- A meta é uma compra a cada 30 a 90 s. Das 158 compras, 141 vieram em até 90 s. A maior espera foi de 237 s, antes do maçarico.
-- O robô compra sempre o mais barato, não conversa, não usa a loja nem o jato, e às vezes se enrosca (76 resgates nas quatro partidas).
+- Chegar ao fim leva cerca de 2 vezes o que levava na 1.0.1 (10 e 17 min). Mochilas três a quatro vezes maiores que as da 1.3.0 cortaram as idas à banca de 13 para 4 ou 5; o ritmo lento ficou igual. As melhorias mais caras não são necessárias para isso: comprar tudo leva bem mais.
+- A meta é uma compra a cada 30 a 90 s. Das 239 compras, 217 vieram em até 90 s. A maior espera foi de 342 s, antes do maçarico.
+- O robô compra sempre o mais barato, não conversa, não usa a loja nem o jato, e às vezes se enrosca (101 resgates nas seis partidas).
 
 Para repetir: `tests/run.sh ritmo [lento] 1 > r1.txt` (o número é o sorteio) e `python tests/ritmo.py r1.txt r2.txt ...`.
 

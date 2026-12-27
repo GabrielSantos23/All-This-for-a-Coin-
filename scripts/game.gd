@@ -9,6 +9,7 @@ signal shop_opened
 @warning_ignore("unused_signal")   # emitido pela banca
 signal stall_opened
 
+const MOST_KG := 2000000.0   # de um material numa carga recebida; mais que a maior mochila
 const SAVE_VERSION := 2      # 2: o buraco passou de 120 para 200 m
 
 var money := 0.0
@@ -432,7 +433,7 @@ func visit(d: Dictionary) -> void:
 ## Aceita só material e tralha que existem, em quantidades possíveis.
 func clean_cargo(raw: Dictionary) -> Dictionary:
 	var safe := {"mochila": {}, "tralhas": {}}
-	for part: Array in [["mochila", Balance.MATERIAIS, 400000.0], ["tralhas", Balance.TRALHAS, 100.0]]:
+	for part: Array in [["mochila", Balance.MATERIAIS, MOST_KG], ["tralhas", Balance.TRALHAS, 100.0]]:
 		var given: Variant = raw.get(part[0])
 		if not given is Dictionary:
 			continue

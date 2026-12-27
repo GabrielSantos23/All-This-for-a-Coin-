@@ -8,7 +8,7 @@ signal said(text: String, seconds: float)
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
 const MOST := 5              # pessoas na sala
-const VERSION := 9
+const VERSION := 10
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05
@@ -581,7 +581,7 @@ func sack_drop(cargo: Dictionary, at: Vector3) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func sack_take(id: int, room: float) -> void:
 	if not guest and _known() and is_finite(room):
-		sack_give.rpc_id(_from(), main.sacks.pour(id, clampf(room, 0.0, 400000.0)))
+		sack_give.rpc_id(_from(), main.sacks.pour(id, clampf(room, 0.0, Game.MOST_KG)))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -628,7 +628,7 @@ func lift_send(cargo: Dictionary) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func drill_ask(room: float) -> void:
 	if not guest and _known() and main.machines.drill and is_finite(room):
-		drill_give.rpc_id(_from(), main.machines.drill.pour(clampf(room, 0.0, 400000.0)))
+		drill_give.rpc_id(_from(), main.machines.drill.pour(clampf(room, 0.0, Game.MOST_KG)))
 
 
 @rpc("any_peer", "call_remote", "reliable")

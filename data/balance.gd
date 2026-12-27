@@ -71,12 +71,13 @@ const TRALHAS := {
 	"galão": {"nome": "Galão de gasolina", "preco": 0, "qtd": 40, "de": 40.0, "ate": 196.0, "litros": 6.0},
 }
 
-const MOCHILA := 1500.0        # kg no começo
+## Cada mochila leva de 20 a 60 s para encher com a ferramenta da mesma fase; `tests/run.sh ritmo` mostra.
+const MOCHILA := 4000.0        # kg no começo
 
 ## Escavadora: kg por segundo, kg que guarda até alguém buscar, nível do que ela fura, litros do tanque e litros por segundo de trabalho.
 ## Sem gasolina ela não para: vai no pedal, com `pedal` da velocidade.
 const BROCA := {"kg_por_s": 90.0, "deposito": 6000.0, "nivel": 2, "tanque": 20.0, "gasta": 0.04, "pedal": 0.3}
-const CABINE := 12000.0      # kg que o elevador sobe por viagem; o resto espera embaixo
+const CABINE := 40000.0      # kg que o elevador sobe por viagem; o resto espera embaixo
 
 ## Montar ou mudar uma máquina de lugar custa isto, toda vez. A esteira acompanha o elevador de graça.
 const OBRA := {"elevador": 1500.0, "esteira": 3500.0, "broca": 2500.0}
@@ -129,19 +130,19 @@ const MELHORIAS := {
 	"largo": {"ramo": "golpe", "nome": "Ponta de trator", "efeito": "Cada golpe abre um rombo 20% mais largo", "custo": 150000, "requer": "cabo", "efeitos": {"raio": 1.2}},
 	"diamante": {"ramo": "golpe", "nome": "Ponta de diamante", "efeito": "Cada golpe tira 60% a mais", "custo": 640000, "requer": "largo", "efeitos": {"forca": 1.6}},
 	"turbo": {"ramo": "golpe", "nome": "Punho turbo", "efeito": "Golpes 50% mais rápidos. Os vizinhos que lutem", "custo": 2080000, "requer": "diamante", "efeitos": {"ritmo": 1.5}},
-	"mochila": {"ramo": "carga", "nome": "Mochila maior", "efeito": "Carrega 5 toneladas por viagem", "custo": 280, "mochila": 5000.0},
-	"mochila2": {"ramo": "carga", "nome": "Mochila enorme", "efeito": "Carrega 14 toneladas por viagem", "custo": 1500, "requer": "mochila", "mochila": 14000.0},
+	"mochila": {"ramo": "carga", "nome": "Mochila maior", "efeito": "Carrega 20 toneladas por viagem", "custo": 280, "mochila": 20000.0},
+	"mochila2": {"ramo": "carga", "nome": "Mochila enorme", "efeito": "Carrega 60 toneladas por viagem", "custo": 1500, "requer": "mochila", "mochila": 60000.0},
 	"labia": {"ramo": "carga", "nome": "Boa lábia", "efeito": "Tudo vale 25% a mais na venda", "custo": 5500, "requer": "mochila2", "efeitos": {"preco": 1.25}},
-	"mochila3": {"ramo": "carga", "nome": "Mochila absurda", "efeito": "Carrega 45 toneladas por viagem", "custo": 16000, "requer": "mochila2", "mochila": 45000.0},
-	"mochila4": {"ramo": "carga", "nome": "Mochila ilegal", "efeito": "Carrega 130 toneladas por viagem", "custo": 195000, "requer": "mochila3", "mochila": 130000.0},
-	"mochila5": {"ramo": "carga", "nome": "Mochila infinita", "efeito": "Carrega 350 toneladas. É quase infinito", "custo": 1200000, "requer": "mochila4", "mochila": 350000.0},
+	"mochila3": {"ramo": "carga", "nome": "Mochila absurda", "efeito": "Carrega 150 toneladas por viagem", "custo": 16000, "requer": "mochila2", "mochila": 150000.0},
+	"mochila4": {"ramo": "carga", "nome": "Mochila ilegal", "efeito": "Carrega 600 toneladas por viagem", "custo": 195000, "requer": "mochila3", "mochila": 600000.0},
+	"mochila5": {"ramo": "carga", "nome": "Mochila infinita", "efeito": "Carrega 1.500 toneladas. É quase infinito", "custo": 1200000, "requer": "mochila4", "mochila": 1500000.0},
 	"fama": {"ramo": "carga", "nome": "Fama no bairro", "efeito": "Tudo vale 40% a mais na venda", "custo": 1760000, "requer": "labia", "efeitos": {"preco": 1.4}},
-	"elevador": {"ramo": "elevador", "nome": "Elevador de carga", "efeito": "Aperte E perto dele e a terra sobe sozinha, 12 toneladas por viagem. Montar com B custa R$ 1.500", "custo": 4500},
+	"elevador": {"ramo": "elevador", "nome": "Elevador de carga", "efeito": "Aperte E perto dele e a terra sobe sozinha, 40 toneladas por viagem. Montar com B custa R$ 1.500", "custo": 4500},
 	"motor": {"ramo": "elevador", "nome": "Motor de avião", "efeito": "O elevador anda duas vezes mais rápido", "custo": 30000, "requer": "elevador", "efeitos": {"elevador": 2.0}},
 	"motor2": {"ramo": "elevador", "nome": "Motor de foguete", "efeito": "O elevador anda mais duas vezes mais rápido", "custo": 480000, "requer": "motor", "efeitos": {"elevador": 2.0}},
-	"cabine": {"ramo": "elevador", "nome": "Cabine reforçada", "efeito": "Sobe 40 toneladas por viagem, em vez de 12", "custo": 20000, "requer": "elevador", "cabine": 40000.0},
-	"cabine2": {"ramo": "elevador", "nome": "Cabine de navio", "efeito": "Sobe 130 toneladas por viagem", "custo": 220000, "requer": "cabine", "cabine": 130000.0},
-	"cabine3": {"ramo": "elevador", "nome": "Cabine sem limite", "efeito": "Sobe 500 toneladas por viagem. O cabo prefere não comentar", "custo": 895000, "requer": "cabine2", "cabine": 500000.0},
+	"cabine": {"ramo": "elevador", "nome": "Cabine reforçada", "efeito": "Sobe 120 toneladas por viagem, em vez de 40", "custo": 20000, "requer": "elevador", "cabine": 120000.0},
+	"cabine2": {"ramo": "elevador", "nome": "Cabine de navio", "efeito": "Sobe 400 toneladas por viagem", "custo": 220000, "requer": "cabine", "cabine": 400000.0},
+	"cabine3": {"ramo": "elevador", "nome": "Cabine sem limite", "efeito": "Sobe 1.500 toneladas por viagem. O cabo prefere não comentar", "custo": 895000, "requer": "cabine2", "cabine": 1500000.0},
 	"arremesso": {"ramo": "elevador", "nome": "Braço de goleiro", "efeito": "Manda a carga a até 12 m do elevador, em vez de 6", "custo": 13000, "requer": "elevador", "efeitos": {"alcance": 2.0}},
 	"esteira": {"ramo": "esteira", "nome": "Esteira", "efeito": "Leva do elevador à venda, sem os 30% de frete. Montar com B custa R$ 3.500", "custo": 11000, "requer": "elevador"},
 	"rolete": {"ramo": "esteira", "nome": "Rolete de patins", "efeito": "A esteira corre três vezes mais rápido", "custo": 18000, "requer": "esteira", "efeitos": {"esteira": 3.0}},
