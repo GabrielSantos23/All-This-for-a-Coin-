@@ -252,7 +252,7 @@ func _build_settings() -> void:
 	_switch(game, "Música de fundo", Game.tune_on, func(on: bool) -> void: Game.tune_on = on)
 	Ui.slider(game, 0.0, 1.0, 0.05, Game.tune, func(v: float) -> String: return "Volume da música: %d%%" % roundi(v * 100.0), func(v: float) -> void: Game.tune = v)
 	game.add_child(Ui.button("Escolher as músicas", open.bind("musicas")))
-	Ui.slider(game, 0.0, 1.0, 0.05, Game.music, func(v: float) -> String: return "Radinho do vizinho: %d%%" % roundi(v * 100.0), func(v: float) -> void:
+	Ui.slider(game, 0.0, 1.0, 0.05, Game.music, func(v: float) -> String: return "Radinho do Edemilson: %d%%" % roundi(v * 100.0), func(v: float) -> void:
 		Game.music = v
 		AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Musica"), v))
 	Ui.slider(game, 0.2, 3.0, 0.1, Game.mouse, func(v: float) -> String: return "Sensibilidade do mouse: %d%%" % roundi(v * 100.0), func(v: float) -> void: Game.mouse = v)

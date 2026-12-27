@@ -21,7 +21,7 @@ func _ready() -> void:
 	var tag := PanelContainer.new()
 	tag.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	tag.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Color("8fdcc4"), 10, 12, 0), 3))
-	tag.add_child(Ui.label("Vizinho", 22, Ui.INK, 800))
+	tag.add_child(Ui.label("Edemilson", 22, Ui.INK, 800))
 	col.add_child(tag)
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_line)

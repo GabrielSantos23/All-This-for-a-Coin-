@@ -1,9 +1,9 @@
 class_name Texts
-## Falas e conversas do vizinho, falas do morador e as seis descobertas.
+## Falas e conversas do vizinho, o Edemilson, o segredo dele, falas do morador e as seis descobertas.
 
 ## Em ordem. "fundo" = metros já cavados; "tem" = melhoria comprada.
 const VIZINHO := [
-	{"fundo": 1.2, "fala": "Bom dia! Perdeu alguma coisa aí?"},
+	{"fundo": 1.2, "fala": "Bom dia! Edemilson, da casa ao lado. Perdeu alguma coisa aí?"},
 	{"fundo": 3.0, "fala": "Se for piscina, eu já trouxe a sunga"},
 	{"tem": "pa", "fala": "Trocou a colher pela pá? Agora ficou sério"},
 	{"fundo": 6.0, "fala": "Sua colher está fazendo falta no almoço, viu?"},
@@ -59,6 +59,63 @@ const PAPOS := [
 		["Piada", "Pelo contrário. Virou imóvel com subsolo", "feliz", "Subsolo valoriza! Vou cavar o meu também"],
 		["Ameaça", "Sua casa também pode ganhar um subsolo", "susto", "Não precisa! Ela está ótima do jeito que está!"],
 		["Deboche", "O que desvaloriza é a sua regata", "bravo", "Essa regata é de 1987! É patrimônio!"]]},
+]
+
+## O que ele deixa escapar quando o buraco não tem novidade, em ordem. Parece uma coisa; é a coleção de patinhos de borracha e pintinhos de corda.
+const PISTAS := [
+	"Se ouvir música lenta vindo da terra, é o encanamento. Encanamento romântico",
+	"Só não cava para o lado de cá, combinado? Tenho uma coisa pessoal enterrada",
+	"Hoje não posso conversar muito. Tenho uns amarelinhos me esperando lá embaixo",
+	"Chegou encomenda para mim? Caixa discreta, sem remetente. É borracha. Para a obra",
+	"Dormi mal. Passei a noite dando banho em um por um",
+	"Tem uns que cabem na mão. O maior eu preciso abraçar. Falei alto?",
+	"Luz vermelha é boa para relaxar. Me disseram. Um amigo",
+	"Se apertar com jeitinho, ele faz um barulhinho. Estou falando do portão",
+	"Sozinho? Eu nunca estou sozinho. Tenho quarenta e sete pintos. Digo, motivos. Quarenta e sete motivos para sorrir",
+]
+## Depois que você abriu a porta vermelha.
+const DISFARCES := [
+	"Bom dia! Você não viu nada. Eu também não",
+	"A luz vermelha economiza energia, tá? É só isso",
+	"O pessoal perguntou de você. Digo, os vizinhos. Os vizinhos perguntaram",
+	"Se alguém perguntar, aquilo ali embaixo é uma adega",
+	"Comprei mais um. Ele é bem comportado. Não conta para ninguém",
+]
+## Na sala dele, com ele sem saber onde enfiar a cara.
+const FLAGRA := [
+	{"fala": "VOCÊ? Por onde você entrou? Não. Não me diga que passou pela sala vermelha", "respostas": [
+		["Na paz", "Passei. São lindos, de verdade", "vergonha", "Você achou? O pinto de cartola é o Reinaldo. DE BRINQUEDO! De dar corda!"],
+		["Piada", "Passei. Um deles piscou para mim", "vergonha", "Foi o de óculos. Ele é assim com todo mundo. Que vergonha"],
+		["Ameaça", "Passei. E tirei fotos", "vergonha", "Fotos não! Leva o baú! Leva a tevê! Só não conta para o síndico"],
+		["Deboche", "Um homem desse tamanho brincando de pintinho?", "vergonha", "Não é brincar. É colecionar. Com banho, talco e música"]]},
+	{"fala": "Pelo jeito que eu falava, o que você achou que tinha lá embaixo?", "respostas": [
+		["Na paz", "Prefiro não responder na frente dos pintinhos", "vergonha", "Meu Deus. Eu contei para a rua inteira que coleciono pinto"],
+		["Piada", "Uma academia. Bem particular", "feliz", "Eu bem que queria! Mas o halter não flutua"],
+		["Ameaça", "O que todo mundo na rua acha", "vergonha", "Todo mundo? Até o padre? Por isso ele me benzeu duas vezes!"],
+		["Deboche", "Nada tão grave quanto isto", "vergonha", "Eu sabia. Devia ter dito logo que era aquilo"]]},
+	{"fala": "E as algemas. Deixa eu explicar as algemas", "respostas": [
+		["Na paz", "Não precisa. Cada um educa como sabe", "vergonha", "É só o cantinho do castigo! Ele piou depois das dez!"],
+		["Piada", "E o carcereiro? É de confiança?", "feliz", "O marujo? Durão. Mas aceita alpiste"],
+		["Ameaça", "Explica para a polícia", "susto", "Foi ela que me vendeu! No bazar! Tenho nota!"],
+		["Deboche", "Quanto maior a corrente, pior a desculpa", "vergonha", "A corrente é da bicicleta! Eu nem tenho bicicleta! Ai, meu Deus"]]},
+	{"fala": "Você viu a tevê também? As fotos passam sozinhas, eu não consigo desligar", "respostas": [
+		["Na paz", "A do aniversário é uma graça", "feliz", "Não é? Ele assoprou a vela. Com ajuda"],
+		["Piada", "Na do banho você está ótimo", "vergonha", "Eu estava de regata! Eu sempre estou de regata!"],
+		["Ameaça", "Vou mandar imprimir", "vergonha", "Então imprime a da praia. Na do banho eu saí com papada"],
+		["Deboche", "Quem tira foto de pinto e põe na tevê?", "vergonha", "Dito assim fica horrível! São de corda! DE CORDA!"]]},
+	{"fala": "Vamos combinar assim: o baú é seu e ninguém nunca viu um pinto aqui", "respostas": [
+		["Na paz", "Seu segredo está seguro comigo", "feliz", "Você é uma boa pessoa. O Reinaldo também achou"],
+		["Piada", "Que pinto? Eu só vi um cisne", "feliz", "Cisne! Boa! Chique e ninguém desconfia"],
+		["Ameaça", "Por enquanto. Eu volto", "vergonha", "Volta de meia, então. Eles acordam com barulho"],
+		["Deboche", "Meu silêncio custa o Reinaldo", "bravo", "O baú, sim. O Reinaldo, nunca! Eles são uma família!"]]},
+]
+## Entra na conversa do muro depois do flagra.
+const DEPOIS := [
+	{"fala": "Fala baixo. Você contou para alguém dos amarelinhos?", "respostas": [
+		["Na paz", "Para ninguém. Como eles estão?", "feliz", "Limpinhos e cheirosos. O marujo mandou um quá, e o Reinaldo, um piu"],
+		["Piada", "Só para o carteiro. E para o bairro", "vergonha", "Então foi por isso que ele me entregou pão velho!"],
+		["Ameaça", "Ainda não. Está ficando caro ficar quieto", "susto", "Eu já dei o baú! Quer a minha regata também?"],
+		["Deboche", "Piu", "vergonha", "Aqui fora, não! O muro tem ouvidos!"]]},
 ]
 
 const MORADOR := [

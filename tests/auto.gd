@@ -79,6 +79,12 @@ func _ready() -> void:
 		await _finale()
 	elif "maos" in args:
 		await _hands_photos()
+	elif "segredo" in args:
+		await _secret()
+	elif "esconderijos" in args:
+		await _dens()
+	elif "rua" in args:
+		await _town_photos()
 	elif "fotos" in args:
 		await _photos()
 	else:
@@ -936,6 +942,7 @@ func _news() -> void:
 	_check(Game.money == cash + Balance.chest_value(-c.position.y), "o baú só paga uma vez")
 	await _wait(1.6)
 	_check(not c.visible and player.near != c and (c._solid.get_child(0) as CollisionShape3D).disabled, "o baú aberto some")
+	await _day_and_town()
 	await _items_and_offers()
 	await _tools_and_tabs()
 	var far: Dictionary = main.finds._items.filter(func(it: Dictionary) -> bool: return it.kind == "trilobita" and it.node.position.distance_to(player.position) > 8.0)[0]
@@ -945,6 +952,8 @@ func _news() -> void:
 	_check(await _until(func() -> bool: return is_instance_valid(far.node) and far.node.position.y < hung - 1.0, 2.0), "tralha longe cai quando cavam em volta")
 	for i in main._chests.size():
 		var at: Vector3 = main._chests[i].position
+		if absf(at.x) > 8.0 or absf(at.z) > 8.0:   # no chão de uma sala secreta, não na terra
+			continue
 		if absf(main.terrain.floor_below(at.x, at.z, at.y + 0.5) - at.y) > 0.3 or main.terrain.sample(at + Vector3.UP * 0.9) > 100.0:
 			_check(false, "baú %d mal apoiado em %s" % [i, at])
 	main.terrain.dig(main._chests[0].position + Vector3.DOWN * 0.5, 1.5, 50.0)
@@ -1055,6 +1064,35 @@ func _news() -> void:
 
 
 ## Loja da banca, dinamite, aviso de compra, mochila cheia e onde dá para cavar.
+## O relógio gira, as luzes obedecem e nenhum morro invade a rua: os carros atravessavam a pedra.
+func _day_and_town() -> void:
+	var before := Game.played
+	var dark := 0
+	for s in int(Day.DIA + Day.NOITE):
+		dark += int(Day.at(s).noite > 0.5)
+	_check(dark > 60 and dark < Day.DIA / 2.0, "a noite existe e dura menos que o dia (%d s de %d)" % [dark, Day.DIA + Day.NOITE])
+	_check(Day.at(0.0).noite == 0.0 and Day.at(0.0)[4] > 0.9, "jogo novo começa de manhã")
+	_pit(2.0)
+	_look(Vector3(-3.0, 0.1, -6.0), 0.0, 0.0)
+	Game.played = Day.DIA - Day.MANHA + Day.NOITE / 2.0
+	await _wait(1.0)
+	var lamps := get_tree().get_nodes_in_group("noite")
+	_check(main._sun.light_energy < 0.5 and lamps.all(func(l: Light3D) -> bool: return l.visible) and Models._mats["janela"].emission_energy_multiplier > 1.0, "de noite a lua é fraca e postes e janelas acendem")
+	_check(main._env.ambient_light_energy > 0.35, "de noite ainda dá para enxergar o quintal")
+	Game.played = 100.0
+	await _wait(1.0)
+	_check(main._sun.light_energy > 0.9 and lamps.all(func(l: Light3D) -> bool: return not l.visible) and Models._mats["janela"].emission_energy_multiplier < 0.05, "de dia tudo se apaga")
+	Game.played = before
+	var hills: Hills = main.find_children("*", "Hills", false, false)[0]
+	var clear := true
+	for x in range(-59, 60):
+		for z: float in [-42.0, -38.8, -35.5, 35.5, 38.8, 42.0]:
+			clear = clear and hills.height(x, z) < Street.UP
+	_check(clear, "nenhum morro invade as ruas entre os túneis")
+	_check(hills.height(63.0, 38.8) > Street.UP + 8.6 and hills.height(-63.0, -38.8) > Street.UP + 8.6, "o morro passa por cima dos túneis")
+	_check(main.find_children("*", "Street", false, false).size() == 2 and Street.FAR > Hills.MOUTH + 8.0, "são duas ruas, e o carro só some dentro do túnel")
+
+
 func _items_and_offers() -> void:
 	var before := {"dinheiro": Game.money, "tem": Game.owned.duplicate(), "saco": Game.bag.duplicate()}
 	Game.money = 0.0
@@ -1146,6 +1184,16 @@ func _tools_and_tabs() -> void:
 	_check(shop.visible and shop._pages["Máquinas"][1].visible and not shop._pages["Você"][1].visible, "a loja abre na página da próxima compra")
 	(shop._pages["Você"][0] as Button).pressed.emit()
 	_check(shop._pages["Você"][1].visible and shop._cards["pa"].is_visible_in_tree() and not shop._cards["broca"].is_visible_in_tree(), "o botão troca de página")
+	Game.pick_tool("picareta")
+	(shop._cards["pa"] as Button).pressed.emit()
+	_check(Game.tool == "pa" and Game.money == had[2] and shop.visible, "clicar na pá já comprada põe a pá na mão, sem cobrar")
+	(shop._cards["pa"] as Button).grab_focus()
+	await _wait(0.2)
+	await _shot("loja_trocar")
+	(shop._cards["colher"] as Button).pressed.emit()
+	_check(Game.tool == "colher", "e dá para voltar até a colher")
+	(shop._cards["laser"] as Button).pressed.emit()
+	_check(Game.tool == "colher" and not Game.owned.has("laser"), "ferramenta bloqueada não vai para a mão")
 	await _tap(KEY_TAB)
 	Game.owned = had[0]
 	Game.tool = had[1]
@@ -1534,6 +1582,180 @@ func _hands_photos() -> void:
 		player.set_physics_process(true)
 
 
+## Da gruta à casa do vizinho, a pé, com a conversa, o baú, a saída e o jogo salvo.
+func _secret() -> void:
+	var b: Bunker = main.bunker
+	var npc: Npc = b.neighbor
+	var wall := npc.position
+	for i in 26:   # o caminho de sempre: um poço no meio, embaixo da escada
+		main.terrain.dig(Vector3(0, -i * 0.3, 0), 1.2, 50.0)
+	main.terrain.flush()
+	_check(main.terrain.sample(Vector3(-1.4, -5.6, 0)) < 128.0, "quem cava no meio esbarra na gruta")
+	var guard: Dictionary = main.terrain.dig(Vector3(-7.0, -7.6, 0), 1.0, 50.0)
+	_check(guard.is_empty(), "ninguém cava o chão da porta")
+	_look(Vector3(-1.2, -6.9, 0.2), PI / 2.0, -0.05)
+	await _wait(1.2)
+	await _shot("segredo_gruta")
+	_check(b._hinted, "perto da porta, você ouve a música")
+	_look(Vector3(-4.6, -6.9, 0.0), PI / 2.0, 0.0)
+	await _wait(0.4)
+	await _shot("segredo_porta")
+	Input.action_press("forward")
+	await _wait(1.2)
+	Input.action_release("forward")
+	_check(player.position.x > -7.5, "a porta fechada segura (x = %.1f)" % player.position.x)
+	await _tap(KEY_E)
+	_check(Game.heard.has(Bunker.KNOWN) and Feats.done.has("segredo"), "E abre a porta, e vira conquista")
+	await _wait(1.6)
+	await _shot("segredo_corredor")
+	Input.action_press("forward")
+	await _until(func() -> bool: return player.position.x < -13.2, 6.0)
+	Input.action_release("forward")
+	_check(player.position.x < -13.0 and npc.caught, "dá para andar até a sala, e o vizinho está em casa")
+	await _wait(0.4)
+	await _shot("segredo_sala")
+	_look(Vector3(-13.5, -6.95, 0.6), 0.1, 0.0)
+	await _wait(0.4)
+	await _shot("segredo_estante")
+	_look(Vector3(-13.6, -6.95, 0.0), PI + 0.35, -0.05)
+	await _wait(0.4)
+	await _shot("segredo_ouro")
+	_look(Vector3(-18.5, -6.95, 0.3), PI + 0.15, -0.05)
+	await _wait(0.4)
+	await _shot("segredo_castigo")
+	_look(Vector3(-17.4, -6.95, -1.3), 0.0, -0.1)
+	await _wait(0.4)
+	var before: int = b._photo
+	await _tap(KEY_E)
+	_check(b._photos.size() == 6 and b._photo == (before + 1) % 6, "E passa a foto da tevê: %s" % main.hud._card_text.text)
+	await _wait(0.3)
+	await _shot("segredo_tv")
+	_look(Vector3(-17.7, -6.95, -0.2), 0.75, -0.1)
+	await _wait(0.4)
+	await _shot("segredo_reinaldo")
+	_look(Vector3(-15.6, -6.95, -0.4), PI + 0.2, -0.1)
+	await _wait(0.4)
+	await _shot("segredo_banho")
+	_look(Vector3(-13.6, -6.95, 0.0), PI / 2.0, 0.0)
+	Input.action_press("forward")
+	await _until(func() -> bool: return player.position.x < -26.0, 9.0)
+	Input.action_release("forward")
+	_check(player.position.x < -25.9 and player.position.y > Bunker.HOUSE - 0.2, "a escada leva à casa dele (%.1v)" % player.position)
+	await _wait(0.8)
+	await _shot("segredo_casa")
+	_check(b.chest.locked and not b.chest.prompt()[1], "o baú dele não abre antes da conversa")
+	_look(Vector3(-26.3, Bunker.HOUSE + 0.05, -0.3), PI / 2.0, 0.1)
+	npc._talk = 0.0
+	await _wait(0.4)
+	await _tap(KEY_E)
+	var talk: Talk = main.hud.talk
+	_check(talk.visible and npc.papers() == Texts.FLAGRA, "E confronta o vizinho")
+	await _wait(0.6)
+	_rects(talk)
+	await _tap(KEY_1)
+	await _wait(0.8)
+	_check(npc.mood == "vergonha" and Game.heard.has(Bunker.CONFESSED), "ele fica sem graça: %s" % talk._line.text)
+	await _shot("segredo_vergonha")
+	await _tap(KEY_ESCAPE)
+	_look(Bunker.BRIBE + Vector3(1.4, 0.05, -0.6), PI / 2.0 + 0.4, -0.4)
+	await _wait(0.4)
+	var cash := Game.money
+	await _tap(KEY_E)
+	_check(Game.money == cash + Balance.SUBORNO, "e o baú paga o silêncio: +%s" % Game.reais(Game.money - cash))
+	Game.save()
+	await _reopen()
+	b = main.bunker
+	_check(player.position.x < -20.0 and not b._door.on and not b.chest.locked, "o jogo salvo lá dentro abre lá dentro, com a porta aberta")
+	_look(Vector3(-26.6, Bunker.HOUSE + 0.05, 2.0), PI, 0.0)
+	await _wait(0.5)
+	await _shot("segredo_saida")
+	await _tap(KEY_E)
+	await _wait(0.4)
+	_check(player.position.distance_to(Bunker.OUT) < 1.0 and not b.neighbor.caught and b.neighbor.position.is_equal_approx(wall), "a porta da frente dá no quintal, e ele volta ao muro")
+	_check(b.neighbor.papers().size() == Texts.PAPOS.size() + Texts.DEPOIS.size(), "o assunto entra na conversa do muro")
+	Game.heard.erase(Bunker.KNOWN)
+	b.neighbor._quiet = 100.0
+	b.neighbor._hint(true)
+	_check(Game.heard.has(200) and main.hud._card_text.text == Texts.PISTAS[0], "sem novidade, ele solta uma pista: %s" % main.hud._card_text.text)
+
+
+## Um esconderijo por camada: a gruta no caminho, a porta, a sala a pé, quem mora lá, o baú e o jogo salvo lá dentro.
+func _dens() -> void:
+	Game.owned = {"pa": true, "lanterna": true}
+	Game.refresh()
+	Game.heard[Hideout.KNOWN] = true   # o bunker tem teste próprio
+	for den: Den in main.dens:
+		var name_of: String = Den.PLACES[den.id].placa
+		var frame := Terrain.den_frame(den.id)
+		var yaw: float = Terrain.DENS[den.id][1]
+		if Terrain.DENS[den.id][2]:
+			_check(main.terrain.sample(frame * Vector3(0, 1.2, 6.4)) < 128.0, "%s: quem cava no meio esbarra na gruta" % name_of)
+		_check(main.terrain.dig(frame * Vector3(0, -0.6, 1.0), 1.0, 50.0).is_empty(), "%s: ninguém cava o chão da porta" % name_of)
+		_look(frame * Vector3(0, 0.1, 4.2), yaw, 0.0)
+		await _wait(0.9)
+		await _shot("den%d_porta" % den.id)
+		_check(den._hinted, "%s: tem pista na porta: %s" % [name_of, main.hud._card_text.text])
+		Input.action_press("forward")
+		await _wait(1.3)
+		_check((frame.affine_inverse() * player.position).z > 0.4 and den._door.on, "%s: a porta fechada segura" % name_of)
+		Input.action_release("forward")
+		await _tap(KEY_E)
+		_check(Game.heard.has(Den.FIRST + den.id), "%s: E abre a porta" % name_of)
+		await _wait(1.0)
+		Input.action_press("forward")
+		await _until(func() -> bool: return (frame.affine_inverse() * player.position).z < -1.4, 4.0)
+		Input.action_release("forward")
+		var at := frame.affine_inverse() * player.position
+		_check(at.z < -1.3 and absf(at.y) < 0.3, "%s: dá para entrar andando (%.1v)" % [name_of, at])
+		player.hands.hide()
+		await _wait(0.3)
+		await _shot("den%d_sala" % den.id)
+		player.hands.show()
+		var who: Vector3 = Den.PLACES[den.id].onde
+		_look(frame * Vector3(who.x, 0.05, who.z + 1.7), yaw, 0.0)
+		await _wait(0.4)
+		await _tap(KEY_E)
+		_check(main.hud._card_text.text == Den.PLACES[den.id].fala[0], "%s: E puxa conversa: %s" % [name_of, main.hud._card_text.text])
+		var chest: Treasure = main._chests[Treasure.places().find(Den.chest_spot(den.id))]
+		var spot: Vector3 = Den.PLACES[den.id].bau
+		var stand := Vector3(spot.x - signf(spot.x) * 1.3, 0.05, spot.z)
+		_look(frame * stand, yaw - signf(spot.x) * PI / 2.0, -0.5)
+		await _wait(0.4)
+		await _shot("den%d_bau" % den.id)
+		var cash := Game.money
+		await _tap(KEY_E)
+		_check(Game.chests.has(chest.id) and Game.money > cash, "%s: o baú paga %s" % [name_of, Game.reais(Game.money - cash)])
+	_check(Feats.done.has("esconderijo"), "as seis portas abertas viram conquista")
+	Game.save()
+	await _reopen()
+	_check(Hideout.holds(player.position) and main.dens.all(func(d: Den) -> bool: return not d._door.on), "o jogo salvo lá dentro abre lá dentro, com as portas abertas")
+
+
+## As duas ruas, os túneis, a casa e as horas do dia.
+func _town_photos() -> void:
+	main.hud._root.hide()
+	player.hands.hide()
+	player.set_physics_process(false)
+	for h: Array in [["dia", 150.0], ["poente", 368.0], ["noite", 480.0]]:
+		Game.played = h[1]
+		for p: Array in [["norte", Vector3(1.0, 0.1, -8.4), 0.0, 0.08], ["sul", Vector3(-12.0, 0.1, 2.0), PI, 0.12], ["sul_alto", Vector3(-3.0, 9.0, 4.0), PI, -0.02], ["tunel", Vector3(24.0, 5.5, -27.0), -1.2, 0.0], ["quintal", Vector3(-4.0, 0.1, -10.0), PI - 0.2, 0.0], ["casa", Vector3(-2.0, 0.1, 9.5), PI - 0.35, 0.12], ["norte_alto", Vector3(2.0, 7.0, -14.0), 0.35, -0.2]]:
+			_look(p[1], p[2], p[3])
+			player._view(0.016)
+			await _wait(0.35)
+			Game.played = h[1]
+			await _shot("rua_%s_%s" % [h[0], p[0]])
+	_pit(6.0)
+	_look(Vector3(0.6, -5.4, 1.4), 0.4, -0.2)
+	player._view(0.016)
+	await _wait(1.0)
+	await _shot("rua_noite_buraco")
+	Game.played = Day.DIA - Day.MANHA + 45.0
+	_look(Vector3(0.0, 0.1, 9.0), Day.at(Game.played).giro.y + PI, 0.5)
+	player._view(0.016)
+	await _wait(0.6)
+	await _shot("rua_noite_lua")
+
+
 func _photos() -> void:
 	Game.owned = {"pa": true, "elevador": true, "esteira": true, "broca": true}
 	Game.tool = "pa"
@@ -1690,6 +1912,14 @@ func _fps() -> void:
 	main.terrain.stats = {"build_ms": [], "apply_ms": [], "wait_ms": []}
 	await _wait(1.5)
 	await _sample("parado no quintal", 4.0)
+	_look(Vector3(-12.0, 0.1, 2.0), PI, 0.1)
+	Game.played = Day.DIA - Day.MANHA - 3.0
+	await _sample("virado para a cidade, na troca do sol pela lua", 6.0)
+	Game.played = Day.DIA - Day.MANHA + 60.0
+	await _wait(1.0)
+	await _sample("parado no quintal, de noite", 4.0)
+	Game.played = 60.0
+	await _wait(1.0)
 	_playing = true
 	await _sample("britadeira na terra", 10.0)
 	_pit(66.0)
@@ -1707,6 +1937,15 @@ func _fps() -> void:
 	_look(Gate.SPOT + Vector3(0.5, 0.1, -3.5), 0.0, -0.5)
 	await _wait(1.0)
 	await _sample("na beirada do magma", 5.0)
+	main.bunker.open_door(false)
+	_look(Vector3(-13.6, -6.95, 0.0), PI / 2.0, 0.0)
+	await _wait(1.0)
+	await _sample("na sala vermelha", 4.0)
+	for i in main.dens.size():
+		main.dens[i].open_door(false)
+		_look(Terrain.den_frame(i) * Vector3(0, 0.05, -0.9), Terrain.DENS[i][1], 0.0)
+		await _wait(0.7)
+		await _sample("no %s" % Den.PLACES[i].placa, 2.0)
 	for n: String in main.terrain.stats:
 		var l: Array = main.terrain.stats[n]
 		l.sort()

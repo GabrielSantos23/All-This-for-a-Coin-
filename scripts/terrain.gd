@@ -27,6 +27,11 @@ const ROOMS := [
 	[Vector3(4.6, -9.0, 3.8), 1.8], [Vector3(-4.8, -19.0, -3.4), 1.9], [Vector3(4.8, -38.0, -4.4), 1.9], [Vector3(-4.6, -52.0, 4.4), 2.1], [Vector3(4.8, -63.0, 2.4), 2.1], [Vector3(-4.8, -74.0, -4.4), 2.1],
 	[Vector3(4.6, -87.0, 4.4), 2.2], [Vector3(-3.6, -102.0, 3.4), 3.4], [Vector3(4.8, -113.0, -4.4), 2.2], [Vector3(-4.6, -127.0, -4.4), 2.3], [Vector3(4.6, -140.0, 4.2), 2.3], [Vector3(-4.8, -153.0, 3.6), 2.3]]
 ## Galeria da mina abandonada: corre em x, com o chão a 30 m.
+## Gruta do bunker do vizinho: o buraco quase sempre esbarra nela. No fundo, o vão da porta fura a parede oeste.
+const GROTTO := AABB(Vector3(-7.4, -7.0, -2.7), Vector3(7.6, 3.1, 5.4))
+const GROTTO_DOOR := AABB(Vector3(-8.0, -7.0, -1.0), Vector3(3.2, 2.3, 2.0))
+## Esconderijos das outras camadas (den.gd): [chão, giro da porta, tem gruta]. A gruta avança até o meio do buraco; na cidade, o salão já chega à porta.
+const DENS := [[-24.0, -PI / 2.0, true], [-58.0, PI, true], [-94.0, PI / 2.0, true], [-134.0, -PI / 2.0, true], [-184.0, PI, false]]
 const MINE := AABB(Vector3(-7.0, -30.0, 3.4), Vector3(14.0, 2.6, 2.4))
 
 static var _born := []                 # [densidade, tipos] de quando o mundo nasceu: é sempre o mesmo, e reabrir não refaz a conta
@@ -61,7 +66,24 @@ func _init() -> void:
 	for room: Array in ROOMS:
 		_hollow(AABB(room[0] - Vector3(room[1], 0, room[1]), Vector3(room[1] * 2.0, room[1] * 1.3, room[1] * 2.0)), true)
 	_hollow(MINE, false)
+	_hollow(GROTTO, true)
+	_hollow(GROTTO_DOOR, false, 0)
+	for i in DENS.size():
+		if DENS[i][2]:
+			_hollow(den_box(i, Vector3(-2.4, 0, 0.6), Vector3(2.4, 3.0, 7.8)), true)
+		_hollow(den_box(i, Vector3(-1.0, 0, 0), Vector3(1.0, 2.3, 3.2)), false, 0)
 	_original = density.duplicate()   # atribuir só dividiria o mesmo vetor
+
+
+## A porta de um esconderijo, na borda do buraco: +z sai para o buraco.
+static func den_frame(i: int) -> Transform3D:
+	var turn := Basis(Vector3.UP, DENS[i][1])
+	return Transform3D(turn, turn * Vector3(0, 0, -8.0) + Vector3.UP * DENS[i][0])
+
+
+## Uma caixa medida a partir da porta, em coordenadas do mundo.
+static func den_box(i: int, from: Vector3, to: Vector3) -> AABB:
+	return den_frame(i) * AABB(from, to - from)
 
 
 ## O mundo intacto, em fatias de 8 camadas divididas entre as threads.
@@ -123,14 +145,14 @@ static func _inside(x: int, z: int) -> bool:
 
 
 ## Abre uma câmara redonda ou uma galeria reta, com chão firme embaixo.
-func _hollow(box: AABB, rounded: bool) -> void:
+func _hollow(box: AABB, rounded: bool, margin := 2) -> void:
 	var mid := box.position + box.size * Vector3(0.5, 0.0, 0.5)
 	var cell := func(p: Vector3) -> Vector3i: return Vector3i(clampi(int((p.x + 8.0) / CELL), 0, NX - 1), int((TOP - p.y) / CELL), clampi(int((p.z + 8.0) / CELL), 0, NX - 1))
 	_mark(cell.call(Vector3(box.position.x, box.end.y, box.position.z)), cell.call(Vector3(box.end.x, box.position.y - 1.0, box.end.z)) + Vector3i.ONE)
 	for y in range(int((TOP - box.end.y) / CELL), int((TOP - box.position.y) / CELL) + 4):
 		var h := TOP - y * CELL
-		for z in range(maxi(int((box.position.z + 8.0) / CELL), 2), mini(int((box.end.z + 8.0) / CELL) + 1, NX - 2)):
-			for x in range(maxi(int((box.position.x + 8.0) / CELL), 2), mini(int((box.end.x + 8.0) / CELL) + 1, NX - 2)):
+		for z in range(maxi(int((box.position.z + 8.0) / CELL), margin), mini(int((box.end.z + 8.0) / CELL) + 1, NX - margin)):
+			for x in range(maxi(int((box.position.x + 8.0) / CELL), margin), mini(int((box.end.x + 8.0) / CELL) + 1, NX - margin)):
 				var way := Vector3(x * CELL - 8.0, h, z * CELL - 8.0) - mid
 				if rounded and Vector3(way.x / box.size.x * 2.0, maxf(way.y, 0.0) / box.size.y, way.z / box.size.z * 2.0).length() > 1.0:
 					continue
@@ -445,7 +467,7 @@ func restore(data: Dictionary) -> void:
 			continue
 		if density[i] == _original[i]:
 			_cells.append(i)
-		density[i] = data.valores[n]
+		density[i] = mini(density[i], data.valores[n])   # caverna aberta numa versão nova continua aberta
 		var at := Vector3i(i % NX, i / LAYER, (i / NX) % NX)
 		_mark(at, at)
 

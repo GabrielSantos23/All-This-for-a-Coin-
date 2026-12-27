@@ -9,6 +9,7 @@ const SENSE := 6.0
 var id := 0
 var player: Player
 var terrain: Terrain
+var locked := false         # o do vizinho só abre depois da conversa
 var _lid: Node3D
 var _open := false
 var _born := 0.0
@@ -26,6 +27,9 @@ static func places() -> Array[Vector3]:
 	all.append(Vector3(-5.6, Terrain.MINE.position.y, Terrain.MINE.get_center().z + 0.2))
 	all.append(Vector3(5.2, Terrain.HALLS[1].y, 4.7))
 	all.append(Vector3(-4.6, Terrain.HALLS[2].y, 5.0))
+	all.append(Bunker.BRIBE)
+	for i in Terrain.DENS.size():
+		all.append(Den.chest_spot(i))
 	return all
 
 
@@ -72,7 +76,7 @@ func _process(delta: float) -> void:
 	var gap := position.distance_to(player.position)
 	var reach := SENSE * Game.mult("bau")
 	_beep -= delta
-	if gap < reach and _beep <= 0.0 and Game.playing():
+	if not locked and gap < reach and _beep <= 0.0 and Game.playing():
 		_beep = lerpf(0.25, 1.3, gap / reach)
 		Sfx.play("clique", 0.22, lerpf(2.2, 1.1, gap / reach))
 
@@ -95,9 +99,9 @@ func in_reach(p: Vector3) -> bool:
 
 
 func prompt() -> Array:
-	return ["Abrir o baú", true]
+	return ["Este é do Edemilson. Fale com ele antes", false] if locked else ["Abrir o baú", true]
 
 
 func use() -> void:
-	if not _open and not Game.chests.has(id):
+	if not locked and not _open and not Game.chests.has(id):
 		opened.emit(id)

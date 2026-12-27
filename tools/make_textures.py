@@ -102,8 +102,68 @@ def tinta():
     grava("tinta", 0.86 + 0.14 * np.floor(fbm(4, 5, 0.6) * 6) / 6 + 0.05 * (fbm(8, 3, 0.6, 5, 1) - 0.5))
 
 
+def reboco():
+    # Parede de cal: demãos largas, escorridos de chuva, trincas e lascas.
+    demao = np.floor(fbm(3, 4, 0.55) * 7) / 7
+    chuva = suave(0.5, 0.85, fbm(2, 4, 0.6, 7, 1))
+    trinca = 1 - np.abs(fbm(3, 5, 0.6) * 2 - 1)
+    onde = suave(0.55, 0.7, fbm(3, 2))
+    lasca = suave(0.8, 0.83, fbm(6, 4))
+    img = 0.80 + 0.17 * demao - 0.12 * chuva + 0.05 * (fbm(32, 2) - 0.5)
+    img -= 0.36 * suave(0.975, 0.995, trinca) * onde
+    img *= 1 - 0.2 * lasca
+    grava("reboco", img)
+
+
+def telha():
+    # Telha de barro: canais ao longo de y, fileiras de ponta redonda, um tom por peça.
+    cols, filas = 8, 6
+    u = X * cols
+    c = np.floor(u).astype(int) % cols
+    dx = u - np.floor(u) - 0.5
+    v = Y * filas + 0.22 * (1 - (2 * dx) ** 2)
+    f = np.floor(v).astype(int) % filas
+    dv = v - np.floor(v)
+    tom = rng.random((filas, cols))[f, c]
+    img = 0.72 + 0.26 * tom * 0.7 + 0.14 * np.cos(dx * np.pi) - 0.05
+    img -= 0.34 * (1 - suave(0.0, 0.16, dv))            # sombra da fileira de cima
+    img -= 0.4 * suave(0.4, 0.5, np.abs(dx))             # canal
+    img += 0.07 * (fbm(10, 3) - 0.5)
+    musgo = suave(0.62, 0.8, fbm(3, 4))[..., None]
+    rgb = np.dstack([img, img, img])
+    grava("telha", rgb * (1 - 0.45 * musgo) + 0.45 * musgo * img[..., None] * np.array([0.55, 0.75, 0.5]))
+
+
+def tijolos():
+    # Tijolo à vista, já com a cor: a massa é clara e cada peça tem o seu tom.
+    filas, cols = 10, 5
+    v = Y * filas
+    f = np.floor(v).astype(int)
+    u = X * cols + 0.5 * (f % 2) + 0.02 * (fbm(8, 2) - 0.5)
+    c = np.floor(u).astype(int) % cols
+    dx, dy = np.abs(u - np.floor(u) - 0.5), np.abs(v - f - 0.5)
+    dentro = (1 - suave(0.455, 0.475, dx)) * (1 - suave(0.4, 0.44, dy))
+    tom = (0.78 + 0.34 * rng.random((filas, cols))[f % filas, c] + 0.12 * (fbm(12, 3) - 0.5))[..., None]
+    barro = np.array([0.80, 0.42, 0.28]) * tom
+    massa = np.array([0.80, 0.75, 0.66]) * (0.85 + 0.2 * fbm(16, 2))[..., None]
+    grava("tijolos", barro * dentro[..., None] + massa * (1 - dentro[..., None]))
+
+
+def lajotas():
+    # Pedras encaixadas: rodapé das casas, calçada e boca do túnel.
+    borda, qual, _ = celulas(6, ((fbm(6, 2) - 0.5) * 0.05, (fbm(6, 2) - 0.5) * 0.05))
+    grava("lajotas", (0.66 + 0.3 * qual + 0.1 * (fbm(10, 3) - 0.5)) * (0.52 + 0.48 * suave(0.03, 0.13, borda)))
+
+
+def asfalto():
+    # Piche com brita, remendos e rachaduras.
+    remendo = suave(0.68, 0.7, fbm(3, 2))
+    trinca = suave(0.975, 0.99, 1 - np.abs(fbm(4, 4) * 2 - 1))
+    grava("asfalto", 0.78 + 0.12 * (fbm(48, 2) - 0.5) + 0.1 * (fbm(3, 3) - 0.5) - 0.16 * remendo - 0.3 * trinca)
+
+
 if __name__ == "__main__":
     os.makedirs(SAIDA, exist_ok=True)
-    for f in (pedras, pincel, folhas, madeira, tinta):
+    for f in (pedras, pincel, folhas, madeira, tinta, reboco, telha, tijolos, lajotas, asfalto):
         f()
         print(f.__name__)

@@ -31,6 +31,10 @@ CORES = {
     "nuvem": ("FFFFFF", 0, 0.25),
     # rua e enfeites
     "flamingo": ("FF7FA8", 0, 0), "caramelo": ("D8934A", 0, 0), "agua": ("4CC4F0", 0, 0), "lampada": ("FF6A5A", 0, 1.8), "lampada2": ("5AB8FF", 0, 1.8), "avental": ("3FA36C", 0, 0), "boca": ("6E2430", 0, 0),
+    "fachada": ("FFE3A3", 0, 0), "fachada2": ("FFF4DE", 0, 0), "porta_madeira": ("9A5E34", 0, 0), "tijolos": ("FFFFFF", 0, 0), "lajotas": ("B9A78C", 0, 0),
+    "pato": ("FFD23E", 0, 0), "pintinho": ("FFE680", 0, 0), "veludo": ("B3202E", 0, 0), "veludo2": ("86141F", 0, 0), "manto_real": ("7A2FA0", 0, 0),
+    "alarme": ("FF3A2A", 0, 2.6), "neon": ("FFD84A", 0, 3.2), "neon2": ("FF6A2A", 0, 3.2), "luz_tv": ("9FD0FF", 0, 1.8),
+    "janela": ("8FD8F0", 0, 0), "lampiao": ("FFE9C0", 0, 0), "tunel": ("4A4652", 0, 0), "breu": ("0B0A10", 0, 0),
     # metais
     "aco": ("C9D6E2", 0.0, 0), "aco_escuro": ("74859A", 0.0, 0), "fio": ("F7FBFF", 0.0, 0), "ferro_velho": ("4A5468", 0.0, 0), "borracha": ("2E2A3A", 0, 0),
     "amarelo": ("FFC02E", 0, 0), "laranja": ("F58A2A", 0, 0), "vermelho": ("E8473A", 0, 0), "verde": ("3FB56C", 0, 0), "azul": ("3B93E0", 0, 0),

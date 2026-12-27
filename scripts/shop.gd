@@ -3,6 +3,7 @@ extends Control
 ## Tela de melhorias: o corte do buraco à esquerda e a árvore à direita. Pausa o jogo.
 
 const INDENT := 14
+const SPOON := {"ramo": "ferramentas", "nome": "Colher", "efeito": "A que veio da gaveta. Lenta, mas nunca abandonou você", "custo": 0}   # não é melhoria: você já nasce com ela
 
 var terrain: Terrain
 var ladder: Ladder
@@ -81,6 +82,8 @@ func _ready() -> void:
 			col.size_flags_horizontal = SIZE_EXPAND_FILL
 			col.add_theme_constant_override("separation", 12)
 			col.add_child(Ui.label(Balance.RAMOS[branch], 26, Ui.INK, 800))
+			if branch == "ferramentas":
+				_add_node(col, "colher", 0)
 			for id: String in Balance.MELHORIAS:
 				if Balance.MELHORIAS[id].ramo == branch and _parent(id) == "":
 					_add_node(col, id, 0)
@@ -115,6 +118,8 @@ func open_shop() -> void:
 
 ## A exigência dela, se está na mesma coluna; "" se vem de outra.
 func _parent(id: String) -> String:
+	if id == "colher":
+		return ""
 	var need: String = Balance.MELHORIAS[id].get("requer", "")
 	return need if need != "" and Balance.MELHORIAS[need].ramo == Balance.MELHORIAS[id].ramo else ""
 
@@ -187,11 +192,20 @@ func _refresh() -> void:
 		_show(_focus)
 
 
+## Ferramenta que já é sua: o cartão serve para trocar por ela.
+func _is_mine(id: String) -> bool:
+	return id == "colher" or Balance.FERRAMENTAS.has(id) and Game.owned.has(id)
+
+
+func _info(id: String) -> Dictionary:
+	return SPOON if id == "colher" else Balance.MELHORIAS[id]
+
+
 func _fill_card(id: String) -> void:
 	var card: Button = _cards[id]
 	Ui.clear(card)
-	var why := Game.why_not(id)
-	var info: Dictionary = Balance.MELHORIAS[id]
+	var why := "tem" if id == "colher" else Game.why_not(id)
+	var info := _info(id)
 	var back := Color(Ui.PAPER, 1.0)
 	var ink := Ui.INK
 	match why:
@@ -202,6 +216,9 @@ func _fill_card(id: String) -> void:
 		"requer":
 			back = Color("e4d1a8")
 			ink = Ui.SOFT
+	if _is_mine(id) and Game.tool == id:
+		back = Color("8fdcc4")
+		ink = Ui.INK
 	var line_px := 0 if why == "requer" else 3   # o que está bloqueado fica sem contorno, em segundo plano
 	for s: String in ["normal", "hover"]:
 		card.add_theme_stylebox_override(s, Ui.inked(Ui.box(back, 12, 16, 8), line_px))
@@ -218,9 +235,9 @@ func _fill_card(id: String) -> void:
 	col.mouse_filter = MOUSE_FILTER_IGNORE
 	card.add_child(col)
 	col.add_child(Ui.label(info.nome, 22, ink, 700))
-	var line: String = Game.reais(Game.price(id))
+	var line: String = "" if id == "colher" else Game.reais(Game.price(id))
 	match why:
-		"tem": line = "Comprada"
+		"tem": line = ("Na sua mão" if Game.tool == id else "Usar") if _is_mine(id) else "Comprada"
 		"requer": line = "Bloqueada"
 	col.add_child(Ui.label(line, 20, ink, 500))
 
@@ -228,13 +245,23 @@ func _fill_card(id: String) -> void:
 func _show(id: String) -> void:
 	_focus = id
 	Ui.clear(_detail)
-	var info: Dictionary = Balance.MELHORIAS[id]
+	var info := _info(id)
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = SIZE_EXPAND_FILL
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_child(Ui.label(info.nome, 28, Ui.INK, 800))
 	text.add_child(Ui.label(info.efeito, 22, Ui.SOFT))
 	_detail.add_child(text)
+	if _is_mine(id):
+		if Game.tool == id:
+			_note("Já está na sua mão")
+		else:
+			var row := HBoxContainer.new()
+			row.size_flags_vertical = SIZE_SHRINK_CENTER
+			row.add_child(Ui.key("Clique"))
+			row.add_child(Ui.label("Usar esta ferramenta", 24, Ui.INK, 700))
+			_detail.add_child(row)
+		return
 	match Game.why_not(id):
 		"":
 			var row := HBoxContainer.new()
@@ -255,6 +282,11 @@ func _note(text: String) -> void:
 
 
 func _press(id: String) -> void:
+	if _is_mine(id):
+		if Game.tool != id:
+			Game.pick_tool(id)
+			Sfx.play("clique", 0.5)
+		return
 	if Game.buy(id):
 		Sfx.play("compra", 0.6)
 	else:

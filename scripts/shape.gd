@@ -1,11 +1,12 @@
 class_name Shape
 ## Formas simples e colisões. O que tem forma de verdade vem do Blender, por Models.
 
-static func mat(color: Color) -> StandardMaterial3D:
+static func mat(color: Color, texture := "tinta", size := 0.5) -> StandardMaterial3D:
 	var m := Models.toon(color)
-	m.albedo_texture = load("res://assets/textures/tinta.png")
+	m.albedo_texture = load("res://assets/textures/%s.png" % texture)
 	m.uv1_triplanar = true
-	m.uv1_scale = Vector3.ONE * 0.5
+	m.uv1_scale = Vector3.ONE * size
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
 

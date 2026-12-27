@@ -8,7 +8,7 @@ signal said(text: String, seconds: float)
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
 const MOST := 5              # pessoas na sala
-const VERSION := 6
+const VERSION := 8
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05

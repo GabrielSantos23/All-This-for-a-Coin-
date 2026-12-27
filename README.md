@@ -6,7 +6,7 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 
 ![O quintal, com o buraco no meio](docs/quintal.jpg)
 
-**Estado: as 6 etapas prontas, com uma expansão.** Sete ferramentas, seis camadas até 200 m, 57 melhorias, três máquinas, loja com dinamite e enfeites, vizinho com quem conversar, mochila a jato, 15 baús, 26 conquistas, até 5 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
+**Estado: as 6 etapas prontas, com uma expansão.** Sete ferramentas, seis camadas até 200 m, 57 melhorias, três máquinas, loja com dinamite e enfeites, vizinho com quem conversar, mochila a jato, 21 baús, 28 conquistas, um lugar secreto em cada camada, até 5 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
 
 ## Jogar
 
@@ -20,7 +20,7 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 | Shift, Espaço | correr, pular |
 | Botão esquerdo | cavar (segure) |
 | E | vender, abrir a loja (na banca, sem carga) e as melhorias, conversar, mandar carga pelo elevador, pegar tralhas, ver a estante, guardar o que atrapalha a escavação (carrinho, trilhos, mamute, ruínas) |
-| Tab | melhorias, de qualquer lugar: página Você e página Máquinas |
+| Tab | melhorias, de qualquer lugar: página Você e página Máquinas. Clique numa ferramenta que já é sua para voltar a usá-la |
 | 1 a 7, roda do mouse | colher, pá, picareta, marreta, britadeira, maçarico, laser |
 | 8, 9, 0 | dinamite, energético, rojão (da loja) |
 | G perto da escavadora | encher o tanque dela |
@@ -65,6 +65,9 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - A faixa branca marca os 16 x 16 m que cedem. A mira e um anel no chão dizem antes do golpe: anel inteiro cava; X não cava (fora da faixa, duro demais ou ocupado).
 - E guarda o que fica no caminho da escavação (`scripts/decor.gd`): carrinho, trilhos, escoras, mamute, ruínas e cogumelos gigantes. Não paga nada, vale para todos na sala e fica no jogo salvo. Baú aberto some sozinho.
 - Cores sóbrias: saturação geral em 78%, com terra, grama, céu e neblina mais apagados. Só minério e avisos continuam vivos, porque são o que você procura.
+- O dia dura 8 minutos e a noite, 3 (`scripts/day.gd`). O relógio é o tempo de jogo, que já ficava salvo; na sala com amigos vale a hora do dono. De noite acendem postes e janelas, e o quintal continua claro o bastante para cavar sem lanterna. Abaixo de uns 10 m a hora do dia quase não muda nada.
+- São duas ruas iguais por dentro (`scripts/street.gd`), uma girada meia volta. Os carros somem dentro dos túneis. O anel de morros é uma malha só, calculada por `Hills.height`, e a cidade do sul usa a mesma conta para pôr cada casa no chão.
+- Paredes, telhas, tijolos, pedras e asfalto têm textura própria, escolhida pelo nome da cor em `Models.SKIN`.
 - A tela inicial mostra o seu quintal salvo, com o jogo parado e só a rua andando (`scripts/opening.gd`). "Começar de novo" fica só nela, longe da pausa.
 - Nos menus só há um item aceso: passar o mouse leva o foco junto, como as setas.
 - A conversa com o vizinho é só visual. Assuntos, tons e reações ficam em `Texts.PAPOS`.
@@ -93,6 +96,11 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - Cada camada tem seu som de fundo, misturado pela profundidade. A música é o radinho do vizinho: só se ouve perto do muro e tem volume próprio nos ajustes.
 - O buraco passou de 120 para 200 m, com geleira (80 m) e selva (120 m). Jogos salvos da versão de 120 m não abrem: o mapa é outro. Os da 1.0.0 e da 1.0.1 abrem normalmente.
 - Com gasolina, Espaço nunca agarra a escada; sem gasolina, ela volta a servir. O jato não passa do muro do quintal.
+- **O segredo do vizinho** (`scripts/bunker.gd`, modelos em `art/bunker.py`): uma gruta aberta a 7 m, no lado oeste, com uma porta vermelha. Atrás dela há um corredor, a sala dos patinhos de borracha e pintinhos de corda (com o Reinaldo, o cantinho do castigo e a tevê de fotos) e a casa dele. O vizinho se chama Edemilson. Ele só conversa sobre isso cara a cara; depois da conversa, o baú da sala paga R$ 1.200 e as falas no muro mudam. As pistas de duplo sentido entram na conversa normal.
+- A gruta é cavada no mundo de nascença. Jogo salvo antigo abre com ela e sem perder nada: vale sempre o ponto mais cavado entre os dois. Por isso `tests/medir.gd` tem um número novo. O mesmo vale para as grutas das outras camadas.
+- **Um esconderijo por camada** (`scripts/den.gd`, modelos em `art/esconderijos.py`): bar a 24 m, baile a 58 m, sauna a 94 m, cartório a 134 m e achados e perdidos a 184 m, cada um com um morador que conversa e um baú. As falas ficam em `Den.PLACES`, os lugares em `Terrain.DENS`. O que eles e o bunker têm em comum fica em `scripts/hideout.gd`.
+- As fotos da tevê saem de `tools/tv_photos.gd`, com os modelos do próprio jogo. Mudou o Edemilson ou o Reinaldo? Rode de novo.
+- Cada pessoa abre a porta por si, e o vizinho muda de lugar só na tela de quem entrou.
 - Um baú paga uma vez só e às vezes traz gasolina ou 25 s de fúria (cavar em dobro). A 6 m ele faz um bipe.
 - As conquistas ficam em `user://conquistas.cfg`, por computador, e sobrevivem a "Começar de novo".
 - Com amigos na sala o menu não para o jogo: só os seus controles esperam.
@@ -181,6 +189,8 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh inicio`: tela inicial, do primeiro jogo ao recomeço
 - `tests/run.sh quintal`: vizinho e conversa, loja, morador, descobertas, estante e ruínas
 - `tests/run.sh final`: da última moeda ao cartão final, e reabrir depois
+- `tests/run.sh segredo`: gruta, porta vermelha, sala, conversa com o vizinho, baú, saída e jogo salvo lá dentro
+- `tests/run.sh esconderijos`: as cinco salas das camadas de baixo, da gruta ao baú, e o jogo salvo lá dentro
 - `tests/run.sh novo`: baús, loja, ferramentas por camada, objetos guardados, jato, cogumelos, embalo, conquistas, menus, gráficos e código da sala
 - `tests/run.sh coop [janela]`: dois jogos na mesma sala, da entrada ao final, conferindo que o buraco é igual nos dois
 - `tests/run.sh cheia`: seis jogos ao mesmo tempo, cinco entram na sala e o sexto fica de fora

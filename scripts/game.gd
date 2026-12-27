@@ -384,7 +384,7 @@ func grant(id: String, mine: bool) -> void:
 
 ## O que todos na sala dividem.
 func shared() -> Dictionary:
-	return {"dinheiro": money, "melhorias": owned.keys(), "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "descobertas": found.keys(), "baus": chests.keys(), "guardados": cleared.keys(), "recorde": record}
+	return {"dinheiro": money, "melhorias": owned.keys(), "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "descobertas": found.keys(), "baus": chests.keys(), "guardados": cleared.keys(), "recorde": record, "tempo": played}
 
 
 func take_shared(d: Dictionary) -> void:
@@ -396,6 +396,7 @@ func take_shared(d: Dictionary) -> void:
 	layer = clampi(d.camada, layer, Balance.CAMADAS.size() - 1)
 	sold_kg = d.vendido
 	record = d.recorde
+	played = d.get("tempo", played)   # a mesma hora do dia para todos; salas até a 1.1.3 não mandam
 	for i: int in d.descobertas:
 		if i >= 0 and i < Texts.ACHADOS.size():
 			found[i] = true

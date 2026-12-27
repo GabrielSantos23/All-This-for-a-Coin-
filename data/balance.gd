@@ -100,6 +100,9 @@ const RECOMPENSA := {"enche": 14.0, "bonus": 0.4, "sorte": 0.07, "furia": 25.0, 
 
 
 ## Dinheiro de um baú a `depth` metros.
+const SUBORNO := 1200.0       # o que o vizinho paga pelo seu silêncio
+
+
 static func chest_value(depth: float) -> float:
 	return snappedf(0.6 * pow(depth, 2.4), 10.0) + 60.0
 

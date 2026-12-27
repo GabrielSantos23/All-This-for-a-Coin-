@@ -1,6 +1,6 @@
 class_name Opening
 extends Camera3D
-## Tela inicial: o quintal visto de cima, com o buraco salvo e a rua passando. O jogo fica parado.
+## Tela inicial: o quintal visto de cima, com o buraco salvo, na hora do dia em que parou, e a rua passando. O jogo fica parado.
 
 const AT := Vector3(-5.6, 4.9, 11.2)
 const LOOK := Vector3(-3.9, 0.9, -3.0)

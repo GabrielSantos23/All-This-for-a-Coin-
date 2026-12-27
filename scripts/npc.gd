@@ -5,6 +5,7 @@ extends Node3D
 signal said(who: String, text: String)
 signal chat(npc: Npc)      # o vizinho quer conversa: abre as respostas
 signal splashed            # o café chegou na sua cara
+signal confessed           # acabou de falar da coleção pela primeira vez
 
 const REACH := {"vizinho": 5.0, "morador": 3.2}
 const HIDDEN := -1.7       # o vizinho espera agachado atrás do muro
@@ -20,11 +21,13 @@ var _t := 0.0
 var _talk := 0.0           # s de fala restantes
 var _rest := 3.0           # pausa entre comentários
 var _under := 0.0
+var _quiet := 0.0         # s sem falar sozinho
 var _line := 0
 var _awake := 0.0
 var talking := false       # com as respostas na tela
 var mood := ""
-var topic := -1            # índice em Texts.PAPOS
+var topic := -1            # índice em papers()
+var caught := false        # você está na sala dele
 var _mood_left := 0.0
 var _brows: Array[Node3D] = []
 var _mouths := {}          # nome da peça -> nó
@@ -83,18 +86,21 @@ func _animate(delta: float) -> void:
 	if gap.length() < 45.0:
 		var local := global_basis.inverse() * gap
 		var yaw := clampf(atan2(local.x, local.z), -1.1, 1.1)
+		if mood == "vergonha":   # olha para qualquer lugar, menos para você
+			yaw = clampf(yaw + 0.75 * signf(sin(_t * 0.9)), -1.1, 1.1)
 		var tilt := clampf(-atan2(local.y, Vector2(local.x, local.z).length()), -0.5, 0.55)
 		var bob := sin(_t * 17.0) * 0.07 * minf(_talk * 3.0, 1.0)
 		_face = _face.slerp(Basis.from_euler(Vector3(tilt * 0.8 + bob, yaw, sin(_t * 0.7) * 0.05)), 1.0 - exp(-7.0 * delta))
 		_head.basis = _face
 	if kind == "vizinho":
 		var body := get_child(0) as Node3D
-		_awake = move_toward(_awake, 1.0 if terrain.deepest > 1.0 else 0.0, delta * 1.6)
+		_awake = move_toward(_awake, 1.0 if terrain.deepest > 1.0 or caught else 0.0, delta * 1.6)
 		var high := lerpf(HIDDEN, 0.0, ease(_awake, 0.35)) + sin(_t * 1.6) * 0.015
 		match mood:
 			"feliz": high += absf(sin(_t * 7.0)) * 0.12
 			"susto": high -= 0.42   # só os olhos e o chapéu por cima do muro
 			"triste": high -= 0.12
+			"vergonha": high -= 0.2 + absf(sin(_t * 2.3)) * 0.05
 		body.position.y = lerpf(body.position.y, high, 1.0 - exp(-12.0 * delta)) if _awake >= 1.0 else high
 		body.position.x = sin(_t * 55.0) * 0.02 if mood in ["susto", "bravo"] else 0.0
 		_mood_left -= delta
@@ -103,7 +109,7 @@ func _animate(delta: float) -> void:
 			_face_up()
 		for m in _skin:
 			var calm: Color = m.get_meta("calma")
-			m.albedo_color = m.albedo_color.lerp(calm.lerp(Color("e03020"), 0.55) if mood in ["bravo", "joga"] else calm, 1.0 - exp(-5.0 * delta))
+			m.albedo_color = m.albedo_color.lerp(calm.lerp(Color("e03020"), 0.55) if mood in ["bravo", "joga", "vergonha"] else calm, 1.0 - exp(-5.0 * delta))
 		_toss = maxf(_toss - delta, 0.0)
 		var sip := smoothstep(0.72, 0.8, fmod(_t / 9.0, 1.0)) * (1.0 - smoothstep(0.92, 1.0, fmod(_t / 9.0, 1.0))) * float(_talk <= 0.0 and mood == "")
 		var shake := sin(_t * 14.0) * 0.12 * float(mood == "bravo")
@@ -116,13 +122,14 @@ func _animate(delta: float) -> void:
 func _comment() -> void:
 	var here := player.position.y > -1.0
 	_under = 0.0 if here else _under + 0.5
-	if not here and _under < SHOUT or _awake < 1.0:
+	if caught or not here and _under < SHOUT or _awake < 1.0:
 		return
 	var pick := -1
 	for i in Texts.VIZINHO.size():
 		if not Game.heard.has(i) and _reached(Texts.VIZINHO[i]):
 			pick = i
 	if pick < 0:
+		_hint(here)
 		return
 	for i in pick + 1:
 		if _reached(Texts.VIZINHO[i]):
@@ -130,42 +137,80 @@ func _comment() -> void:
 	_line = pick
 	_under = 0.0
 	_rest = 9.0
-	_speak("Vizinho" if here else "Vizinho, gritando lá de cima", Texts.VIZINHO[pick].fala)
+	_speak("Edemilson" if here else "Edemilson, gritando lá de cima", Texts.VIZINHO[pick].fala)
+
+
+## Sem novidade no buraco, ele deixa escapar alguma coisa. Depois de descoberto, só disfarça.
+func _hint(here: bool) -> void:
+	_quiet += 0.5
+	if not here or _quiet < 35.0 or global_position.distance_to(player.position) > 26.0:
+		return
+	var found := Game.heard.has(Bunker.KNOWN)
+	var lines: Array = Texts.DISFARCES if found else Texts.PISTAS
+	for i in lines.size():
+		var id := (300 if found else 200) + i   # acima dos índices de VIZINHO, na mesma lista salva
+		if not Game.heard.has(id):
+			Game.heard[id] = true
+			_quiet = 0.0
+			_rest = 9.0
+			_speak("Edemilson", lines[i])
+			return
+
+
+## Assuntos de agora: na sala dele só se fala da coleção; no muro, ela entra na conversa depois de descoberta.
+func papers() -> Array:
+	if caught:
+		return Texts.FLAGRA
+	return Texts.PAPOS + (Texts.DEPOIS if Game.heard.has(Bunker.KNOWN) else [])
+
+
+## Leva o vizinho para a sala dele ou de volta ao muro. Só acontece sem ninguém vendo.
+func move_to(at: Vector3, turn: float, indoors: bool) -> void:
+	caught = indoors
+	position = at
+	rotation.y = turn
+	topic = -1
+	mood = ""
+	_mood_left = 0.0
+	_awake = 1.0 if indoors else _awake
+	_face_up()
 
 
 ## Sobrancelhas e boca do humor atual.
 func _face_up() -> void:
-	var tilt: float = {"bravo": 0.5, "joga": 0.55, "susto": -0.45, "triste": -0.5}.get(mood, 0.0)
+	var tilt: float = {"bravo": 0.5, "joga": 0.55, "susto": -0.45, "triste": -0.5, "vergonha": -0.55}.get(mood, 0.0)
 	for b in _brows:
 		b.rotation.z = tilt * signf(b.position.x)
 		b.position.y = b.get_meta("y", b.position.y) + {"feliz": 0.05, "susto": 0.07}.get(mood, 0.0)
 		if not b.has_meta("y"):
 			b.set_meta("y", b.position.y)
-	var mouth: String = {"bravo": "boca_brava", "joga": "boca_brava", "susto": "boca_susto", "triste": "boca_susto"}.get(mood, "boca_ri")
+	var mouth: String = {"bravo": "boca_brava", "joga": "boca_brava", "susto": "boca_susto", "triste": "boca_susto", "vergonha": "boca_susto"}.get(mood, "boca_ri")
 	for n: String in _mouths:
 		_mouths[n].visible = n == mouth
 
 
 ## Próximo assunto da conversa.
 func ask() -> Dictionary:
-	topic = (topic + 1) % Texts.PAPOS.size()
+	topic = (topic + 1) % papers().size()
 	mood = ""
 	_face_up()
 	_talk = 1.6
 	Sfx.play("fala", 0.5)
-	return Texts.PAPOS[topic]
+	return papers()[topic]
 
 
 ## Você escolheu a resposta `i`: ele muda de cara e devolve a réplica.
 func answer(i: int) -> String:
-	var r: Array = Texts.PAPOS[topic].respostas[i]
+	var r: Array = papers()[topic].respostas[i]
 	mood = r[2]
 	_mood_left = 5.0
 	_talk = 0.6 + r[3].length() * 0.045
 	_face_up()
-	Sfx.play("fala", 0.5, {"bravo": 0.8, "joga": 0.8, "susto": 1.35, "triste": 0.9}.get(mood, 1.1))
+	Sfx.play("fala", 0.5, {"bravo": 0.8, "joga": 0.8, "susto": 1.35, "triste": 0.9, "vergonha": 1.25}.get(mood, 1.1))
 	if mood == "joga":
 		_throw_mug()
+	if caught:
+		confessed.emit()
 	return r[3]
 
 

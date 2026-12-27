@@ -7,7 +7,7 @@ v="$1"; notes="$2"
 [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -n "$notes" ]] || { echo 'Uso: tools/release.sh 1.0.1 "o que mudou"'; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Há mudanças sem registrar."; exit 1; }
 sed -i "s|^config/version=.*|config/version=\"$v\"|" project.godot
-sed -i "s|^application/\(file\|product\)_version=.*|application/\1_version=\"$v.0\"|" export_presets.cfg
+sed -i "s#^application/\(file\|product\)_version=.*#application/\1_version=\"$v.0\"#" export_presets.cfg
 rm -f build/AllThisForACoin.exe build/BuracoSemFundo.exe
 godot --path . --export-release Windows
 [ -s build/AllThisForACoin.exe ] || { echo "A exportação falhou."; exit 1; }

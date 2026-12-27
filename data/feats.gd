@@ -26,6 +26,8 @@ const TODAS := {
 	"quica": {"nome": "Trampolim natural", "texto": "Quique 10 vezes em cogumelos", "conta": "quique", "meta": 10},
 	"queda": {"nome": "O chão é teimoso", "texto": "Caia feio 5 vezes", "conta": "queda", "meta": 5},
 	"conversa": {"nome": "Boa vizinhança", "texto": "Converse 10 vezes com alguém", "conta": "conversa", "meta": 10},
+	"segredo": {"nome": "Vizinhança íntima", "texto": "Descubra o que o vizinho guarda debaixo da terra", "conta": "segredo", "meta": 1},
+	"esconderijo": {"nome": "Seis portas", "texto": "Ache o esconderijo de cada camada", "conta": "esconderijo", "meta": 6},
 	"turma": {"nome": "Buraco compartilhado", "texto": "Cave com um amigo na mesma sala", "conta": "turma", "meta": 1},
 	"mutirao": {"nome": "Mutirão", "texto": "Cave 50.000 kg com amigos", "conta": "kg_turma", "meta": 50000},
 }

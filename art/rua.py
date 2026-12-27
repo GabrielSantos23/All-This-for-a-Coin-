@@ -42,21 +42,8 @@ def poste():
     m = Modelo("poste")
     m.tubo([(0, 0, 0), (0, 5.6, 0)], [0.13, 0.09], "cimento", 8)
     m.tubo([(0, 5.3, 0), (0, 5.75, 0.5), (0, 5.8, 1.3)], 0.055, "aco_escuro", 6)
-    m.caixa((0.3, 0.12, 0.6), (0, 5.78, 1.5), "luz", quina=0.05)
+    m.caixa((0.3, 0.12, 0.6), (0, 5.78, 1.5), "lampiao", quina=0.05)
     m.caixa((1.7, 0.12, 0.12), (0, 5.0, 0), "madeira_escura")
-
-
-def sobrado():
-    m = Modelo("sobrado")   # 7 m de frente, virado para +z
-    m.caixa((7, 5.6, 5), (0, 2.8, 0), "manga")
-    m.caixa((7.1, 0.6, 5.1), (0, 0.3, 0), "manga2")
-    m.chapa([(-3.95, 0), (3.95, 0), (0, 2.1)], 5.6, (0, 5.55, 0), "telha", lado="telha2")
-    m.caixa((1.2, 2.2, 0.12), (-1.9, 1.1, 2.53), "porta")
-    m.caixa((2.6, 0.16, 0.9), (-1.9, 2.5, 2.8), "telha2")
-    for x, y in ((1.5, 1.5), (-1.9, 4.0), (1.5, 4.0)):
-        m.caixa((1.7, 1.4, 0.1), (x, y, 2.52), "branco")
-        m.caixa((1.4, 1.1, 0.1), (x, y, 2.56), "vidro")
-        m.caixa((0.08, 1.1, 0.1), (x, y, 2.6), "branco")
 
 
 def cone():
@@ -116,6 +103,5 @@ def enfeites():
 carro()
 onibus()
 poste()
-sobrado()
 cone()
 enfeites()

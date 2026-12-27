@@ -8,7 +8,7 @@ func _initialize() -> void:
 	var t0 := Time.get_ticks_usec()
 	_t = Terrain.new()
 	print("gerar a grade: %.0f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
-	assert(hash(_t.density) == 1381960314 and hash(_t.kinds) == 1030437935, "o mundo mudou: os jogos salvos guardam só a diferença e abririam errados")
+	assert(hash(_t.density) == 156117013 and hash(_t.kinds) == 1030437935, "o mundo mudou: os jogos salvos guardam só a diferença e abririam errados")
 	root.add_child(_t)
 	_run.call_deferred()
 

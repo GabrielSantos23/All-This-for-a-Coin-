@@ -4,8 +4,12 @@ from formas import *
 
 def casa():
     m = Modelo("casa")   # frente em z = 2,5; 12 m de largura
-    m.caixa((12, 4, 5), (0, 2, 0), "parede", topo=(1.02, 1.02))
-    m.caixa((12.12, 0.7, 5.12), (0, 0.35, 0), "barrado")
+    m.caixa((12, 4, 5), (0, 2, 0), "fachada", topo=(1.02, 1.02))
+    m.caixa((12.14, 0.8, 5.14), (0, 0.4, 0), "lajotas")
+    m.caixa((12.22, 0.1, 5.22), (0, 0.83, 0), "branco")
+    # Reboco caído: o tijolo aparece.
+    for x, y, e in ((-5.35, 3.35, 1.0), (0.3, 1.2, 0.75), (3.35, 3.3, 0.8)):
+        m.chapa([(-0.5 * e, -0.4 * e), (0.3 * e, -0.5 * e), (0.62 * e, -0.1 * e), (0.35 * e, 0.2 * e), (0.4 * e, 0.5 * e), (-0.15 * e, 0.42 * e), (-0.3 * e, 0.1 * e), (-0.6 * e, 0.05 * e)], 0.06, (x, y, 2.55), "tijolos")
     for x in (-5.95, 5.95):
         m.caixa((0.3, 4, 0.3), (x, 2, 2.42), "branco")
     # Telhado de telha colonial, um pouco barrigudo e maior que a casa.
@@ -16,7 +20,7 @@ def casa():
             m.tubo(pts, 0.49, "telha" if (i * 7 + lado) % 3 else "telha2", 6, (1, 0.55))
     m.tubo([(-6.8, 6.6, 0), (-3, 6.5, 0), (0, 6.45, 0), (3, 6.5, 0), (6.8, 6.6, 0)], 0.26, "telha2", 7)
     for x in (-5.98, 5.98):
-        m.chapa([(-2.5, 0), (2.5, 0), (0, 2.45)], 0.12, (x, 4.0, 0), "parede", (0, PI / 2, 0))
+        m.chapa([(-2.5, 0), (2.5, 0), (0, 2.45)], 0.12, (x, 4.0, 0), "fachada", (0, PI / 2, 0))
     m.tubo([(-6.7, 4.2, 3.4), (0, 4.14, 3.4), (6.7, 4.2, 3.4)], 0.09, "branco", 6)
     # Porta com vidrinho em meia lua, degrau e capacho.
     m.caixa((1.7, 2.65, 0.16), (2, 1.32, 2.52), "branco", topo=(0.94, 1))
@@ -31,7 +35,7 @@ def casa():
     for x, inc in ((-4.0, 0.03), (-0.9, -0.025), (4.6, 0.03)):
         m.quadro = lugar((x, 2.05, 2.52), (0, 0, inc))
         m.caixa((1.6, 1.5, 0.14), (0, 0, 0), "branco", topo=(1.05, 1))
-        m.caixa((1.28, 1.2, 0.12), (0, 0, 0.04), "vidro", topo=(1.05, 1))
+        m.caixa((1.28, 1.2, 0.12), (0, 0, 0.04), "janela", topo=(1.05, 1))
         m.caixa((0.08, 1.2, 0.1), (0, 0, 0.08), "branco")
         m.caixa((1.3, 0.08, 0.1), (0, 0.08, 0.08), "branco")
         for s in (-1, 1):
@@ -44,7 +48,7 @@ def casa():
             m.bola(0.09, (-0.52 + k * 0.27, -0.54 + 0.05 * (k % 2), 0.28), ("flor", "flor2")[k % 2], lados=7, aneis=4)
         m.quadro = Matrix.Identity(4)
     # Chaminé torta, caixa d'água e antena: teto de verdade.
-    m.caixa((0.8, 1.8, 0.8), (4.3, 6.5, -0.4), "tijolo", (0, 0, 0.06), (1.12, 1.12))
+    m.caixa((0.8, 1.8, 0.8), (4.3, 6.5, -0.4), "tijolos", (0, 0, 0.06), (1.12, 1.12))
     m.caixa((1.1, 0.22, 1.1), (4.24, 7.45, -0.4), "tijolo2", (0, 0, 0.06))
     m.torno([(0.62, 0), (0.78, 0.85), (0.84, 0.9), (0.84, 1.0), (0.3, 1.2)], 12, (-3.6, 6.0, -0.5), "caixa_agua")
     m.tubo([(-0.4, 6.4, 0), (-0.35, 7.9, 0)], 0.045, "ferro_velho", 6)

@@ -23,10 +23,13 @@ var decor := Decor.new()
 var shelf := Shelf.new()
 var fx := Fx.new()
 var gate := Gate.new()
+var bunker := Bunker.new()
+var dens: Array[Den] = []
 var hud := Hud.new()
 
 var _env := Environment.new()
 var _sun := DirectionalLight3D.new()
+var _sky := ShaderMaterial.new()
 var _autosave := AUTOSAVE
 var _chests: Array[Treasure] = []
 var _mound: Node3D
@@ -80,7 +83,7 @@ func _ready() -> void:
 		else:
 			player.position = saved.jogador
 			player.rotation.y = saved.giro
-		if terrain.sample(player.position + Vector3.UP) >= 128.0:
+		if terrain.sample(player.position + Vector3.UP) >= 128.0 and not Hideout.holds(player.position):
 			player.to_surface()
 		finds.taken = saved.recolhidas
 		machines.restore(saved.get("maquinas", {}))
@@ -117,6 +120,18 @@ func _ready() -> void:
 				open_chest(id, multiplayer.get_unique_id()))
 		player.stations.append(t)
 		_chests.append(t)
+	bunker.terrain = terrain
+	bunker.player = player
+	bunker.neighbor = neighbor
+	bunker.chest = _chests[spots.find(Bunker.BRIBE)]
+	add_child(bunker)
+	for i in Terrain.DENS.size():
+		var den := Den.new()
+		den.id = i
+		den.terrain = terrain
+		den.player = player
+		add_child(den)
+		dens.append(den)
 	finds.terrain = terrain
 	finds.player = player
 	add_child(finds)
@@ -125,13 +140,21 @@ func _ready() -> void:
 	gate.finished.connect(func() -> void: hud.show_ending())
 	hud.player = player
 	hud.finds = finds
-	for who: Node in [neighbor, decor.resident, shelf]:
+	for who: Node in [neighbor, decor.resident, shelf, bunker] + dens:
 		who.said.connect(hud.tell)
 	neighbor.chat.connect(hud.talk.open)
 	neighbor.splashed.connect(hud.splash)
-	var street := Street.new()
-	street.player = player
-	add_child(street)
+	var streets: Array[Node] = []
+	for south: bool in [false, true]:
+		var street := Street.new()
+		street.player = player
+		street.south = south
+		add_child(street)
+		streets.append(street)
+	var hills := Hills.new()
+	hills.player = player
+	add_child(hills)
+	_light(-player.position.y, 1.0)   # já abre na hora certa: a tela inicial não roda o _process
 	Game.changed.connect(_furnish)
 	_furnish()
 	hud.shop = Shop.new()
@@ -147,7 +170,8 @@ func _ready() -> void:
 	if Game.title and not Net.guest:
 		var opening := Opening.new()
 		opening.player = player
-		opening.awake = [terrain, street]
+		opening.awake.append(terrain)
+		opening.awake.append_array(streets)
 		add_child(opening)
 		hud.show_title()
 		hud.menu.begun.connect(opening.finish)
@@ -159,7 +183,7 @@ func _ready() -> void:
 func open_chest(id: int, who: int) -> void:
 	if id < 0 or id >= _chests.size() or Game.chests.has(id):
 		return
-	var value := Balance.chest_value(-_chests[id].position.y) * Game.mult("premio")
+	var value := (Balance.SUBORNO if _chests[id].position == Bunker.BRIBE else Balance.chest_value(-_chests[id].position.y)) * Game.mult("premio")
 	var luck := randf()
 	var extra := "furia" if luck < 0.35 else ("gasolina" if luck < 0.7 and Game.owned.has("jato") else "")
 	Game.earn(value)
@@ -220,23 +244,31 @@ func _process(delta: float) -> void:
 		Game.save()
 
 
-## Lá embaixo a luz do céu não chega.
+## A hora do dia vale no quintal e some aos poucos: lá embaixo a luz do céu não chega.
 func _light(depth: float, blend: float) -> void:
 	var i := 0
 	while i + 2 < AMBIENT.size() and depth > AMBIENT[i + 1][0]:
 		i += 1
+	var now := Day.at(Game.played)
+	var top: Array = [0.0, now[0], now[1], now[2], 0.0] if i == 0 else AMBIENT[i]
 	var t := clampf(inverse_lerp(AMBIENT[i][0], AMBIENT[i + 1][0], depth), 0.0, 1.0)
-	_env.ambient_light_color = _env.ambient_light_color.lerp((AMBIENT[i][1] as Color).lerp(AMBIENT[i + 1][1], t), blend)
-	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, lerpf(AMBIENT[i][2], AMBIENT[i + 1][2], t), blend)
-	var mist: Color = (AMBIENT[i][3] as Color).lerp(AMBIENT[i + 1][3], t)
+	_env.ambient_light_color = _env.ambient_light_color.lerp((top[1] as Color).lerp(AMBIENT[i + 1][1], t), blend)
+	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, lerpf(top[2], AMBIENT[i + 1][2], t), blend)
+	var mist: Color = (top[3] as Color).lerp(AMBIENT[i + 1][3], t)
 	var under := smoothstep(1.0, 9.0, depth)
 	_env.fog_light_color = _env.fog_light_color.lerp(mist, blend)
 	_env.fog_depth_begin = lerpf(_env.fog_depth_begin, lerpf(26.0, 5.0, under), blend)
-	_env.fog_depth_end = lerpf(_env.fog_depth_end, lerpf(170.0, 42.0, under), blend)
+	_env.fog_depth_end = lerpf(_env.fog_depth_end, lerpf(230.0, 42.0, under), blend)
 	_env.volumetric_fog_albedo = _env.fog_light_color
 	_env.volumetric_fog_density = lerpf(_env.volumetric_fog_density, lerpf(AMBIENT[i][4], AMBIENT[i + 1][4], t), blend)
 	_env.volumetric_fog_enabled = Game.video.efeitos > 1   # sempre: ligar só ao descer travava um quadro de 19 ms
-	_sun.light_energy = lerpf(1.0, 0.0, smoothstep(30.0, 44.0, depth))
+	_sun.light_energy = now[4] * (1.0 - smoothstep(30.0, 44.0, depth))
+	_sun.light_color = now[3]
+	_sun.rotation = now.giro
+	_sky.set_shader_parameter("night", now.noite)
+	_sky.set_shader_parameter("dusk", now.poente)
+	_sky.set_shader_parameter("moon", now.luar)
+	Day.lamps(get_tree(), now.noite)
 	_sun.visible = _sun.light_energy > 0.01
 
 
@@ -262,11 +294,10 @@ func _bind_input() -> void:
 
 
 func _build_light() -> void:
-	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = load("res://shaders/sky.gdshader")
-	sky_mat.set_shader_parameter("brush", load("res://assets/textures/pincel.png"))
+	_sky.shader = load("res://shaders/sky.gdshader")
+	_sky.set_shader_parameter("brush", load("res://assets/textures/pincel.png"))
 	var sky := Sky.new()
-	sky.sky_material = sky_mat
+	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	_env.background_mode = Environment.BG_SKY
 	_env.sky = sky
@@ -293,7 +324,7 @@ func _build_light() -> void:
 	_env.fog_sky_affect = 0.0
 	_env.fog_light_color = AMBIENT[0][3]
 	_env.fog_depth_begin = 26.0
-	_env.fog_depth_end = 170.0
+	_env.fog_depth_end = 230.0
 	_env.volumetric_fog_density = 0.0
 	_env.volumetric_fog_length = 32.0
 	_env.volumetric_fog_ambient_inject = 0.6
@@ -302,14 +333,11 @@ func _build_light() -> void:
 	we.add_to_group("ambiente")
 	we.environment = _env
 	add_child(we)
-	_sun.rotation = Vector3(-0.95, 0.6, 0)
-	_sun.light_color = Color(1.0, 0.94, 0.82)
-	_sun.light_energy = 1.0
 	_sun.shadow_enabled = true
 	_sun.add_to_group("sombra")
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.directional_shadow_max_distance = 50.0
-	_sun.light_cull_mask = ~2   # as mãos têm luz própria (hands.gd)
+	_sun.light_cull_mask = ~(2 | Bunker.LAYER)   # as mãos têm luz própria (hands.gd), e no bunker não bate sol
 	add_child(_sun)
 
 
@@ -361,10 +389,14 @@ func _build_yard() -> void:
 		Shape.solid(self, t[3], t[1] + Vector3.UP * t[3].y / 2.0)
 	_mark_area()
 	_plant()
-	for c: Array in [[Vector3(-34, 27, -62), 3.4], [Vector3(30, 33, -70), 4.2], [Vector3(72, 26, 8), 3.6], [Vector3(-70, 31, 30), 4.4], [Vector3(20, 30, 74), 3.8], [Vector3(-12, 44, 40), 2.6]]:
+	# De noite: a luz da porta, a do vizinho e dois postes, para dar para trabalhar.
+	Day.lamp(self, Vector3(1.2, 2.6, 16.2), 11.0, 1.3)
+	Day.lamp(self, Vector3(-23.2, 3.0, -3.8), 9.0, 1.2)
+	for p: Array in [[Vector3(0.2, 0, -15.4), 0.0], [Vector3(9.6, 0, 10.4), -2.4], [Vector3(-10.4, 0, 9.6), 2.4]]:
+		Models.put(self, "poste", p[0], p[1], 0.62)
+		Day.lamp(self, p[0] + Vector3(0, 3.2, 1.6).rotated(Vector3.UP, p[1]), 15.0, 3.6)
+	for c: Array in [[Vector3(-34, 47, -66), 3.8], [Vector3(30, 53, -74), 4.6], [Vector3(76, 48, 8), 4.0], [Vector3(-74, 53, 30), 4.8], [Vector3(26, 66, 84), 4.4], [Vector3(-22, 62, 52), 3.0]]:
 		Models.shadeless(Models.put(self, "nuvem", c[0], atan2(-c[0].x, -c[0].z), c[1]))
-	for h: Array in [[Vector3(-30, 0, -80), 26.0], [Vector3(22, 0, -88), 34.0], [Vector3(88, 0, -20), 30.0], [Vector3(80, 0, 45), 24.0], [Vector3(-90, 0, -30), 32.0], [Vector3(-60, 0, 70), 28.0], [Vector3(30, 0, 92), 30.0]]:
-		Shape.add(self, Shape.ball(h[1], h[1] * 1.1, 28), Shape.mat(Color(0.42, 0.76, 0.36) if h[1] < 30.0 else Color(0.36, 0.68, 0.42)), h[0]).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mound = Models.put(self, "monte", Vector3(-13.0, 0, -13.0))
 	_grow_mound()
 

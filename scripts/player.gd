@@ -211,7 +211,7 @@ func _move(delta: float) -> void:
 			else:
 				Sfx.play("passo_pedra", 0.13)
 	# Segurança: nunca atravessa o fundo nem sai do quintal.
-	if position.y < -201.0 or absf(position.x) > 17.0 or absf(position.z) > 17.0:
+	if position.y < -201.0 or (absf(position.x) > 17.0 or absf(position.z) > 17.0) and not Hideout.holds(position):
 		to_surface()
 
 

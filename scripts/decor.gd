@@ -172,7 +172,7 @@ func _grow_jungle() -> void:
 			continue
 		while at.y >= -156.0 and not terrain.is_solid_at_start(at):
 			at.y -= 0.1
-		if at.y < -156.0 or terrain.is_solid_at_start(at + Vector3.UP * 4.0) or terrain.is_solid_at_start(at + Vector3.UP * 2.0) or spots.any(func(s: Vector3) -> bool: return s.distance_to(at) < 3.6):
+		if at.y < -156.0 or Terrain.den_box(3, Vector3(-3.5, -1.0, 0), Vector3(3.5, 4.0, 9.0)).has_point(at) or terrain.is_solid_at_start(at + Vector3.UP * 4.0) or terrain.is_solid_at_start(at + Vector3.UP * 2.0) or spots.any(func(s: Vector3) -> bool: return s.distance_to(at) < 3.6):
 			continue
 		spots.append(at)
 		at.y = terrain.floor_below(at.x, at.z, at.y + 0.6)
