@@ -94,13 +94,17 @@ func _scatter_ores() -> void:
 	var places := {}
 	for k: String in ORES:
 		places[k] = [] as Array[Transform3D]
+	var missing := places.size()
 	for i in 50000:
+		if missing == 0:
+			break
 		var at := Vector3(rng.randf_range(-7.4, 7.4), rng.randf_range(-198.0, -15.5), rng.randf_range(-7.4, 7.4))
 		var kind: String = Terrain.KINDS[terrain.kind_at(at)]
 		if not places.has(kind) or places[kind].size() >= PER_ORE or terrain.sample(at) < 128.0:
 			continue
 		var turn := Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, 0)).scaled(Vector3.ONE * rng.randf_range(0.9, 1.7))
 		places[kind].append(Transform3D(turn, at))
+		missing -= int(places[kind].size() == PER_ORE)
 	for k: String in places:
 		var mm := Models.many(self, ORES[k], places[k])
 		if TINTS.has(k):

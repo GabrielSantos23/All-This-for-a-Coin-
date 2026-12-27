@@ -12,10 +12,9 @@ static var _edge_a := PackedInt32Array([0, 2, 4, 6, 0, 1, 4, 5, 0, 1, 2, 3])
 static var _edge_b := PackedInt32Array([1, 3, 5, 7, 2, 3, 6, 7, 4, 5, 6, 7])
 
 
-## `density` e `kinds` são índices x + z*NX + y*LAYER, com y crescendo para baixo.
-static func build(density: PackedByteArray, kinds: PackedByteArray, palette: PackedColorArray, block: Vector3i, depth_points: int) -> Dictionary:
+## `density` é índice x + z*NX + y*LAYER, com y crescendo para baixo.
+static func build(density: PackedByteArray, block: Vector3i, depth_points: int) -> Dictionary:
 	var verts := PackedVector3Array()
-	var colors := PackedColorArray()
 	var index := PackedInt32Array()
 	var ids := PackedInt32Array()
 	ids.resize(SPAN * SPAN * SPAN)
@@ -34,11 +33,13 @@ static func build(density: PackedByteArray, kinds: PackedByteArray, palette: Pac
 			for lx in range(0 if x0 >= 0 else 1, SPAN):
 				var p := row + lx
 				# Descarte rápido: os 8 cantos do mesmo lado não têm superfície.
-				var solid := 0
-				for c in 8:
-					if density[p + _corner[c]] >= ISO:
-						solid += 1
-				if solid == 0 or solid == 8:
+				var solid := density[p] >= ISO
+				var mixed := false
+				for c in range(1, 8):
+					if (density[p + _corner[c]] >= ISO) != solid:
+						mixed = true
+						break
+				if not mixed:
 					continue
 				for c in 8:
 					v[c] = density[p + _corner[c]]
@@ -58,16 +59,6 @@ static func build(density: PackedByteArray, kinds: PackedByteArray, palette: Pac
 				var local := sum / hits
 				ids[lx + lz * SPAN + ly * SPAN * SPAN] = verts.size()
 				verts.append(Vector3((x0 + lx + local.x) * 0.5 - 8.0, 0.75 - (y + local.y) * 0.5, (z0 + lz + local.z) * 0.5 - 8.0))
-				var kind := 0
-				for c in 8:
-					if v[c] >= ISO:
-						kind = kinds[p + _corner[c]]
-						break
-				# Variação de tom fixa por célula, para o chão não parecer liso.
-				var h := ((p * 1103515245 + 12345) >> 8) & 255
-				var tint := palette[kind] * (0.88 + h / 1062.0)
-				tint.a = palette[kind].a
-				colors.append(tint)
 
 	# Uma face para cada aresta que cruza a superfície e pertence a este bloco.
 	for ly in range(1, SPAN):
@@ -91,7 +82,7 @@ static func build(density: PackedByteArray, kinds: PackedByteArray, palette: Pac
 	faces.resize(index.size())
 	for i in index.size():
 		faces[i] = verts[index[i]]
-	return {"block": block, "verts": verts, "colors": colors, "index": index, "faces": faces}
+	return {"block": block, "verts": verts, "index": index, "faces": faces}
 
 
 static func _quad(index: PackedInt32Array, ids: PackedInt32Array, i: int, du: int, dv: int, flip: bool) -> void:

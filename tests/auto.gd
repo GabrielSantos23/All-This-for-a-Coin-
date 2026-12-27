@@ -69,6 +69,8 @@ func _ready() -> void:
 		await _news()
 	elif "ritmo" in args:
 		await _pace()
+	elif "custo" in args:
+		await _cost()
 	elif "fps" in args:
 		await _fps()
 	elif "quintal" in args:
@@ -95,8 +97,11 @@ func _exit_tree() -> void:
 
 
 func _open() -> void:
+	var t := Time.get_ticks_msec()
 	main = load("res://scenes/main.tscn").instantiate()
+	var made := Time.get_ticks_msec()
 	add_child(main)
+	print("abrir: terreno e peças %d ms, cena %d ms" % [made - t, Time.get_ticks_msec() - made])
 	player = main.player
 
 
@@ -933,6 +938,11 @@ func _news() -> void:
 	_check(not c.visible and player.near != c and (c._solid.get_child(0) as CollisionShape3D).disabled, "o baú aberto some")
 	await _items_and_offers()
 	await _tools_and_tabs()
+	var far: Dictionary = main.finds._items.filter(func(it: Dictionary) -> bool: return it.kind == "trilobita" and it.node.position.distance_to(player.position) > 8.0)[0]
+	var hung: float = far.node.position.y
+	for i in 3:
+		main.terrain.dig(far.node.position + Vector3.DOWN * i, 1.5, 50.0)
+	_check(await _until(func() -> bool: return is_instance_valid(far.node) and far.node.position.y < hung - 1.0, 2.0), "tralha longe cai quando cavam em volta")
 	for i in main._chests.size():
 		var at: Vector3 = main._chests[i].position
 		if absf(main.terrain.floor_below(at.x, at.z, at.y + 0.5) - at.y) > 0.3 or main.terrain.sample(at + Vector3.UP * 0.9) > 100.0:
@@ -1701,6 +1711,84 @@ func _fps() -> void:
 		var l: Array = main.terrain.stats[n]
 		l.sort()
 		print("%s: 1%% pior %.2f ms, máx %.2f ms (%d)" % [n, l[int(l.size() * 0.99)], l[-1], l.size()])
+
+
+## Quanto cada parte pesa: desliga uma por vez, em cada lugar, e compara com tudo ligado.
+func _cost() -> void:
+	await get_tree().process_frame
+	Game.video.vsync = false
+	Graphics.apply(get_tree(), Game.video)
+	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true, "elevador": true, "esteira": true, "broca": true, "jato": true}
+	Game.tool = "britadeira"
+	Game.record = 200.0
+	Game.layer = 5
+	Game.refresh()
+	_pit(172.0)
+	main.machines.place("elevador", Vector3(2.4, -65.0, 1.0))
+	main.machines.place("esteira", Vector3.ZERO)
+	main.machines.place("broca", Vector3(-2.4, -65.0, 1.6))
+	player.light.show()
+	player.set_physics_process(false)
+	var view := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(view, true)
+	var env: Environment = main._env
+	var hide := func(n: Node) -> Callable: return func(on: bool) -> void: n.visible = on
+	var group := func(g: String) -> Callable: return func(on: bool) -> void:
+		for n: Node3D in get_tree().get_nodes_in_group(g):
+			n.visible = on
+	var parts := {
+		"contorno": group.call("contorno"), "mato": group.call("mato"), "HUD": hide.call(main.hud._root), "terreno": hide.call(main.terrain), "maos": hide.call(player.hands),
+		"decor": hide.call(main.decor), "lanterna": hide.call(player.light),
+		"ssao": func(on: bool) -> void: env.ssao_enabled = on, "brilho": func(on: bool) -> void: env.glow_enabled = on,
+		"nevoa": func(on: bool) -> void: Game.video.efeitos = 2 if on else 1,
+		"sombra do sol": func(on: bool) -> void: main._sun.shadow_enabled = on,
+		"sombra lanterna": func(on: bool) -> void: player.light.shadow_enabled = on,
+		"SMAA": func(on: bool) -> void: get_tree().root.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if on else Viewport.SCREEN_SPACE_AA_DISABLED,
+		"meia escala": func(on: bool) -> void: get_tree().root.scaling_3d_scale = 1.0 if on else 0.5,
+	}
+	await _wait(12.0)   # o elevador abre o poço dele
+	var clock_in := []
+	for n: Node in find_children("*", "", true, false) + [Game, Net, Sfx, Feats]:
+		for f: String in ["_process", "_physics_process"]:
+			if n.has_method(f) and n.can_process():
+				var t := Time.get_ticks_usec()
+				for i in 40:
+					n.call(f, 0.0001)
+				clock_in.append([(Time.get_ticks_usec() - t) / 40.0, "%s%s" % [(n.get_script() as Script).resource_path.get_file(), " (física)" if f == "_physics_process" else ""]])
+	clock_in.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("scripts, µs por chamada: ", ", ".join(clock_in.slice(0, 14).map(func(a: Array) -> String: return "%s %.0f" % [a[1], a[0]])))
+	for p: Array in [["quintal", Vector3(5.5, 0.1, 6.5), 0.75, -0.25], ["cavernas", Vector3(0.3, -63.0, 1.0), 2.4, -0.15], ["selva", Vector3(0.3, -139.0, 1.0), 2.4, -0.15]]:
+		_look(p[1], p[2], p[3])
+		player._view(0.016)
+		await _wait(1.5)
+		var base: Array = await _span(view)
+		var info := RenderingServer.viewport_get_render_info(view, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		var shade := RenderingServer.viewport_get_render_info(view, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		print("== %s: quadro %.2f ms | placa %.2f | desenho %.2f | desenhos %d + %d sombra | triângulos %d k" % [p[0], base[0], base[1], base[2], info, shade, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0])
+		for part: String in parts:
+			parts[part].call(false)
+			await _wait(0.25)
+			var off: Array = await _span(view)
+			parts[part].call(true)
+			await _wait(0.25)
+			var again: Array = await _span(view)   # antes e depois: o relógio da placa varia
+			base = [(base[0] + again[0]) / 2.0, (base[1] + again[1]) / 2.0, (base[2] + again[2]) / 2.0]
+			print("   %-16s quadro %+.2f | placa %+.2f | desenho %+.2f" % [part, base[0] - off[0], base[1] - off[1], base[2] - off[2]])
+			base = again
+
+
+## Médias de 0,6 s: quadro, placa e preparo do desenho, em ms.
+func _span(view: RID) -> Array:
+	var sum := [0.0, 0.0, 0.0]
+	var n := 0
+	var start := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - start < 600000:
+		await get_tree().process_frame
+		sum[1] += RenderingServer.viewport_get_measured_render_time_gpu(view)
+		sum[2] += RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu()
+		n += 1
+	sum[0] = (Time.get_ticks_usec() - start) / 1000.0
+	return sum.map(func(v: float) -> float: return v / n)
 
 
 func _sample(what: String, sec: float) -> void:

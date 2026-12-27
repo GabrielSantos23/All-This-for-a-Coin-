@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uso: tests/run.sh [inicio | quintal | final | novo | coop [janela] | cheia | fotos | maos [ferramenta] | ritmo [lento] [sorteio] | fps]. Sem argumento: controles, máquinas e jogo salvo. Para no primeiro erro de script.
+# Uso: tests/run.sh [inicio | quintal | final | novo | coop [janela] | cheia | fotos | maos [ferramenta] | ritmo [lento] [sorteio] | custo | fps]. Sem argumento: controles, máquinas e jogo salvo. Para no primeiro erro de script.
 cd "$(dirname "$0")/.." || exit 1
 play() {
 	log=$(mktemp)

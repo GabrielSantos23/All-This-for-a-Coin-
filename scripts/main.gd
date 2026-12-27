@@ -362,9 +362,9 @@ func _build_yard() -> void:
 	_mark_area()
 	_plant()
 	for c: Array in [[Vector3(-34, 27, -62), 3.4], [Vector3(30, 33, -70), 4.2], [Vector3(72, 26, 8), 3.6], [Vector3(-70, 31, 30), 4.4], [Vector3(20, 30, 74), 3.8], [Vector3(-12, 44, 40), 2.6]]:
-		Models.put(self, "nuvem", c[0], atan2(-c[0].x, -c[0].z), c[1])
+		Models.shadeless(Models.put(self, "nuvem", c[0], atan2(-c[0].x, -c[0].z), c[1]))
 	for h: Array in [[Vector3(-30, 0, -80), 26.0], [Vector3(22, 0, -88), 34.0], [Vector3(88, 0, -20), 30.0], [Vector3(80, 0, 45), 24.0], [Vector3(-90, 0, -30), 32.0], [Vector3(-60, 0, 70), 28.0], [Vector3(30, 0, 92), 30.0]]:
-		Shape.add(self, Shape.ball(h[1], h[1] * 1.1, 28), Shape.mat(Color(0.42, 0.76, 0.36) if h[1] < 30.0 else Color(0.36, 0.68, 0.42)), h[0])
+		Shape.add(self, Shape.ball(h[1], h[1] * 1.1, 28), Shape.mat(Color(0.42, 0.76, 0.36) if h[1] < 30.0 else Color(0.36, 0.68, 0.42)), h[0]).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mound = Models.put(self, "monte", Vector3(-13.0, 0, -13.0))
 	_grow_mound()
 

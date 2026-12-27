@@ -9,26 +9,28 @@ void vertex() {
 	POSITION = vec4(VERTEX.xy * 2.0, 1.0, 1.0);
 }
 
-float far(ivec2 at, ivec2 size, mat4 inv) {
-	at = clamp(at, ivec2(0), size - 1);
-	vec4 p = inv * vec4((vec2(at) + 0.5) / vec2(size) * 2.0 - 1.0, texelFetch(depth_tex, at, 0).r, 1.0);
-	return -p.z / p.w;
+// O inverso da distância é uma reta da profundidade gravada, então basta uma conta por ponto.
+float near(ivec2 at, ivec2 size, vec2 line) {
+	return texelFetch(depth_tex, clamp(at, ivec2(0), size - 1), 0).r * line.x + line.y;
 }
 
 void fragment() {
 	// Passos em pixels inteiros: frações leriam o pixel vizinho e riscariam a tela.
 	ivec2 size = textureSize(depth_tex, 0);
 	ivec2 here = ivec2(FRAGCOORD.xy);
-	float c = far(here, size, INV_PROJECTION_MATRIX);
-	int wide = max(int(round(mix(2.0, 1.0, smoothstep(4.0, 14.0, c)) * float(size.y) / 1080.0)), 1);
-	float edge = 0.0;
-	for (int i = 0; i < 4; i++) {
-		ivec2 o = (i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(0, 1) : i == 2 ? ivec2(1, 1) : ivec2(1, -1)) * wide;
-		// Segunda diferença do inverso: vale zero em qualquer plano, por mais inclinado que seja.
-		float a = 1.0 / far(here + o, size, INV_PROJECTION_MATRIX);
-		float b = 1.0 / far(here - o, size, INV_PROJECTION_MATRIX);
-		edge = max(edge, abs(a + b - 2.0 / c) * c);
+	vec2 line = vec2(INV_PROJECTION_MATRIX[2][3], INV_PROJECTION_MATRIX[3][3]) / -INV_PROJECTION_MATRIX[3][2];
+	float mid = near(here, size, line);
+	float c = 1.0 / mid;
+	ALPHA = 0.0;
+	if (c < 90.0) {   // o céu não tem contorno
+		int wide = max(int(round(mix(2.0, 1.0, smoothstep(4.0, 14.0, c)) * float(size.y) / 1080.0)), 1);
+		float edge = 0.0;
+		for (int i = 0; i < 4; i++) {
+			ivec2 o = (i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(0, 1) : i == 2 ? ivec2(1, 1) : ivec2(1, -1)) * wide;
+			// Segunda diferença do inverso: vale zero em qualquer plano, por mais inclinado que seja.
+			edge = max(edge, abs(near(here + o, size, line) + near(here - o, size, line) - 2.0 * mid) * c);
+		}
+		ALPHA = smoothstep(0.02, 0.07, edge) * 0.92 * (1.0 - smoothstep(8.0, 32.0, c) * 0.7) * (1.0 - smoothstep(60.0, 90.0, c));
 	}
 	ALBEDO = ink;
-	ALPHA = smoothstep(0.02, 0.07, edge) * 0.92 * (1.0 - smoothstep(8.0, 32.0, c) * 0.7) * (1.0 - smoothstep(60.0, 90.0, c));
 }

@@ -39,5 +39,10 @@ window/stretch/aspect="expand"
 [rendering]
 
 ; SMAA em vez de MSAA: o contorno lê a profundidade, que o MSAA entrega riscada nesta placa.
+; Efeitos em resolução menor: a diferença não se vê e a placa agradece.
+environment/ssao/quality=0
+environment/glow/upscale_mode=0
+environment/volumetric_fog/volume_size=48
+environment/volumetric_fog/volume_depth=48
 anti_aliasing/quality/screen_space_aa=2
 lights_and_shadows/directional_shadow/size=2048

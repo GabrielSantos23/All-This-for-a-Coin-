@@ -9,15 +9,24 @@ const PLAIN := ["pele", "pele_clara", "pele_funda", "unha", "olho", "preto", "ir
 
 static var _mats := {}
 static var _meshes := {}
+static var _scenes := {}   # sem guardar, cada cópia releria o arquivo do disco
 
 
 static func make(id: String, near := false) -> Node3D:
-	var n: Node3D = (load("res://assets/models/%s.glb" % id) as PackedScene).instantiate()
+	if not _scenes.has(id):
+		_scenes[id] = load("res://assets/models/%s.glb" % id)
+	var n: Node3D = (_scenes[id] as PackedScene).instantiate()
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if near:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_paint(mi.mesh, mi if near else null)
 	return n
+
+
+## Tira a sombra de quem está longe ou enterrado: ninguém a vê, e cada uma é um desenho a mais.
+static func shadeless(n: Node) -> void:
+	for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Cria, põe no lugar e devolve.

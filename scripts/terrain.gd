@@ -29,6 +29,8 @@ const ROOMS := [
 ## Galeria da mina abandonada: corre em x, com o chão a 30 m.
 const MINE := AABB(Vector3(-7.0, -30.0, 3.4), Vector3(14.0, 2.6, 2.4))
 
+static var _born := []                 # [densidade, tipos] de quando o mundo nasceu: é sempre o mesmo, e reabrir não refaz a conta
+
 var density := PackedByteArray()
 var kinds := PackedByteArray()
 var deepest := 0.0                   # m do ponto mais fundo já cavado
@@ -41,7 +43,6 @@ var blocked := -1                     # último material duro demais para a ferr
 
 var _original: PackedByteArray       # terreno intacto, para salvar só o que mudou
 var _cells := PackedInt32Array()     # pontos já cavados
-var _palette := PackedColorArray()
 var _nodes := {}
 var material := ShaderMaterial.new()   # o gramado em volta usa o mesmo
 var _body := StaticBody3D.new()
@@ -53,47 +54,68 @@ var _asked := 0
 
 
 func _init() -> void:
-	density.resize(LAYER * NY)   # as duas primeiras camadas ficam no ar
-	kinds.resize(LAYER * NY)
-	var soft := _noise(12, 0.09)
-	var vein := _noise(77, 0.13)
-	var cave := _noise(5, 0.075)
-	for c: Color in COLORS:
-		_palette.append(c)
-	for y in range(2, NY):
-		var h := TOP - y * CELL
-		for z in NX:
-			for x in NX:
-				var i := x + z * NX + y * LAYER
-				density[i] = 255
-				var n := soft.get_noise_3d(x, y * 1.6, z)
-				var level := h - n * 4.0
-				if level > -15.0:
-					kinds[i] = 1 if n > 0.22 and h < -1.5 else 0
-					continue
-				var v := vein.get_noise_3d(x, y, z)
-				if level > -45.0:
-					kinds[i] = 3 if v > 0.3 else (4 if v < -0.36 else 2)
-				elif level > -80.0:
-					kinds[i] = 6 if v > 0.33 else (7 if v < -0.4 else 5)
-					# A borda fica sempre cheia: é a parede do buraco.
-					if h > -79.0 and h < -48.0 and _inside(x, z):
-						density[i] = clampi(int(128.0 + (0.2 - cave.get_noise_3d(x, y * 1.5, z)) * 1300.0), 0, 255)
-				elif level > -120.0:   # geleira: fendas altas e estreitas
-					kinds[i] = 12 if v > 0.33 else 11
-					if h > -118.0 and h < -83.0 and _inside(x, z):
-						density[i] = clampi(int(128.0 + (absf(cave.get_noise_3d(x, y * 0.5, z)) - 0.07) * 1500.0), 0, 255)
-				elif level > -160.0:   # selva: vãos enormes de chão macio
-					kinds[i] = 14 if v > 0.34 else (13 if n > -0.12 else 5)
-					if h > -157.0 and h < -123.0 and _inside(x, z):
-						density[i] = clampi(int(128.0 + (0.07 - cave.get_noise_3d(x * 0.8, y * 1.1, z * 0.8)) * 1300.0), 0, 255)
-				else:
-					kinds[i] = 10 if v > 0.36 else 8
-					_carve_city(i, x, z, h)
+	if _born.is_empty():
+		_born = _generate()
+	density = _born[0].duplicate()
+	kinds = _born[1]
 	for room: Array in ROOMS:
 		_hollow(AABB(room[0] - Vector3(room[1], 0, room[1]), Vector3(room[1] * 2.0, room[1] * 1.3, room[1] * 2.0)), true)
 	_hollow(MINE, false)
 	_original = density.duplicate()   # atribuir só dividiria o mesmo vetor
+
+
+## O mundo intacto, em fatias de 8 camadas divididas entre as threads.
+static func _generate() -> Array:
+	var slabs: Array = []
+	slabs.resize(ceili(NY / 8.0))
+	var noises := [_noise(12, 0.09), _noise(77, 0.13), _noise(5, 0.075)]
+	var work := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		slabs[i] = _slab(i * 8, mini(i * 8 + 8, NY), noises[0], noises[1], noises[2]), slabs.size(), -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(work)
+	var d := PackedByteArray()
+	var k := PackedByteArray()
+	for part: Array in slabs:
+		d.append_array(part[0])
+		k.append_array(part[1])
+	return [d, k]
+
+
+static func _slab(from: int, to: int, soft: FastNoiseLite, vein: FastNoiseLite, cave: FastNoiseLite) -> Array:
+	var d := PackedByteArray()
+	var k := PackedByteArray()
+	d.resize(LAYER * (to - from))
+	k.resize(LAYER * (to - from))
+	for y in range(maxi(from, 2), to):   # as duas primeiras camadas ficam no ar
+		var h := TOP - y * CELL
+		for z in NX:
+			for x in NX:
+				var i := x + z * NX + (y - from) * LAYER
+				d[i] = 255
+				var n := soft.get_noise_3d(x, y * 1.6, z)
+				var level := h - n * 4.0
+				if level > -15.0:
+					k[i] = 1 if n > 0.22 and h < -1.5 else 0
+					continue
+				var v := vein.get_noise_3d(x, y, z)
+				if level > -45.0:
+					k[i] = 3 if v > 0.3 else (4 if v < -0.36 else 2)
+				elif level > -80.0:
+					k[i] = 6 if v > 0.33 else (7 if v < -0.4 else 5)
+					# A borda fica sempre cheia: é a parede do buraco.
+					if h > -79.0 and h < -48.0 and _inside(x, z):
+						d[i] = clampi(int(128.0 + (0.2 - cave.get_noise_3d(x, y * 1.5, z)) * 1300.0), 0, 255)
+				elif level > -120.0:   # geleira: fendas altas e estreitas
+					k[i] = 12 if v > 0.33 else 11
+					if h > -118.0 and h < -83.0 and _inside(x, z):
+						d[i] = clampi(int(128.0 + (absf(cave.get_noise_3d(x, y * 0.5, z)) - 0.07) * 1500.0), 0, 255)
+				elif level > -160.0:   # selva: vãos enormes de chão macio
+					k[i] = 14 if v > 0.34 else (13 if n > -0.12 else 5)
+					if h > -157.0 and h < -123.0 and _inside(x, z):
+						d[i] = clampi(int(128.0 + (0.07 - cave.get_noise_3d(x * 0.8, y * 1.1, z * 0.8)) * 1300.0), 0, 255)
+				else:
+					k[i] = 10 if v > 0.36 else 8
+					_carve_city(i, x, z, h, d, k)
+	return [d, k]
 
 
 static func _inside(x: int, z: int) -> bool:
@@ -115,7 +137,7 @@ func _hollow(box: AABB, rounded: bool) -> void:
 				density[x + z * NX + y * LAYER] = 0 if way.y > 0.0 else 255
 
 
-func _noise(noise_seed: int, frequency: float) -> FastNoiseLite:
+static func _noise(noise_seed: int, frequency: float) -> FastNoiseLite:
 	var n := FastNoiseLite.new()
 	n.seed = noise_seed
 	n.frequency = frequency
@@ -123,12 +145,12 @@ func _noise(noise_seed: int, frequency: float) -> FastNoiseLite:
 
 
 ## Salões com colunas e muros quebrados de ladrilho.
-func _carve_city(i: int, x: int, z: int, h: float) -> void:
+static func _carve_city(i: int, x: int, z: int, h: float, d: PackedByteArray, k: PackedByteArray) -> void:
 	# Vão da porta gigante (gate.gd) e um adro livre na frente dela.
 	var side := absf(x * CELL - 8.0)
 	if h > HALLS[2].y and h <= HALLS[2].x and (z < 3 and side <= 3.5 and h < HALLS[2].x or z >= 3 and z < 12 and side <= 5.0):
-		density[i] = 0
-		kinds[i] = 9
+		d[i] = 0
+		k[i] = 9
 		return
 	if x < 3 or z < 3 or x > NX - 4 or z > NX - 4:
 		return
@@ -140,9 +162,9 @@ func _carve_city(i: int, x: int, z: int, h: float) -> void:
 		# A altura do muro varia ao longo dele: ruína.
 		var wall := (x % 9 == 4 and z > 18 or z % 9 == 4 and x < 13) and rise < 1.0 + ((x * 7 + z * 13) % 6) * 0.6
 		if rise <= 0.0 or h > hall.x or column or wall:
-			kinds[i] = 9
+			k[i] = 9
 		else:
-			density[i] = 0
+			d[i] = 0
 		return
 
 
@@ -204,10 +226,9 @@ func _start() -> void:
 	_asked = Time.get_ticks_usec()
 	# As threads leem uma cópia: cavar de novo durante o trabalho não as afeta.
 	var d := density.duplicate()
-	var k := kinds
 	_group = WorkerThreadPool.add_group_task(func(i: int) -> void:
 		var t := Time.get_ticks_usec()
-		var r := Mesher.build(d, k, _palette, _batch[i], NY)
+		var r := Mesher.build(d, _batch[i], NY)
 		r.ms = (Time.get_ticks_usec() - t) / 1000.0
 		_results[i] = r, _batch.size(), -1, true)
 
@@ -248,7 +269,6 @@ func _apply_block(r: Dictionary) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = r.verts
-	arrays[Mesh.ARRAY_COLOR] = r.colors
 	arrays[Mesh.ARRAY_INDEX] = r.index
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

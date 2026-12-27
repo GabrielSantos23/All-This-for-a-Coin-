@@ -120,16 +120,21 @@ Presets em `export_presets.cfg`, com os modelos de exportação do Godot 4.8 ins
 
 | O quê | Alta | Baixa |
 |---|---|---|
-| Quintal parado, com a rua | 162 FPS | 502 FPS |
-| Britadeira na terra, 10 s | 170 FPS, pior quadro 14,8 ms | 402 FPS, pior quadro 10,3 ms |
-| Britadeira e as três máquinas nas cavernas, 14 s | 181 FPS, pior quadro 13,4 ms | 421 FPS, pior quadro 11,6 ms |
-| Beirada do magma, 5 s | 255 FPS, pior quadro 10,2 ms | 703 FPS, pior quadro 9,7 ms |
-| Refazer um bloco (outra thread) | máximo 10,0 ms | |
-| Aplicar as malhas (thread principal) | máximo 4,2 ms | |
-| Abrir até ver o jogo | cerca de 3 s | |
+| Quintal parado, com a rua | 210 FPS, pior quadro 8,6 ms | 657 FPS, pior quadro 2,8 ms |
+| Britadeira na terra, 10 s | 232 FPS, pior quadro 8,5 ms | 492 FPS, pior quadro 7,8 ms |
+| Britadeira e as três máquinas nas cavernas, 14 s | 218 FPS, pior quadro 10,1 ms | 548 FPS, pior quadro 11,1 ms |
+| Beirada do magma, 5 s | 339 FPS, pior quadro 5,7 ms | 874 FPS, pior quadro 2,0 ms |
+| Refazer um bloco (outra thread) | máximo 4,6 ms | |
+| Aplicar as malhas (thread principal) | máximo 3,7 ms | |
+| Montar o jogo ao abrir | cerca de 1,5 s | |
 | Fechar, já salvo | 0,3 s | |
 
-Um quadro de 60 FPS dura 16,7 ms: nenhum passou disso. Alta: o pior de três rodadas; Baixa: uma rodada. Os tempos de abrir e fechar são de antes das texturas e do gramado.
+Um quadro de 60 FPS dura 16,7 ms: nenhum passou disso. Uma rodada de cada; o tempo de fechar é de antes das texturas e do gramado.
+
+- Quem limita é a placa de vídeo, não os scripts. `tests/run.sh custo` desliga uma parte por vez e diz quanto cada uma pesa.
+- Sombra de contato, brilho e neblina são calculados em resolução menor (`project.godot`). A grama tem menos folhas depois de 13 m. Rua, nuvens, morros e tralhas enterradas não fazem sombra.
+- O mundo nasce em várias threads e fica guardado: reabrir o buraco não refaz a conta. `medir.gd` confere que ele nunca muda, porque o jogo salvo guarda só a diferença.
+- Tralha só é conferida perto do jogador ou onde alguém cavou.
 
 ## Ritmo simulado
 
@@ -184,6 +189,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
 - `tests/run.sh ritmo [lento] [sorteio]`: tempo até cada compra; `tests/ritmo.py` resume várias rodadas
 - `teste.console.exe -- atualiza`: no executável de teste com versão menor que a publicada, baixa a do GitHub e reinicia nela; apague o `override.cfg` assim que ele abrir
+- `tests/run.sh custo`: quanto cada parte da imagem e cada script pesa; rode sozinho
 - `tests/run.sh fps [baixa]`: desempenho na qualidade alta ou na baixa; rode sozinho
 - `godot --headless --path . --script res://tests/medir.gd`: custo de cavar e checagem da malha
 

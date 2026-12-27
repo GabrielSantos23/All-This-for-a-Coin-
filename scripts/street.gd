@@ -47,6 +47,7 @@ func _ready() -> void:
 		who.rotation.y = PI / 2.0 * (1 if i % 2 == 0 else -1)
 		add_child(who)
 		_folk.append({"node": who, "legs": [who.find_child("perna_e*", true, false), who.find_child("perna_d*", true, false)], "way": 1.0 if i % 2 == 0 else -1.0, "pace": 1.2 + i * 0.15})
+	Models.shadeless(self)
 
 
 func _process(delta: float) -> void:

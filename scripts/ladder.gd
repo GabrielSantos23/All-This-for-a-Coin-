@@ -27,6 +27,9 @@ func _ready() -> void:
 	var rung := Shape.box(Vector3(0.44, 0.045, 0.06))
 	rung.material = wood
 	mm.mesh = rung
+	mm.instance_count = ceili((0.1 - Terrain.BOTTOM) / STEP)   # até o fundo do mundo; a escada só mostra mais ou menos
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, AT + Vector3(0, -0.05 - i * STEP, 0)))
 	_rungs.multimesh = mm
 	add_child(_rungs)
 	var rope := Shape.mat(Color(0.78, 0.68, 0.48))
@@ -72,7 +75,4 @@ func _redraw() -> void:
 	for r in _ropes:
 		r.scale.y = length
 		r.position.y = 0.1 - length / 2.0
-	var n := int(length / STEP)
-	_rungs.multimesh.instance_count = n
-	for i in n:
-		_rungs.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, AT + Vector3(0, -0.05 - i * STEP, 0)))
+	_rungs.multimesh.visible_instance_count = mini(int(length / STEP), _rungs.multimesh.instance_count)

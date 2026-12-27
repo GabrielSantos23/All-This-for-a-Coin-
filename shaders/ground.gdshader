@@ -18,8 +18,20 @@ const vec4 LOOK[15] = {
 // Rocha onde o minério está engastado; -1 = não é minério.
 const int HOST[15] = { -1, -1, -1, 2, 2, -1, 5, 5, -1, -1, 8, -1, 11, -1, 13 };
 
-vec4 paint(sampler2D t, vec3 p, vec3 w) {
-	return texture(t, p.zy) * w.x + texture(t, p.xz) * w.y + texture(t, p.xy) * w.z;
+// Quase toda parede olha para um lado só: pular os lados sem peso poupa dois terços das leituras.
+// textureGrad porque, dentro de um if, a placa não sabe escolher o mipmap.
+vec4 paint(sampler2D t, vec3 p, vec3 dx, vec3 dy, vec3 w) {
+	vec4 c = vec4(0.0);
+	if (w.x > 0.0) {
+		c += textureGrad(t, p.zy, dx.zy, dy.zy) * w.x;
+	}
+	if (w.y > 0.0) {
+		c += textureGrad(t, p.xz, dx.xz, dy.xz) * w.y;
+	}
+	if (w.z > 0.0) {
+		c += textureGrad(t, p.xy, dx.xy, dy.xy) * w.z;
+	}
+	return c;
 }
 
 void fragment() {
@@ -27,10 +39,13 @@ void fragment() {
 	n = dot(n, VIEW) < 0.0 ? -n : n;
 	vec3 world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 wn = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+	vec3 dx = dFdx(world);
+	vec3 dy = dFdy(world);
 	vec3 w = pow(abs(wn), vec3(5.0));
+	w = max(w / (w.x + w.y + w.z) - 0.03, 0.0);
 	w /= w.x + w.y + w.z;
-	vec4 soft = paint(brush, world * 0.42, w);
-	vec4 rock = paint(stones, world * 0.36, w);
+	vec4 soft = paint(brush, world * 0.42, dx * 0.42, dy * 0.42, w);
+	vec4 rock = paint(stones, world * 0.36, dx * 0.36, dy * 0.36, w);
 
 	// Os pontos da grade ficam a cada 0,5 m; o ruído entorta a divisa.
 	vec3 cell = vec3((world.x + 8.0) * 2.0, (world.z + 8.0) * 2.0, (0.75 - world.y) * 2.0) + (vec3(soft.r, rock.a, soft.r * 0.5 + rock.a * 0.5) - 0.5) * vec3(1.7, 0.9, 1.3);
@@ -47,8 +62,11 @@ void fragment() {
 	vec3 col = tint.rgb * (1.0 + (rock.a - 0.5) * look.y);
 	col *= 0.86 + 0.28 * soft.r;
 	col *= 1.0 + (soft.g - 0.5) * look.w * 1.6;   // pinceladas deitadas, como camadas de terra
-	float pebble = smoothstep(0.3, 0.5, soft.b) * smoothstep(0.56, 0.7, texture(brush, world.xz * 0.11 + world.y * 0.07).r) * look.z;   // só em alguns bolsões
-	col = mix(col, mix(col, vec3(0.42, 0.33, 0.28), 0.65) * (0.62 + 0.45 * soft.b), pebble);
+	if (look.z > 0.0) {   // seixos, só em alguns bolsões
+		vec2 slant = vec2(0.07, 0.07);
+		float pebble = smoothstep(0.3, 0.5, soft.b) * smoothstep(0.56, 0.7, textureGrad(brush, world.xz * 0.11 + world.y * 0.07, dx.xz * 0.11 + dx.y * slant, dy.xz * 0.11 + dy.y * slant).r) * look.z;
+		col = mix(col, mix(col, vec3(0.42, 0.33, 0.28), 0.65) * (0.62 + 0.45 * soft.b), pebble);
+	}
 	float crack = (1.0 - smoothstep(0.05, 0.75, rock.b)) * look.x;
 	col = mix(col, col * col * 0.6 + tint.rgb * 0.06, crack);
 	vec2 bump = (rock.rg - 0.5) * look.x;
@@ -75,11 +93,16 @@ void fragment() {
 	}
 
 	// Grama: em cima e escorrendo pela beirada, com uma faixa de terra escura logo abaixo.
-	float ragged = soft.r * 0.6 + soft.b * 0.25;
-	float grass = max(smoothstep(-0.16, -0.08, world.y) * smoothstep(0.7, 0.9, wn.y), smoothstep(-0.02, 0.0, world.y + 0.04 + 0.42 * ragged * ragged) * step(wn.y, 0.9));
-	float humus = smoothstep(-0.75, -0.3, world.y + (ragged - 0.4) * 0.5) * (1.0 - grass);
-	col = mix(col, col * vec3(0.5, 0.44, 0.42), humus);
-	col = mix(col, lawn(world.xz), grass);
+	float grass = 0.0;
+	if (world.y > -1.2) {
+		float ragged = soft.r * 0.6 + soft.b * 0.25;
+		grass = max(smoothstep(-0.16, -0.08, world.y) * smoothstep(0.7, 0.9, wn.y), smoothstep(-0.02, 0.0, world.y + 0.04 + 0.42 * ragged * ragged) * step(wn.y, 0.9));
+		float humus = smoothstep(-0.75, -0.3, world.y + (ragged - 0.4) * 0.5) * (1.0 - grass);
+		col = mix(col, col * vec3(0.5, 0.44, 0.42), humus);
+		if (grass > 0.0) {
+			col = mix(col, lawn(world.xz, dx.xz, dy.xz), grass);
+		}
+	}
 
 	NORMAL = n;
 	if (grass < 0.5) {

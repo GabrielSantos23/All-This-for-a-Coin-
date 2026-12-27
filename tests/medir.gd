@@ -8,6 +8,7 @@ func _initialize() -> void:
 	var t0 := Time.get_ticks_usec()
 	_t = Terrain.new()
 	print("gerar a grade: %.0f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	assert(hash(_t.density) == 1381960314 and hash(_t.kinds) == 1030437935, "o mundo mudou: os jogos salvos guardam só a diferença e abririam errados")
 	root.add_child(_t)
 	_run.call_deferred()
 
@@ -61,7 +62,7 @@ func _report(name: String, list: Array) -> void:
 
 ## Toda face deve apontar para o ar.
 func _check_mesh(block: Vector3i) -> void:
-	var r := Mesher.build(_t.density, _t.kinds, _t._palette, block, Terrain.NY)
+	var r := Mesher.build(_t.density, block, Terrain.NY)
 	var wrong := 0
 	for i in range(0, r.faces.size(), 3):
 		var a: Vector3 = r.faces[i]

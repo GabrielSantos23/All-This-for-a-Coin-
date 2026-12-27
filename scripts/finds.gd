@@ -23,6 +23,8 @@ var _coin := Node3D.new()
 var _coin_busy := false
 var _coin_at := -1            # passo em que a moeda está desenhada
 var _frame := 0
+var _shaken: Array[AABB] = [AABB(Vector3.ONE * -500.0, Vector3.ONE * 1000.0)]   # onde cavaram desde a última conferência; ao abrir, vale o mundo todo
+var _close: Array[Dictionary] = []   # as que estão perto do jogador
 
 
 func _ready() -> void:
@@ -50,10 +52,16 @@ func _ready() -> void:
 			if taken.has(id):
 				continue
 			var n := _model(kind, id)
+			if kind != "cogumelo":   # enterradas ou no escuro: de longe ninguém as vê
+				Models.shadeless(n)
+				for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):
+					g.visibility_range_end = 25.0
 			add_child(n)
 			n.position = at
 			n.rotation = turn
 			_items.append({"node": n, "kind": kind, "id": id})
+	terrain.changed.connect(func(at: Vector3, radius: float) -> void:
+		_shaken.append(AABB(at, Vector3.ZERO).grow(radius + 1.0)))
 	Models.put(_coin, "moeda", Vector3.ZERO)
 	add_child(_coin)
 	_place_coin()
@@ -106,10 +114,26 @@ func _place_coin() -> void:
 
 func _process(delta: float) -> void:
 	_frame += 1
-	for i in range(_items.size() - 1, -1, -1):
+	# Uma volta a cada 6 quadros, para não perguntar por centenas de coisas enterradas e paradas.
+	if _frame % 6 == 0:
+		var here := player.position
+		var moved := _shaken
+		_shaken = []
+		_close.clear()
+		for it in _items:
+			var p: Vector3 = it.node.position
+			var check := absf(p.y - here.y) < 5.0
+			for b in moved:
+				check = check or b.has_point(p)
+			if check:
+				_close.append(it)
+		_look_for_wonders()
+	for i in range(_close.size() - 1, -1, -1):
 		if (i + _frame) % 6 != 0:
 			continue
-		var it := _items[i]
+		var it := _close[i]
+		if not is_instance_valid(it.node):   # um amigo acabou de pegar
+			continue
 		var at: Vector3 = it.node.position
 		var under := Vector3(0, -0.3, 0) if it.kind == "cogumelo" else Vector3.ZERO
 		var open := terrain.sample(at + under) < 110.0
@@ -120,7 +144,7 @@ func _process(delta: float) -> void:
 			continue
 		# Enterrada: solta quando a terra em volta some. Cogumelo: quando some o chão dele.
 		if open or it.has("loose") or Game.owned.has("ima_tralha") and at.distance_to(player.position) < 3.0:
-			_items.remove_at(i)
+			_items.erase(it)
 			taken[it.id] = true
 			if Net.on:
 				Net.take.rpc(it.id)
@@ -142,7 +166,6 @@ func _process(delta: float) -> void:
 			Sfx.play("item", 0.5, 1.2)
 			var info: Dictionary = Balance.TRALHAS[f.kind]
 			player.said.emit("%s: mais %d litros no tanque" % [info.nome, info.litros] if info.has("litros") else "%s: vale %s" % [info.nome, Game.reais(Game.trinket_price(f.kind) * Game.mult("preco"))], 2.0)
-	_look_for_wonders()
 	# Exposta, ou tão perto que você passaria ao lado sem ver.
 	if _coin_at != Game.coin_step and not _coin_busy and not done:   # um amigo a espantou longe daqui
 		_place_coin()
@@ -232,7 +255,7 @@ func _look_for_wonders() -> void:
 			_wonders.erase(i)
 			_present(i, n)
 			return
-		if open and _frame % 10 == 0:
+		if open:
 			n.position.y = terrain.floor_below(n.position.x, n.position.z, n.position.y)
 
 

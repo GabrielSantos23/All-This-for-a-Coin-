@@ -5,6 +5,7 @@ extends Node3D
 const REACH := 16.6
 const SIDE := 4              # quadros por lado
 const PER_TILE := 1500       # tufos em cada um
+const CLOSE := 13.0          # m: daqui para lá, cada tufo tem três folhas largas em vez de sete finas
 const BARE := [Rect2(-1.2, -8.4, 2.4, 6.9), Rect2(-7.8, -11.0, 14.4, 1.9), Rect2(10.8, -6.2, 3.2, 3.2)]   # ponte, bancas e piscina; a faixa pintada fica aparada
 
 var terrain: Terrain
@@ -21,8 +22,10 @@ func _ready() -> void:
 	mat.render_priority = -110   # antes do contorno (-100), que passa por cima
 	mat.set_shader_parameter("brush", load("res://assets/textures/pincel.png"))
 	mat.set_shader_parameter("turf", _map)
-	var tuft := _tuft()
+	var tuft := _tuft(7, 0.013)
+	var plain := _tuft(3, 0.024)
 	tuft.surface_set_material(0, mat)
+	plain.surface_set_material(0, mat)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
 	var step := REACH * 2.0 / SIDE
@@ -42,23 +45,30 @@ func _ready() -> void:
 			mm.set_instance_transform(count, Transform3D(turn, at))
 			count += 1
 		mm.visible_instance_count = count
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.add_to_group("mato")
-		add_child(mi)
+		var rough := mm.duplicate() as MultiMesh
+		rough.mesh = plain
+		for far: bool in [false, true]:
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = rough if far else mm
+			if far:
+				mi.visibility_range_begin = CLOSE
+			else:
+				mi.visibility_range_end = CLOSE
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.add_to_group("mato")
+			add_child(mi)
 
 
-## Sete folhas finas, com a altura (0 a 1) em UV.y.
-func _tuft() -> ArrayMesh:
+## Folhas em roda, com a altura (0 a 1) em UV.y.
+func _tuft(blades: int, half: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
-	for i in 7:
-		var a := i * TAU / 7.0 + rng.randf_range(-0.4, 0.4)
+	for i in blades:
+		var a := i * TAU / blades + rng.randf_range(-0.4, 0.4)
 		var out := Vector3(cos(a), 0, sin(a))
-		var side := Vector3(-out.z, 0, out.x) * 0.013
+		var side := Vector3(-out.z, 0, out.x) * half
 		var foot := out * rng.randf_range(0.02, 0.13)
 		var high := rng.randf_range(0.09, 0.17)
 		var mid := foot + out * 0.02 + Vector3.UP * high * 0.55
@@ -66,6 +76,7 @@ func _tuft() -> ArrayMesh:
 			st.set_uv(Vector2(0, v[1]))
 			st.set_normal(Vector3.UP)
 			st.add_vertex(v[0])
+	st.index()   # as pontas divididas entre triângulos contam uma vez só
 	return st.commit()
 
 

@@ -4,12 +4,13 @@ render_mode diffuse_toon, specular_disabled, cull_disabled, depth_draw_always, s
 #include "res://shaders/lawn.gdshaderinc"
 
 uniform sampler2D turf : filter_linear, repeat_disable;   // onde o gramado de cima ainda não foi cavado
-varying vec3 root;
+varying flat vec3 tone;
 varying float tip;
 
 void vertex() {
-	root = MODEL_MATRIX[3].xyz;
+	vec3 root = MODEL_MATRIX[3].xyz;
 	tip = UV.y;
+	tone = lawn(root.xz, vec2(0.02), vec2(0.02));   // a mesma na folha toda
 	vec2 at = (root.xz + 8.0) / 16.0;
 	float keep = any(greaterThan(abs(root.xz), vec2(7.9))) ? 1.0 : step(0.8, texture(turf, (at * 32.0 + 0.5) / 33.0).r);
 	float gust = texture(brush, root.xz * 0.02 + TIME * vec2(0.035, 0.02)).r - 0.4;
@@ -21,7 +22,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = lawn(root.xz);
+	vec3 c = tone;
 	ALBEDO = mix(c * 0.8, c * 1.25 + vec3(0.03, 0.04, 0.0), tip);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 0.45;
