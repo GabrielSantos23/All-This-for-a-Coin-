@@ -4,7 +4,7 @@ extends Node
 
 signal changed
 
-const FILE := "BuracoSemFundo.exe"
+const FILE := "AllThisForACoin.exe"
 
 var api := "https://api.github.com/repos/GabrielSantos23/buraco-sem-fundo/releases/latest" if OS.has_feature("template") else ""   # no editor não há .exe para trocar
 var origin := "https://github.com/GabrielSantos23/buraco-sem-fundo/releases/download/"
@@ -54,7 +54,7 @@ func check() -> void:
 		if FileAccess.file_exists(exe + rest):
 			DirAccess.remove_absolute(exe + rest)
 	_http.timeout = 15.0
-	if _http.request(api, ["Accept: application/vnd.github+json", "User-Agent: BuracoSemFundo"]) != OK:
+	if _http.request(api, ["Accept: application/vnd.github+json", "User-Agent: AllThisForACoin"]) != OK:
 		return
 	var answer: Array = await _http.request_completed
 	if answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200:
@@ -88,7 +88,7 @@ func download() -> void:
 	_http.download_file = exe + ".novo"
 	_got = 0
 	_quiet = 0.0
-	if _http.request(_url, ["User-Agent: BuracoSemFundo"]) != OK:
+	if _http.request(_url, ["User-Agent: AllThisForACoin"]) != OK:
 		_fail("Não deu para começar o download.")
 		return
 	_turn("baixando")

@@ -8,7 +8,7 @@ signal said(text: String, seconds: float)
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
 const MOST := 5              # pessoas na sala
-const VERSION := 4
+const VERSION := 5
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05
@@ -164,7 +164,7 @@ func _open_router(port: int) -> void:
 	var u := UPNP.new()
 	var address := ""
 	if u.discover(2500, 2, "InternetGatewayDevice") == UPNP.UPNP_RESULT_SUCCESS and u.get_gateway() and u.get_gateway().is_valid_gateway():
-		if u.add_port_mapping(port, port, "Buraco Sem Fundo", "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS:
+		if u.add_port_mapping(port, port, "All This for a Coin", "UDP", 0) == UPNP.UPNP_RESULT_SUCCESS:
 			address = u.query_external_address()
 	_router_done.call_deferred(u, address)
 
@@ -595,6 +595,15 @@ func lift_send(cargo: Dictionary) -> void:
 func drill_ask(room: float) -> void:
 	if not guest and _known() and main.machines.drill and is_finite(room):
 		drill_give.rpc_id(_from(), main.machines.drill.pour(clampf(room, 0.0, 400000.0)))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func drill_do(what: String) -> void:
+	if guest or not _known() or main.machines.drill == null:
+		return
+	match what:
+		"encher": main.machines.drill.refuel()
+		"guardar": main.machines.stow()
 
 
 @rpc("authority", "call_remote", "reliable")

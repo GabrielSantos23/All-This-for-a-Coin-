@@ -10,6 +10,10 @@ const POSES := {
 		"bate": [Vector3(0.25, -0.33, -0.62), Vector3(0.05, 0.25, 0.05)], "tira": [Vector3(0.3, -0.3, -0.48), Vector3(0.55, 0.45, -0.45)]},
 	"picareta": {"pronta": [Vector3(0.16, -0.3, -0.52), Vector3(0.75, -0.3, -1.25)], "recuo": [Vector3(0.24, -0.13, -0.42), Vector3(1.75, -0.5, -0.8)],
 		"bate": [Vector3(0.13, -0.27, -0.64), Vector3(0.15, 0.1, -0.45)], "tira": [Vector3(0.14, -0.27, -0.57), Vector3(0.55, -0.05, -0.7)]},
+	"marreta": {"pronta": [Vector3(0.16, -0.3, -0.52), Vector3(0.75, -0.3, -1.25)], "recuo": [Vector3(0.24, -0.1, -0.4), Vector3(1.9, -0.5, -0.7)],
+		"bate": [Vector3(0.13, -0.27, -0.64), Vector3(0.1, 0.1, -0.45)], "tira": [Vector3(0.14, -0.27, -0.57), Vector3(0.5, -0.05, -0.7)]},
+	"macarico": {"pronta": [Vector3(0.3, -0.3, -0.42), Vector3(0.1, 0.24, 0.1)], "bate": [Vector3(0.27, -0.29, -0.48), Vector3(0.1, 0.16, 0.08)]},
+	"laser": {"pronta": [Vector3(0.3, -0.3, -0.42), Vector3(0.1, 0.2, 0.08)], "bate": [Vector3(0.27, -0.29, -0.46), Vector3(0.1, 0.1, 0.06)]},
 	"britadeira": {"pronta": [Vector3(0.3, -0.3, -0.42), Vector3(0.1, 0.3, 0.1)], "bate": [Vector3(0.27, -0.29, -0.5), Vector3(0.08, 0.28, 0.08)]},
 }
 const COTOVELOS := {"braco_d": Vector3(0.52, -0.66, -0.08), "braco_e": Vector3(-0.42, -0.55, -0.05)}
@@ -26,6 +30,7 @@ var color := Color("2f7fc4")
 var _arms := {}           # peça: cotovelo, no espaço da câmera
 var _grip := 0.0          # onde a mão direita segura quando parada
 var _shown := ""
+var _beam: Node3D        # chama ou raio: só aparece trabalhando
 var _elbows := {}         # "braco_e"/"braco_d": onde a manga termina, no mundo
 var _drop := 0.0          # 1 = abaixada, ao trocar de ferramenta
 
@@ -57,6 +62,7 @@ func show_tool(id: String) -> void:
 	Models.dye(model, color)
 	for g: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
 		g.layers = 1 if far else 2   # a luz própria das mãos só enxerga esta camada
+	_beam = model.find_child("feixe*", true, false)
 	_arms.clear()
 	_elbows.clear()
 	for n: String in COTOVELOS:
@@ -75,7 +81,7 @@ func pose(t: float, hit: float, walk: float, moving: float, delta: float) -> voi
 	var p: Dictionary = POSES[_shown]
 	var slide := 0.0
 	var now := Transform3D(Basis.from_euler(p.pronta[1]), p.pronta[0])
-	if t >= 0.0 and _shown == "britadeira":   # encosta e martela
+	if t >= 0.0 and Balance.FERRAMENTAS[_shown].has("continua"):   # encosta e martela
 		now = _mix(now, p.bate, 0.6 + 0.4 * sin(t * PI))
 		now.origin += now.basis.z * 0.018 * sin(t * PI * 2.0)
 	elif t >= 0.0:
@@ -86,6 +92,9 @@ func pose(t: float, hit: float, walk: float, moving: float, delta: float) -> voi
 		now = _mix(now, p.bate, fall)
 		now = _mix(now, p.tira, smoothstep(hit + 0.04, hit + 0.24, t))
 		now = _mix(now, p.pronta, smoothstep(0.72, 1.0, t))
+	if _beam:
+		_beam.visible = t >= 0.0
+		_beam.scale = Vector3(randf_range(0.8, 1.15), randf_range(0.8, 1.15), randf_range(0.9, 1.05))
 	now.origin += Vector3(cos(walk * PI) * 0.007, absf(sin(walk * PI)) * -0.01, 0) * moving + Vector3(sway.x, sway.y, 0) * 0.0006
 	now.origin.y -= _drop * 0.5
 	if far and _arms.size() == 2:   # na câmera a ferramenta fica de lado; no corpo, na frente do peito

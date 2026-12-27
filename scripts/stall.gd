@@ -94,7 +94,7 @@ func _press(id: String) -> void:
 	if Balance.USOS.has(id):
 		why = Game.buy_item(id)
 		if why == "":
-			_note.text = "Comprado. Aperte %d para usar" % (Balance.USOS.keys().find(id) + 5)
+			_note.text = "Comprado. Aperte %s para usar" % Balance.USOS[id].tecla
 	else:
 		why = Game.why_not(id)
 		if why == "":

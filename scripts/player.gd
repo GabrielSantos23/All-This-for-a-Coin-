@@ -24,6 +24,7 @@ var rumble := 0.0          # tremor contínuo do chão
 var machines: Machines
 var near: Node3D           # banca ao alcance de E
 var rescue := 0.0          # 0..1 enquanto segura R
+var packing := 0.0         # 0..1 enquanto segura X na escavadora
 var stunned := 0.0
 var knocked := 0.0         # s no chão depois de uma ferramentada de um amigo
 
@@ -104,6 +105,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		hands.sway += Vector2(-event.screen_relative.x, event.screen_relative.y)
 	elif event.is_action_pressed("use") and near and stunned <= 0.0 and knocked <= 0.0:
 		near.use()
+	elif event.is_action_pressed("refuel") and near is Drill:
+		near.refuel()
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var mine := Balance.FERRAMENTAS.keys().filter(func(id: String) -> bool: return id == "colher" or Game.owned.has(id))
+		_pick(mine[posmod(mine.find(Game.tool) + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), mine.size())])
 	elif event.is_action_pressed("light") and Game.owned.has("lanterna"):
 		light.visible = not light.visible
 		Sfx.play("clique", 0.5)
@@ -145,6 +151,7 @@ func _physics_process(delta: float) -> void:
 	_flame.emitting = flying
 	_jet_sound.stream_paused = not flying
 	_find_station()
+	_pack(delta)
 	_view(delta)
 
 
@@ -292,6 +299,19 @@ func _rescue(delta: float) -> void:
 		said.emit("De volta ao quintal. Parte da carga ficou pelo caminho", 4.0)
 
 
+## Segurar X guarda a escavadora.
+func _pack(delta: float) -> void:
+	if not (near is Drill and Input.is_action_pressed("stow") and _free()):
+		packing = 0.0
+		return
+	packing += delta / 0.8
+	if packing >= 1.0:
+		packing = 0.0
+		machines.stow()
+		Sfx.play("item", 0.5, 0.7)
+		said.emit("Escavadora guardada. Aperte B para montar em outro lugar", 4.0)
+
+
 func to_surface() -> void:
 	position = ladder.EXIT
 	velocity = Vector3.ZERO
@@ -336,9 +356,9 @@ func _strike(hit: Vector3, dir: Vector3, tool: Dictionary) -> void:
 	fx.hit(hit, -dir, Terrain.COLORS[kind], tool.raio - 0.4)
 	var wide: float = tool.raio * Game.mult("raio")
 	_shake = maxf(_shake, tool.tremor)
-	Sfx.play("pedra" if hard and tool.nivel == 1 else Game.tool, 0.5 if Game.tool != "britadeira" else 0.22, 1.0 + warm * 0.18)
+	Sfx.play("pedra" if hard and tool.nivel == 1 else Game.tool, 0.22 if tool.has("continua") else 0.5, 1.0 + warm * 0.18)
 	if RING.has(stuff):   # cada material responde do seu jeito
-		Sfx.play(RING[stuff], 0.3 if Game.tool != "britadeira" else 0.12)
+		Sfx.play(RING[stuff], 0.12 if tool.has("continua") else 0.3)
 	if Game.is_full():
 		_say_full()
 		return
@@ -358,7 +378,7 @@ func _strike(hit: Vector3, dir: Vector3, tool: Dictionary) -> void:
 		_shake = 1.0
 	gained.emit(Game.value_of(got, {}), lucky)
 	if Game.tool != "colher":
-		Sfx.play("terra", 0.3 if Game.tool != "britadeira" else 0.12)
+		Sfx.play("terra", 0.12 if tool.has("continua") else 0.3)
 	ladder.follow(hit)
 	if Game.is_full():
 		_say_full()

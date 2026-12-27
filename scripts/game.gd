@@ -183,10 +183,14 @@ func mult(stat: String) -> float:
 
 
 func capacity() -> float:
-	var best := Balance.MOCHILA
+	return best("mochila", Balance.MOCHILA)
+
+
+## O maior valor de `field` entre as melhorias compradas.
+func best(field: String, base: float) -> float:
 	for id: String in owned:
-		best = maxf(best, Balance.MELHORIAS[id].get("mochila", 0.0))
-	return best
+		base = maxf(base, Balance.MELHORIAS[id].get(field, 0.0))
+	return base
 
 
 func weight(what: Dictionary) -> float:
@@ -226,10 +230,7 @@ func trinket_price(kind: String) -> float:
 
 
 func tank() -> float:
-	var best: float = Balance.JATO.tanque
-	for id: String in owned:
-		best = maxf(best, Balance.MELHORIAS[id].get("tanque", 0.0))
-	return best
+	return best("tanque", Balance.JATO.tanque)
 
 
 func collect(got: Dictionary) -> void:

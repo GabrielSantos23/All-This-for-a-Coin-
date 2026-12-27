@@ -12,6 +12,7 @@ var _section := Section.new()
 var _dug := Ui.label("", 24, Ui.INK, 700)
 var _cards := {}
 var _columns: Array[Control] = []
+var _pages := {}           # página -> [botão, colunas]
 var _detail := HBoxContainer.new()
 var _focus := ""
 var _opened := 0
@@ -52,28 +53,37 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 32)
 	right.add_child(head)
 	var title := Ui.label("Melhorias", 40, Ui.INK, 800)
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(title)
+	var tabs := HBoxContainer.new()
+	tabs.size_flags_horizontal = SIZE_EXPAND_FILL
+	tabs.size_flags_vertical = SIZE_SHRINK_CENTER
+	head.add_child(tabs)
 	head.add_child(_money)
 	var close := Ui.button("Voltar ao buraco", close_shop)
 	close.size_flags_vertical = SIZE_SHRINK_CENTER
 	head.add_child(close)
 
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 24)
-	columns.size_flags_vertical = SIZE_EXPAND_FILL
-	right.add_child(columns)
-	for branch: String in Balance.RAMOS:
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 12)
-		col.add_child(Ui.label(Balance.RAMOS[branch], 26, Ui.INK, 800))
-		for id: String in Balance.MELHORIAS:
-			if Balance.MELHORIAS[id].ramo == branch and not Balance.MELHORIAS[id].has("requer"):
-				_add_node(col, id, 0)
-		col.draw.connect(_draw_links.bind(col, branch))
-		columns.add_child(col)
-		_columns.append(col)
+	for page_name: String in Balance.PAGINAS:
+		var tab := Ui.button(page_name, func() -> void:
+			_turn_to(page_name)
+			_refresh())
+		tabs.add_child(tab)
+		var columns := HBoxContainer.new()
+		columns.add_theme_constant_override("separation", 24)
+		columns.size_flags_vertical = SIZE_EXPAND_FILL
+		right.add_child(columns)
+		_pages[page_name] = [tab, columns]
+		for branch: String in Balance.PAGINAS[page_name]:
+			var col := VBoxContainer.new()
+			col.size_flags_horizontal = SIZE_EXPAND_FILL
+			col.add_theme_constant_override("separation", 12)
+			col.add_child(Ui.label(Balance.RAMOS[branch], 26, Ui.INK, 800))
+			for id: String in Balance.MELHORIAS:
+				if Balance.MELHORIAS[id].ramo == branch and _parent(id) == "":
+					_add_node(col, id, 0)
+			col.draw.connect(_draw_links.bind(col, branch))
+			columns.add_child(col)
+			_columns.append(col)
 
 	var foot := PanelContainer.new()
 	foot.custom_minimum_size.y = 120
@@ -93,8 +103,35 @@ func open_shop() -> void:
 	show()
 	_refresh()
 	var first := Game.next_offer()
-	(_cards[first if first != "" else "pa"] as Button).grab_focus()
+	if first == "":
+		first = "pa"
+	_turn_to(_page_of(first))
+	(_cards[first] as Button).grab_focus()
 	Game.halt(true)
+
+
+## A exigência dela, se está na mesma coluna; "" se vem de outra.
+func _parent(id: String) -> String:
+	var need: String = Balance.MELHORIAS[id].get("requer", "")
+	return need if need != "" and Balance.MELHORIAS[need].ramo == Balance.MELHORIAS[id].ramo else ""
+
+
+func _page_of(id: String) -> String:
+	for n: String in Balance.PAGINAS:
+		if Balance.MELHORIAS[id].ramo in Balance.PAGINAS[n]:
+			return n
+	return ""
+
+
+func _turn_to(page_name: String) -> void:
+	for n: String in _pages:
+		var tab: Button = _pages[n][0]
+		_pages[n][1].visible = n == page_name
+		if n == page_name:
+			Ui.primary(tab)
+		else:
+			for s: String in ["normal", "hover", "pressed"]:
+				tab.remove_theme_stylebox_override(s)
 
 
 func close_shop() -> void:
@@ -116,14 +153,14 @@ func _add_node(col: Control, id: String, depth: int) -> void:
 	col.add_child(holder)
 	_cards[id] = card
 	for other: String in Balance.MELHORIAS:
-		if Balance.MELHORIAS[other].get("requer", "") == id:
+		if _parent(other) == id:
 			_add_node(col, other, depth + 1)
 
 
 ## Liga cada melhoria à que ela exige.
 func _draw_links(col: Control, branch: String) -> void:
 	for id: String in _cards:
-		var need: String = Balance.MELHORIAS[id].get("requer", "")
+		var need := _parent(id)
 		if need == "" or Balance.MELHORIAS[id].ramo != branch:
 			continue
 		var origin := col.global_position

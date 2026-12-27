@@ -18,12 +18,15 @@ const JOGADOR := {
 }
 
 ## "forca" é o quanto cada golpe desgasta em material de dureza 1 (1 = arranca tudo no centro).
-## "impacto" é a fração do golpe em que a ferramenta acerta o chão. "nivel" diz o que ela consegue cavar.
+## "impacto" é a fração do golpe em que a ferramenta acerta o chão. "nivel" diz o que ela consegue cavar. "continua": encosta e fica.
 const FERRAMENTAS := {
 	"colher": {"nome": "colher", "nivel": 1, "alcance": 3.0, "raio": 0.62, "forca": 0.08, "golpe": 0.34, "impacto": 0.45, "tremor": 0.15},
 	"pa": {"nome": "pá", "nivel": 1, "alcance": 3.5, "raio": 0.95, "forca": 0.2, "golpe": 0.62, "impacto": 0.5, "tremor": 0.55},
-	"picareta": {"nome": "picareta", "nivel": 2, "alcance": 3.6, "raio": 1.15, "forca": 1.3, "golpe": 0.7, "impacto": 0.5, "tremor": 0.8},
-	"britadeira": {"nome": "britadeira", "nivel": 3, "alcance": 3.6, "raio": 1.3, "forca": 0.28, "golpe": 0.13, "impacto": 0.3, "tremor": 0.45},
+	"picareta": {"nome": "picareta", "nivel": 2, "alcance": 3.6, "raio": 1.05, "forca": 1.0, "golpe": 0.7, "impacto": 0.5, "tremor": 0.8},
+	"marreta": {"nome": "marreta", "nivel": 2, "alcance": 3.6, "raio": 1.4, "forca": 1.9, "golpe": 0.95, "impacto": 0.5, "tremor": 1.0},
+	"britadeira": {"nome": "britadeira", "nivel": 3, "alcance": 3.6, "raio": 1.25, "forca": 0.3, "golpe": 0.13, "impacto": 0.3, "tremor": 0.45, "continua": true},
+	"macarico": {"nome": "maçarico", "nivel": 4, "alcance": 4.0, "raio": 1.35, "forca": 0.42, "golpe": 0.12, "impacto": 0.3, "tremor": 0.2, "continua": true},
+	"laser": {"nome": "laser", "nivel": 5, "alcance": 5.0, "raio": 1.45, "forca": 0.7, "golpe": 0.1, "impacto": 0.3, "tremor": 0.25, "continua": true},
 }
 
 const CAMADAS := [
@@ -39,19 +42,19 @@ const CAMADAS := [
 const MATERIAIS := {
 	"terra": {"dureza": 1.0, "peso": 1000.0, "preco": 0.12, "nivel": 1},
 	"argila": {"dureza": 1.5, "peso": 1200.0, "preco": 0.2, "nivel": 1},
-	"pedra": {"dureza": 6.0, "peso": 1600.0, "preco": 0.12, "nivel": 2},
-	"carvão": {"dureza": 5.0, "peso": 1300.0, "preco": 0.4, "nivel": 2},
-	"cobre": {"dureza": 7.0, "peso": 2200.0, "preco": 0.7, "nivel": 2},
-	"rocha": {"dureza": 8.0, "peso": 1800.0, "preco": 0.16, "nivel": 3},
-	"ferro": {"dureza": 9.0, "peso": 2600.0, "preco": 0.6, "nivel": 3},
-	"cristal": {"dureza": 6.0, "peso": 1500.0, "preco": 1.6, "nivel": 3},
-	"calcário": {"dureza": 9.0, "peso": 1800.0, "preco": 0.6, "nivel": 3},
-	"ladrilho": {"dureza": 9.0, "peso": 1800.0, "preco": 1.0, "nivel": 3},
-	"ouro": {"dureza": 8.0, "peso": 4000.0, "preco": 5.0, "nivel": 3},
-	"gelo": {"dureza": 5.0, "peso": 900.0, "preco": 0.35, "nivel": 3},
-	"safira": {"dureza": 7.0, "peso": 2400.0, "preco": 2.6, "nivel": 3},
-	"musgo": {"dureza": 4.0, "peso": 1100.0, "preco": 0.45, "nivel": 3},
-	"âmbar": {"dureza": 6.0, "peso": 1600.0, "preco": 4.2, "nivel": 3},
+	"pedra": {"dureza": 6.0, "peso": 1600.0, "preco": 0.15, "nivel": 2},
+	"carvão": {"dureza": 5.0, "peso": 1300.0, "preco": 0.5, "nivel": 2},
+	"cobre": {"dureza": 7.0, "peso": 2200.0, "preco": 0.85, "nivel": 2},
+	"rocha": {"dureza": 12.0, "peso": 1800.0, "preco": 0.24, "nivel": 3},
+	"ferro": {"dureza": 13.0, "peso": 2600.0, "preco": 0.9, "nivel": 3},
+	"cristal": {"dureza": 10.0, "peso": 1500.0, "preco": 2.2, "nivel": 3},
+	"calcário": {"dureza": 48.0, "peso": 1800.0, "preco": 0.7, "nivel": 5},
+	"ladrilho": {"dureza": 48.0, "peso": 1800.0, "preco": 1.1, "nivel": 5},
+	"ouro": {"dureza": 45.0, "peso": 4000.0, "preco": 5.0, "nivel": 5},
+	"gelo": {"dureza": 26.0, "peso": 900.0, "preco": 0.45, "nivel": 4},
+	"safira": {"dureza": 28.0, "peso": 2400.0, "preco": 2.8, "nivel": 4},
+	"musgo": {"dureza": 32.0, "peso": 1100.0, "preco": 0.6, "nivel": 4},
+	"âmbar": {"dureza": 34.0, "peso": 1600.0, "preco": 4.4, "nivel": 4},
 }
 
 ## Tralhas enterradas: preço de cada uma, quantas existem e entre quais profundidades.
@@ -70,18 +73,20 @@ const TRALHAS := {
 
 const MOCHILA := 1500.0        # kg no começo
 
-## Broca automática: quanto cava e quanto guarda até alguém buscar.
-const BROCA := {"kg_por_s": 1100.0, "deposito": 60000.0}
+## Escavadora: kg por segundo, kg que guarda até alguém buscar, nível do que ela fura, litros do tanque e litros por segundo de trabalho.
+## Sem gasolina ela não para: vai no pedal, com `pedal` da velocidade.
+const BROCA := {"kg_por_s": 90.0, "deposito": 6000.0, "nivel": 2, "tanque": 20.0, "gasta": 0.04, "pedal": 0.3}
+const CABINE := 12000.0      # kg que o elevador sobe por viagem; o resto espera embaixo
 
 ## Montar ou mudar uma máquina de lugar custa isto, toda vez. A esteira acompanha o elevador de graça.
-const OBRA := {"elevador": 1500.0, "esteira": 3500.0, "broca": 18000.0}
+const OBRA := {"elevador": 1500.0, "esteira": 3500.0, "broca": 2500.0}
 const FRETE := 0.3           # parte que o elevador cobra da carga enquanto não há esteira
 
 ## Loja da banca: o que se usa e acaba. Cada pessoa carrega até `leva` de cada.
 const USOS := {
-	"dinamite": {"nome": "Dinamite", "efeito": "Abre um rombo em qualquer material, até no que a sua ferramenta não quebra", "custo": 600, "leva": 5, "raio": 2.3},
-	"energetico": {"nome": "Energético", "efeito": "Fúria por 25 segundos: cavar rende o dobro", "custo": 350, "leva": 5},
-	"rojao": {"nome": "Rojão", "efeito": "Confete no céu. Não serve para nada, e é lindo", "custo": 80, "leva": 9},
+	"dinamite": {"nome": "Dinamite", "tecla": "8", "efeito": "Abre um rombo em qualquer material, até no que a sua ferramenta não quebra", "custo": 600, "leva": 5, "raio": 2.3},
+	"energetico": {"nome": "Energético", "tecla": "9", "efeito": "Fúria por 25 segundos: cavar rende o dobro", "custo": 350, "leva": 5},
+	"rojao": {"nome": "Rojão", "tecla": "0", "efeito": "Confete no céu. Não serve para nada, e é lindo", "custo": 80, "leva": 9},
 }
 
 ## Mochila a jato: litros no tanque, litros por segundo, m/s para cima e R$ por litro na bomba.
@@ -101,49 +106,69 @@ static func record_value(depth: float) -> float:
 	return snappedf(0.12 * pow(depth, 2.4), 10.0) + 20.0
 
 
-const RAMOS := {"escavacao": "Escavação", "carga": "Carga", "automacao": "Automação", "exploracao": "Exploração", "voo": "Voo e sorte"}   # o ramo "loja" fica na banca
+const RAMOS := {"ferramentas": "Ferramentas", "golpe": "Golpe", "carga": "Carga", "exploracao": "Exploração", "voo": "Voo e sorte",
+	"elevador": "Elevador", "esteira": "Esteira", "broca": "Escavadora", "apoio": "Tanque e caçamba"}   # o ramo "loja" fica na banca
+const PAGINAS := {"Você": ["ferramentas", "golpe", "carga", "exploracao", "voo"], "Máquinas": ["elevador", "esteira", "broca", "apoio"]}
 
-## Árvore de melhorias. "efeitos" multiplicam atributos; "mochila" é a capacidade em kg.
+## Árvore de melhorias. "efeitos" multiplicam atributos; "mochila", "tanque", "ponta" e "cabine" valem pelo maior que você tem.
 const MELHORIAS := {
-	"pa": {"ramo": "escavacao", "nome": "Pá", "efeito": "Tira sete vezes mais terra por golpe que a colher", "custo": 120},
-	"fio": {"ramo": "escavacao", "nome": "Fio afiado", "efeito": "Cada golpe tira 50% a mais", "custo": 800, "requer": "pa", "efeitos": {"forca": 1.5}},
-	"picareta": {"ramo": "escavacao", "nome": "Picareta", "efeito": "Quebra pedra, carvão e cobre", "custo": 2000, "requer": "pa"},
-	"cabo": {"ramo": "escavacao", "nome": "Cabo reforçado", "efeito": "Golpes 30% mais rápidos", "custo": 4400, "requer": "picareta", "efeitos": {"ritmo": 1.3}},
-	"britadeira": {"ramo": "escavacao", "nome": "Britadeira", "efeito": "Tritura rocha sem parar, até no fundo de tudo", "custo": 16000, "requer": "picareta"},
-	"diamante": {"ramo": "escavacao", "nome": "Ponta de diamante", "efeito": "Cada golpe tira 60% a mais", "custo": 130000, "requer": "britadeira", "efeitos": {"forca": 1.6}},
-	"turbo": {"ramo": "escavacao", "nome": "Britadeira turbo", "efeito": "Golpes 50% mais rápidos. Os vizinhos que lutem", "custo": 600000, "requer": "diamante", "efeitos": {"ritmo": 1.5}},
-	"largo": {"ramo": "escavacao", "nome": "Ponta de trator", "efeito": "Cada golpe abre um rombo 20% mais largo", "custo": 80000, "requer": "britadeira", "efeitos": {"raio": 1.2}},
+	"pa": {"ramo": "ferramentas", "nome": "Pá", "efeito": "Tira sete vezes mais terra por golpe que a colher", "custo": 120},
+	"picareta": {"ramo": "ferramentas", "nome": "Picareta", "efeito": "Quebra pedra, carvão e cobre", "custo": 2600, "requer": "pa"},
+	"marreta": {"ramo": "ferramentas", "nome": "Marreta", "efeito": "Lenta e pesada: cada golpe abre um rombo bem maior na pedra", "custo": 9500, "requer": "picareta"},
+	"britadeira": {"ramo": "ferramentas", "nome": "Britadeira", "efeito": "Tritura a rocha das cavernas sem parar", "custo": 26000, "requer": "picareta"},
+	"macarico": {"ramo": "ferramentas", "nome": "Maçarico", "efeito": "Derrete a geleira e queima o musgo da selva", "custo": 58000, "requer": "britadeira"},
+	"laser": {"ramo": "ferramentas", "nome": "Laser", "efeito": "Corta tudo, até a cidade perdida. Não olhe para a ponta", "custo": 165000, "requer": "macarico"},
+	"fio": {"ramo": "golpe", "nome": "Fio afiado", "efeito": "Cada golpe tira 50% a mais", "custo": 900, "requer": "pa", "efeitos": {"forca": 1.5}},
+	"cabo": {"ramo": "golpe", "nome": "Cabo reforçado", "efeito": "Golpes 30% mais rápidos", "custo": 7000, "requer": "fio", "efeitos": {"ritmo": 1.3}},
+	"largo": {"ramo": "golpe", "nome": "Ponta de trator", "efeito": "Cada golpe abre um rombo 20% mais largo", "custo": 150000, "requer": "cabo", "efeitos": {"raio": 1.2}},
+	"diamante": {"ramo": "golpe", "nome": "Ponta de diamante", "efeito": "Cada golpe tira 60% a mais", "custo": 640000, "requer": "largo", "efeitos": {"forca": 1.6}},
+	"turbo": {"ramo": "golpe", "nome": "Punho turbo", "efeito": "Golpes 50% mais rápidos. Os vizinhos que lutem", "custo": 2080000, "requer": "diamante", "efeitos": {"ritmo": 1.5}},
 	"mochila": {"ramo": "carga", "nome": "Mochila maior", "efeito": "Carrega 5 toneladas por viagem", "custo": 280, "mochila": 5000.0},
-	"mochila2": {"ramo": "carga", "nome": "Mochila enorme", "efeito": "Carrega 14 toneladas por viagem", "custo": 1300, "requer": "mochila", "mochila": 14000.0},
-	"labia": {"ramo": "carga", "nome": "Boa lábia", "efeito": "Tudo vale 25% a mais na venda", "custo": 2700, "requer": "mochila2", "efeitos": {"preco": 1.25}},
-	"mochila3": {"ramo": "carga", "nome": "Mochila absurda", "efeito": "Carrega 45 toneladas por viagem", "custo": 6000, "requer": "mochila2", "mochila": 45000.0},
-	"mochila4": {"ramo": "carga", "nome": "Mochila ilegal", "efeito": "Carrega 130 toneladas por viagem", "custo": 52000, "requer": "mochila3", "mochila": 130000.0},
-	"mochila5": {"ramo": "carga", "nome": "Mochila infinita", "efeito": "Carrega 350 toneladas. É quase infinito", "custo": 360000, "requer": "mochila4", "mochila": 350000.0},
-	"fama": {"ramo": "carga", "nome": "Fama no bairro", "efeito": "Tudo vale 40% a mais na venda", "custo": 700000, "requer": "labia", "efeitos": {"preco": 1.4}},
-	"elevador": {"ramo": "automacao", "nome": "Elevador de carga", "efeito": "Aperte E perto dele e a terra sobe sozinha. Montar com B custa R$ 1.500", "custo": 3600},
-	"esteira": {"ramo": "automacao", "nome": "Esteira", "efeito": "Leva do elevador à venda, sem os 30% de frete. Montar custa R$ 3.500", "custo": 8500, "requer": "elevador"},
-	"broca": {"ramo": "automacao", "nome": "Broca automática", "efeito": "Cava sozinha enquanto você olha. Montar com B custa R$ 18.000", "custo": 52000, "requer": "esteira"},
-	"broca2": {"ramo": "automacao", "nome": "Broca nervosa", "efeito": "A broca cava três vezes mais rápido", "custo": 190000, "requer": "broca", "efeitos": {"broca": 3.0}},
-	"motor": {"ramo": "automacao", "nome": "Motor de avião", "efeito": "O elevador anda duas vezes mais rápido", "custo": 40000, "requer": "elevador", "efeitos": {"elevador": 2.0}},
-	"rolete": {"ramo": "automacao", "nome": "Rolete de patins", "efeito": "A esteira corre três vezes mais rápido", "custo": 23000, "requer": "esteira", "efeitos": {"esteira": 3.0}},
-	"deposito": {"ramo": "automacao", "nome": "Caçamba extra", "efeito": "A broca guarda 180 toneladas em vez de 60", "custo": 100000, "requer": "broca", "efeitos": {"deposito": 3.0}},
-	"broca3": {"ramo": "automacao", "nome": "Broca furiosa", "efeito": "A broca cava mais duas vezes mais rápido", "custo": 480000, "requer": "broca2", "efeitos": {"broca": 2.0}},
+	"mochila2": {"ramo": "carga", "nome": "Mochila enorme", "efeito": "Carrega 14 toneladas por viagem", "custo": 1500, "requer": "mochila", "mochila": 14000.0},
+	"labia": {"ramo": "carga", "nome": "Boa lábia", "efeito": "Tudo vale 25% a mais na venda", "custo": 5500, "requer": "mochila2", "efeitos": {"preco": 1.25}},
+	"mochila3": {"ramo": "carga", "nome": "Mochila absurda", "efeito": "Carrega 45 toneladas por viagem", "custo": 16000, "requer": "mochila2", "mochila": 45000.0},
+	"mochila4": {"ramo": "carga", "nome": "Mochila ilegal", "efeito": "Carrega 130 toneladas por viagem", "custo": 195000, "requer": "mochila3", "mochila": 130000.0},
+	"mochila5": {"ramo": "carga", "nome": "Mochila infinita", "efeito": "Carrega 350 toneladas. É quase infinito", "custo": 1200000, "requer": "mochila4", "mochila": 350000.0},
+	"fama": {"ramo": "carga", "nome": "Fama no bairro", "efeito": "Tudo vale 40% a mais na venda", "custo": 1760000, "requer": "labia", "efeitos": {"preco": 1.4}},
+	"elevador": {"ramo": "elevador", "nome": "Elevador de carga", "efeito": "Aperte E perto dele e a terra sobe sozinha, 12 toneladas por viagem. Montar com B custa R$ 1.500", "custo": 4500},
+	"motor": {"ramo": "elevador", "nome": "Motor de avião", "efeito": "O elevador anda duas vezes mais rápido", "custo": 30000, "requer": "elevador", "efeitos": {"elevador": 2.0}},
+	"motor2": {"ramo": "elevador", "nome": "Motor de foguete", "efeito": "O elevador anda mais duas vezes mais rápido", "custo": 480000, "requer": "motor", "efeitos": {"elevador": 2.0}},
+	"cabine": {"ramo": "elevador", "nome": "Cabine reforçada", "efeito": "Sobe 40 toneladas por viagem, em vez de 12", "custo": 20000, "requer": "elevador", "cabine": 40000.0},
+	"cabine2": {"ramo": "elevador", "nome": "Cabine de navio", "efeito": "Sobe 130 toneladas por viagem", "custo": 220000, "requer": "cabine", "cabine": 130000.0},
+	"cabine3": {"ramo": "elevador", "nome": "Cabine sem limite", "efeito": "Sobe 500 toneladas por viagem. O cabo prefere não comentar", "custo": 895000, "requer": "cabine2", "cabine": 500000.0},
+	"arremesso": {"ramo": "elevador", "nome": "Braço de goleiro", "efeito": "Manda a carga a até 12 m do elevador, em vez de 6", "custo": 13000, "requer": "elevador", "efeitos": {"alcance": 2.0}},
+	"esteira": {"ramo": "esteira", "nome": "Esteira", "efeito": "Leva do elevador à venda, sem os 30% de frete. Montar com B custa R$ 3.500", "custo": 11000, "requer": "elevador"},
+	"rolete": {"ramo": "esteira", "nome": "Rolete de patins", "efeito": "A esteira corre três vezes mais rápido", "custo": 18000, "requer": "esteira", "efeitos": {"esteira": 3.0}},
+	"peneira": {"ramo": "esteira", "nome": "Peneira", "efeito": "O que passa pela esteira vale 15% a mais", "custo": 46000, "requer": "esteira", "efeitos": {"preco_esteira": 1.15}},
+	"lavadora": {"ramo": "esteira", "nome": "Lava-terra", "efeito": "Terra limpinha: a esteira rende mais 20%", "custo": 510000, "requer": "peneira", "efeitos": {"preco_esteira": 1.2}},
+	"polidora": {"ramo": "esteira", "nome": "Embalagem de presente", "efeito": "Com laço e tudo: a esteira rende mais 25%", "custo": 1520000, "requer": "lavadora", "efeitos": {"preco_esteira": 1.25}},
+	"broca": {"ramo": "broca", "nome": "Escavadora", "efeito": "Cava sozinha, bem devagar e só até a pedra. Usa gasolina. Montar com B custa R$ 2.500", "custo": 12000, "requer": "picareta"},
+	"broca2": {"ramo": "broca", "nome": "Motor de moto", "efeito": "A escavadora cava três vezes mais rápido", "custo": 32000, "requer": "broca", "efeitos": {"broca": 3.0}},
+	"broca3": {"ramo": "broca", "nome": "Motor de trator", "efeito": "Cava mais três vezes mais rápido", "custo": 280000, "requer": "broca2", "efeitos": {"broca": 3.0}},
+	"broca4": {"ramo": "broca", "nome": "Motor de navio", "efeito": "Cava mais três vezes mais rápido. A rua inteira treme", "custo": 1040000, "requer": "broca3", "efeitos": {"broca": 3.0}},
+	"ponta": {"ramo": "broca", "nome": "Ponta de aço", "efeito": "A escavadora fura a rocha das cavernas", "custo": 90000, "requer": "broca", "ponta": 3},
+	"ponta2": {"ramo": "broca", "nome": "Ponta de tungstênio", "efeito": "A escavadora fura a geleira e a selva", "custo": 560000, "requer": "ponta", "ponta": 4},
+	"ponta3": {"ramo": "broca", "nome": "Ponta de meteorito", "efeito": "A escavadora fura até a cidade perdida", "custo": 1360000, "requer": "ponta2", "ponta": 5},
+	"deposito": {"ramo": "apoio", "nome": "Caçamba extra", "efeito": "A escavadora guarda 30 toneladas em vez de 6", "custo": 22000, "requer": "broca", "efeitos": {"deposito": 5.0}},
+	"deposito2": {"ramo": "apoio", "nome": "Caçamba de mina", "efeito": "A escavadora guarda 180 toneladas", "custo": 415000, "requer": "deposito", "efeitos": {"deposito": 6.0}},
+	"reserva": {"ramo": "apoio", "nome": "Tanque reserva", "efeito": "Um tanque cheio dura 25 minutos em vez de 8", "custo": 20000, "requer": "broca", "efeitos": {"tanque_broca": 3.0}},
+	"mangueira": {"ramo": "apoio", "nome": "Mangueira comprida", "efeito": "A escavadora se abastece sozinha e só manda a conta", "custo": 130000, "requer": "reserva"},
 	"lanterna": {"ramo": "exploracao", "nome": "Lanterna", "efeito": "Ilumina o escuro. Liga e desliga com F", "custo": 480},
-	"luvas": {"ramo": "exploracao", "nome": "Luvas de corda", "efeito": "Sobe e desce a escada duas vezes mais rápido", "custo": 1700, "requer": "lanterna", "efeitos": {"escada": 2.0}},
-	"botas": {"ramo": "exploracao", "nome": "Botas com mola", "efeito": "Anda 25% mais rápido e pula mais alto", "custo": 3200, "requer": "luvas", "efeitos": {"anda": 1.25, "pulo": 1.25}},
-	"farol": {"ramo": "exploracao", "nome": "Farol de caminhão", "efeito": "A lanterna ilumina o dobro da distância", "custo": 10000, "requer": "lanterna", "efeitos": {"luz": 2.0}},
-	"faro": {"ramo": "exploracao", "nome": "Faro para tralha", "efeito": "Tralhas valem o dobro", "custo": 21000, "requer": "farol", "efeitos": {"tralha": 2.0}},
-	"corda": {"ramo": "exploracao", "nome": "Corda de segurança", "efeito": "Voltar com R perde só 10% da carga", "custo": 7000, "requer": "luvas", "efeitos": {"resgate": 0.34}},
-	"joelheira": {"ramo": "exploracao", "nome": "Joelheira de skate", "efeito": "Queda não deixa tonto nem espalha a carga", "custo": 5200, "requer": "botas", "efeitos": {"queda": 0.0}},
-	"ima_tralha": {"ramo": "exploracao", "nome": "Ímã de geladeira", "efeito": "Puxa tralhas a 3 m, mesmo enterradas", "custo": 34000, "requer": "faro"},
-	"jato": {"ramo": "voo", "nome": "Mochila a jato", "efeito": "Voe segurando Espaço no ar. Já vem com o tanque cheio", "custo": 27000},
-	"tanque": {"ramo": "voo", "nome": "Tanque de caminhão", "efeito": "Leva 25 litros em vez de 10", "custo": 95000, "requer": "jato", "tanque": 25.0},
-	"turbina": {"ramo": "voo", "nome": "Turbina de avião", "efeito": "Sobe 60% mais rápido com a mesma gasolina", "custo": 280000, "requer": "tanque", "efeitos": {"jato": 1.6}},
-	"trevo": {"ramo": "voo", "nome": "Trevo de plástico", "efeito": "O dobro de golpes de sorte", "custo": 18000, "efeitos": {"sorte": 2.0}},
-	"ima": {"ramo": "voo", "nome": "Faro para baú", "efeito": "Avisa de baús a 12 m, em vez de 6", "custo": 60000, "requer": "trevo", "efeitos": {"bau": 2.0}},
-	"pe_cabra": {"ramo": "voo", "nome": "Pé de cabra", "efeito": "Baús pagam 50% a mais", "custo": 85000, "requer": "ima", "efeitos": {"premio": 1.5}},
-	"ferradura": {"ramo": "voo", "nome": "Ferradura usada", "efeito": "Mais 50% de golpes de sorte", "custo": 150000, "requer": "trevo", "efeitos": {"sorte": 1.5}},
-	"mistura": {"ramo": "voo", "nome": "Gasolina batizada", "efeito": "O jato gasta 35% menos", "custo": 45000, "requer": "jato", "efeitos": {"gasta": 0.65}},
+	"luvas": {"ramo": "exploracao", "nome": "Luvas de corda", "efeito": "Sobe e desce a escada duas vezes mais rápido", "custo": 2000, "requer": "lanterna", "efeitos": {"escada": 2.0}},
+	"botas": {"ramo": "exploracao", "nome": "Botas com mola", "efeito": "Anda 25% mais rápido e pula mais alto", "custo": 5000, "requer": "luvas", "efeitos": {"anda": 1.25, "pulo": 1.25}},
+	"farol": {"ramo": "exploracao", "nome": "Farol de caminhão", "efeito": "A lanterna ilumina o dobro da distância", "custo": 15000, "requer": "lanterna", "efeitos": {"luz": 2.0}},
+	"faro": {"ramo": "exploracao", "nome": "Faro para tralha", "efeito": "Tralhas valem o dobro", "custo": 36000, "requer": "farol", "efeitos": {"tralha": 2.0}},
+	"corda": {"ramo": "exploracao", "nome": "Corda de segurança", "efeito": "Voltar com R perde só 10% da carga", "custo": 9000, "requer": "luvas", "efeitos": {"resgate": 0.34}},
+	"joelheira": {"ramo": "exploracao", "nome": "Joelheira de skate", "efeito": "Queda não deixa tonto nem espalha a carga", "custo": 8000, "requer": "botas", "efeitos": {"queda": 0.0}},
+	"ima_tralha": {"ramo": "exploracao", "nome": "Ímã de geladeira", "efeito": "Puxa tralhas a 3 m, mesmo enterradas", "custo": 105000, "requer": "faro"},
+	"jato": {"ramo": "voo", "nome": "Mochila a jato", "efeito": "Voe segurando Espaço no ar. Já vem com o tanque cheio", "custo": 42000},
+	"tanque": {"ramo": "voo", "nome": "Tanque de caminhão", "efeito": "Leva 25 litros em vez de 10", "custo": 300000, "requer": "jato", "tanque": 25.0},
+	"turbina": {"ramo": "voo", "nome": "Turbina de avião", "efeito": "Sobe 60% mais rápido com a mesma gasolina", "custo": 770000, "requer": "tanque", "efeitos": {"jato": 1.6}},
+	"trevo": {"ramo": "voo", "nome": "Trevo de plástico", "efeito": "O dobro de golpes de sorte", "custo": 28000, "efeitos": {"sorte": 2.0}},
+	"ima": {"ramo": "voo", "nome": "Faro para baú", "efeito": "Avisa de baús a 12 m, em vez de 6", "custo": 175000, "requer": "trevo", "efeitos": {"bau": 2.0}},
+	"pe_cabra": {"ramo": "voo", "nome": "Pé de cabra", "efeito": "Baús pagam 50% a mais", "custo": 250000, "requer": "ima", "efeitos": {"premio": 1.5}},
+	"ferradura": {"ramo": "voo", "nome": "Ferradura usada", "efeito": "Mais 50% de golpes de sorte", "custo": 450000, "requer": "trevo", "efeitos": {"sorte": 1.5}},
+	"mistura": {"ramo": "voo", "nome": "Gasolina batizada", "efeito": "O jato gasta 35% menos", "custo": 115000, "requer": "jato", "efeitos": {"gasta": 0.65}},
 	"flamingo": {"ramo": "loja", "nome": "Trio de flamingos", "efeito": "De plástico. Vigiam o gramado", "custo": 300},
 	"caramelo": {"ramo": "loja", "nome": "Cachorro caramelo", "efeito": "Apareceu e ficou. O preço é a ração", "custo": 1200},
 	"luzes": {"ramo": "loja", "nome": "Varal de luzes", "efeito": "Festa junina o ano inteiro", "custo": 3500},

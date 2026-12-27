@@ -121,8 +121,7 @@ func _physics_process(delta: float) -> void:
 		elif at_top() and bottom < -1.5:
 			target = -1   # volta sozinho para buscar mais
 		elif not waiting.is_empty() and at_bottom():
-			cargo = waiting
-			waiting = {}
+			_fill()
 			target = 1
 			_wait = 0.35
 	_motor.stream_paused = target == 0 or _wait > 0.0
@@ -130,6 +129,18 @@ func _physics_process(delta: float) -> void:
 	_heap.visible = not waiting.is_empty() and not at_bottom()
 	_heap.position = Vector3(column.x, bottom, column.y)
 	_move_cabin()
+
+
+## Enche a cabine até o limite. O que não coube vai na próxima, sozinho.
+func _fill() -> void:
+	var part := minf(Game.best("cabine", Balance.CABINE) / maxf(Game.weight(waiting.mochila), 0.01), 1.0)
+	cargo = {"mochila": {}, "tralhas": waiting.tralhas}
+	for k: String in waiting.mochila:
+		cargo.mochila[k] = waiting.mochila[k] * part
+		waiting.mochila[k] -= cargo.mochila[k]
+	waiting.tralhas = {}
+	if part >= 1.0:
+		waiting = {}
 
 
 func _travel(delta: float) -> void:
@@ -181,12 +192,12 @@ func center(p: Vector3) -> Vector3:
 
 
 func in_reach(p: Vector3) -> bool:
-	return p.y < -1.0 and bottom < -1.5 and _across(p) < REACH and Game.load_value() > 0.0
+	return p.y < -1.0 and bottom < -1.5 and _across(p) < REACH * Game.mult("alcance") and Game.load_value() > 0.0
 
 
 func prompt() -> Array:
 	var v := Game.load_value()
-	return ["Mandar a carga por %s" % Game.reais(v) if has_belt else "Mandar a carga por %s, com 30%% de frete" % Game.reais(v * (1.0 - Balance.FRETE)), true]
+	return ["Mandar a carga por %s" % Game.reais(v * Game.mult("preco_esteira")) if has_belt else "Mandar a carga por %s, com 30%% de frete" % Game.reais(v * (1.0 - Balance.FRETE)), true]
 
 
 func use() -> void:

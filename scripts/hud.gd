@@ -425,7 +425,7 @@ func _process(delta: float) -> void:
 		var m := player.machines
 		state = ["Clique", "Montar %s por %s. B troca ou cancela" % [(Balance.MELHORIAS[m.building].nome as String).to_lower(), Game.reais(Balance.OBRA[m.building])], true] if m.hint == "" else ["B", m.hint, false]
 	elif player.near:
-		state = ["E"] + player.near.prompt()
+		state = ["E"] + player.near.prompt() + (player.near.extras() if player.near is Drill else [])
 	elif player.can_fly() and Game.is_full() and under > 1.0 and not player.flying:
 		state = ["Espaço", "Segure no ar para voar até a venda", true]
 	elif player.ladder.touches(player.position) and (Game.is_full() or player._climbing):
@@ -442,6 +442,9 @@ func _process(delta: float) -> void:
 	if state[2]:
 		_prompt_row.add_child(Ui.key(state[0]))
 	_prompt_row.add_child(Ui.label(state[1], 24, Ui.INK if state[2] else Ui.SOFT, 700))
+	for more: Array in state.slice(3):
+		_prompt_row.add_child(Ui.key(more[0]))
+		_prompt_row.add_child(Ui.label(more[1], 24, Ui.INK, 700))
 	_prompt.reset_size()
 
 
@@ -490,7 +493,7 @@ func _refresh() -> void:
 	for i in Balance.USOS.size():
 		var id: String = Balance.USOS.keys()[i]
 		if Game.items.get(id, 0) > 0:
-			has.append("%d  %s: %d" % [i + 5, Balance.USOS[id].nome, Game.items[id]])
+			has.append("%s  %s: %d" % [Balance.USOS[id].tecla, Balance.USOS[id].nome, Game.items[id]])
 	_items.visible = not has.is_empty()
 	_items.text = "\n".join(has)
 	_bag.max_value = Game.capacity()

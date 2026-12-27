@@ -13,6 +13,7 @@ var lift: Lift
 var belt: Belt
 var drill: Drill
 
+var kept := {}              # escavadora guardada: {deposito, gasolina}
 var building := ""          # máquina sendo posicionada; "" = nenhuma
 var home := Vector3.INF      # casa do morador: ninguém passa obra em cima
 var hint := ""              # por que não dá para colocar; "" = dá
@@ -65,7 +66,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _next() -> void:
 	var mine := ORDER.filter(func(id: String) -> bool: return Game.owned.has(id))
 	if mine.is_empty():
-		said.emit("Compre uma máquina em Automação, com Tab", 3.0)
+		said.emit("Compre uma máquina em Máquinas, com Tab", 3.0)
 		return
 	if building == "":
 		var missing := mine.filter(func(id: String) -> bool: return not built(id))
@@ -140,7 +141,7 @@ func _blocked(id: String, at: Vector3) -> String:
 	if other:
 		var there := Vector2(drill.position.x, drill.position.z) if id == "elevador" else lift.column
 		if there.distance_to(Vector2(at.x, at.z)) < 2.9:
-			return "Muito perto %s" % ("da broca" if id == "elevador" else "do elevador")
+			return "Muito perto %s" % ("da escavadora" if id == "elevador" else "do elevador")
 	if Vector2(home.x - at.x, home.z - at.z).length() < CLEAR:
 		return "Tem gente morando aí embaixo"
 	if absf(at.x) < 6.0 and at.z < Gate.SPOT.z + 4.0:
@@ -171,14 +172,14 @@ func place(id: String, at: Vector3) -> void:
 	match id:
 		"elevador":
 			var old := lift
-			var kept: Array[Dictionary] = []
+			var moving: Array[Dictionary] = []
 			if old:
-				kept = old.loads()
+				moving = old.loads()
 				player.stations.erase(old)
 				old.queue_free()
 			_make_lift(Vector2(at.x, at.z))
 			lift.follow(at)
-			for c in kept:   # carga que estava subindo não se perde
+			for c in moving:   # carga que estava subindo não se perde
 				lift.take(c)
 			if belt:
 				var waiting := belt.pending()
@@ -190,16 +191,37 @@ func place(id: String, at: Vector3) -> void:
 			if belt == null:
 				_make_belt()
 		"broca":
-			var hopper := {}
 			if drill:
-				hopper = drill.hopper
-				player.stations.erase(drill)
-				drill.free()
+				_pack()
+			var was := kept
+			kept = {}
 			terrain.dig(at + Vector3.UP * 1.2, 1.9, 50.0)
-			_make_drill(Vector3(at.x, terrain.floor_below(at.x, at.z, at.y + 1.0), at.z), hopper)
+			_make_drill(Vector3(at.x, terrain.floor_below(at.x, at.z, at.y + 1.0), at.z), was.get("deposito", {}), was.get("gasolina", INF))
+	_share()
+
+
+func _share() -> void:
 	Game.save()
 	if Net.on:
 		Net.built.rpc(state())
+
+
+## Guarda a escavadora com o que tem dentro. B monta de novo, onde for.
+func stow() -> void:
+	if Net.guest:
+		Net.drill_do.rpc_id(1, "guardar")
+	elif drill:
+		_pack()
+		_share()
+
+
+func _pack() -> void:
+	kept = {"deposito": drill.hopper, "gasolina": drill.fuel}
+	player.stations.erase(drill)
+	if player.near == drill:
+		player.near = null
+	drill.free()
+	drill = null
 
 
 func _make_lift(column: Vector2) -> void:
@@ -227,18 +249,19 @@ func _make_belt() -> void:
 	belt.setup(lift.column)
 	belt.arrived.connect(func(cargo: Dictionary) -> void:
 		if not Net.guest:
-			Game.sell_cargo(cargo)
+			Game.sell_cargo(cargo, Game.mult("preco_esteira"))
 		if player.position.y > -8.0:   # lá embaixo, nem se ouve
 			Sfx.play("venda", 0.12))
 	lift.has_belt = true
 
 
-func _make_drill(at: Vector3, hopper: Dictionary) -> void:
+func _make_drill(at: Vector3, hopper: Dictionary, fuel := INF) -> void:
 	drill = Drill.new()
 	drill.terrain = terrain
 	drill.player = player
 	drill.lift = lift
 	drill.hopper = hopper
+	drill.fuel = minf(fuel, drill.tank())
 	drill.position = at
 	add_child(drill)
 	player.stations.append(drill)
@@ -250,7 +273,7 @@ func pulse() -> Dictionary:
 	if lift:
 		d.elevador = [lift.y, lift.bottom, lift.target, not lift.cargo.is_empty()]
 	if drill:
-		d.broca = [drill._ground, drill.hopper]
+		d.broca = [drill._ground, drill.hopper, drill.fuel, drill.stuck]
 	return d
 
 
@@ -263,11 +286,15 @@ func follow_pulse(d: Dictionary) -> void:
 	if drill and d.has("broca"):
 		drill.net_y = d.broca[0]
 		drill.hopper = d.broca[1]
+		drill.fuel = d.broca[2]
+		drill.stuck = d.broca[3]
 
 
 func rebuild(s: Dictionary) -> void:
 	for m: Node in [lift, belt, drill]:
 		if m:
+			if player.near == m:
+				player.near = null
 			player.stations.erase(m)
 			m.free()
 	lift = null
@@ -294,7 +321,9 @@ func state() -> Dictionary:
 	if belt:
 		s.esteira = true
 	if drill:
-		s.broca = {"lugar": drill.position, "deposito": drill.hopper.duplicate()}
+		s.broca = {"lugar": drill.position, "deposito": drill.hopper.duplicate(), "gasolina": drill.fuel}
+	elif not kept.is_empty():
+		s.guardada = kept.duplicate(true)
 	return s
 
 
@@ -311,4 +340,5 @@ func restore(s: Dictionary) -> void:
 			else:
 				lift.take(c)
 	if s.has("broca"):
-		_make_drill(s.broca.lugar, s.broca.deposito)
+		_make_drill(s.broca.lugar, s.broca.deposito, s.broca.get("gasolina", INF))   # jogos salvos até a 1.0.1 não têm
+	kept = s.get("guardada", {})

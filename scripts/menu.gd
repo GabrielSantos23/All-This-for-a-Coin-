@@ -118,7 +118,7 @@ func _build_title() -> void:
 	side.size_flags_vertical = SIZE_SHRINK_CENTER
 	side.add_theme_constant_override("separation", 32)
 	page.add_child(side)
-	var name_label := Ui.label("Buraco\nSem Fundo", 128, Color.WHITE, 800)
+	var name_label := Ui.label("All This\nfor a Coin", 128, Color.WHITE, 800)
 	name_label.add_theme_constant_override("line_spacing", -84)
 	name_label.add_theme_constant_override("outline_size", 36)
 	name_label.add_theme_color_override("font_outline_color", Ui.INK)

@@ -10,7 +10,8 @@ const AMBIENT := [
 
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
-	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "light": [KEY_F], "build": [KEY_B], "shop": [KEY_TAB], "pause": [KEY_ESCAPE], "item1": [KEY_5], "item2": [KEY_6], "item3": [KEY_7],
+	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "tool5": [KEY_5], "tool6": [KEY_6], "tool7": [KEY_7], "light": [KEY_F], "build": [KEY_B], "shop": [KEY_TAB], "pause": [KEY_ESCAPE], "item1": [KEY_8], "item2": [KEY_9], "item3": [KEY_0],
+	"refuel": [KEY_G], "stow": [KEY_X],
 }
 
 var terrain := Terrain.new()

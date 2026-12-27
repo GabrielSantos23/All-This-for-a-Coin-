@@ -8,10 +8,11 @@ v="$1"; notes="$2"
 [ -z "$(git status --porcelain)" ] || { echo "Há mudanças sem registrar."; exit 1; }
 sed -i "s|^config/version=.*|config/version=\"$v\"|" project.godot
 sed -i "s|^application/\(file\|product\)_version=.*|application/\1_version=\"$v.0\"|" export_presets.cfg
-rm -f build/BuracoSemFundo.exe
+rm -f build/AllThisForACoin.exe build/BuracoSemFundo.exe
 godot --path . --export-release Windows
-[ -s build/BuracoSemFundo.exe ] || { echo "A exportação falhou."; exit 1; }
+[ -s build/AllThisForACoin.exe ] || { echo "A exportação falhou."; exit 1; }
+cp build/AllThisForACoin.exe build/BuracoSemFundo.exe   # o nome que as versões até a 1.0.1 procuram para se atualizar
 git diff --quiet || git commit -qam "Versão $v"
 git tag "v$v"
 git push origin main "v$v"
-gh release create "v$v" build/BuracoSemFundo.exe --verify-tag --title "Buraco Sem Fundo $v" --notes "$notes"
+gh release create "v$v" build/AllThisForACoin.exe build/BuracoSemFundo.exe --verify-tag --title "All This for a Coin $v" --notes "$notes"

@@ -1,8 +1,8 @@
 extends Node
 ## Robô que joga sozinho. Rode por tests/run.sh: controles e fotos, `ritmo [lento]` ou `fps`.
 
-const LIMIT := 2400.0
-const GIVE_UP := 420.0   # sem comprar nada por este tempo, o robô empacou
+const LIMIT := 10800.0
+const GIVE_UP := 900.0   # sem comprar nada por este tempo, o robô empacou
 
 var main: Node3D
 var player: Player
@@ -21,6 +21,7 @@ var _pause := 0.0
 var _rescuing := false
 var _load := 0.0
 var _idle := 0.0           # tempo sem encher nada
+var _dull := 0.0
 var _leaving := 0.0        # tempo tentando sair com a mochila cheia
 var _reach := 1.0          # raio do poço; alarga quando o fundo é duro demais
 var _last := Vector3.ZERO
@@ -258,10 +259,20 @@ func _physics_process(delta: float) -> void:
 	var under := player.position.y < -0.25
 	_leaving = _leaving + delta if Game.is_full() else 0.0
 	_pause -= delta
+	var drill: Drill = main.machines.drill
+	if drill and drill.fuel < drill.tank() * 0.2 and Game.money > 3000.0:   # uma pessoa abastece quando passa por ela
+		drill.refuel()
 	if _pause > 0.0:   # escolhendo na árvore
 		_stuck = 0.0
 		_idle = 0.0
 		return
+	_dull = 0.0 if Game.load_kg() != _load else _dull + delta
+	if _dull > 60.0:   # uma pessoa já teria saído andando
+		rescues += 1
+		print("%4d s    resgate parado em %s" % [clock, player.position])
+		player.to_surface()
+		_spot = Vector3.INF
+		_dull = 0.0
 	if Game.load_kg() != _load or not under or Game.is_full():
 		_load = Game.load_kg()
 		_idle = 0.0
@@ -308,7 +319,7 @@ func _release() -> void:
 func _use_lift(under: bool) -> void:
 	var lift: Lift = main.machines.lift
 	if not under:
-		_dig(0.0)
+		_dig(get_physics_process_delta_time())
 	elif lift.in_reach(player.position):
 		lift.use()
 	elif _walk(Vector3(lift.column.x - 1.0, 0, lift.column.y)) > 0.0 and _stuck > 0.7:
@@ -629,17 +640,18 @@ func _machines() -> void:
 	_check(m.building == "esteira", "B passa para a esteira")
 	await _click_once()
 	await _tap(KEY_B)
-	_check(m.building == "broca" and m.hint == "", "B passa para a broca (%s)" % m.hint)
+	_check(m.building == "broca" and m.hint == "", "B passa para a escavadora (%s)" % m.hint)
 	await _click_once()
-	_check(m.belt != null and m.drill != null, "esteira e broca construídas")
+	_check(m.belt != null and m.drill != null, "esteira e escavadora construídas")
 	if m.drill == null:
 		return
 	await _wait(0.3)
 	await _shot("broca")
 	var under: Vector3 = m.drill.position + Vector3.DOWN * 0.7
-	_check(main.terrain.dig(under, 0.8, 9.0).is_empty(), "ninguém cava sob a broca")
-	await _wait(2.0)
-	_check(m.drill.kg() > 1000.0 and absf(m.drill.position.y - main.terrain.floor_below(m.drill.position.x, m.drill.position.z, m.drill.position.y + 0.6)) < 0.8, "a broca cavou %.0f kg e está apoiada" % m.drill.kg())
+	_check(main.terrain.dig(under, 0.8, 9.0).is_empty(), "ninguém cava sob a escavadora")
+	_check(await _until(func() -> bool: return m.drill.kg() > 300.0, 12.0) and m.drill.kg() < 1500.0, "no começo ela é lenta: %.0f kg na primeira mordida" % m.drill.kg())
+	await _wait(1.0)
+	_check( absf(m.drill.position.y - main.terrain.floor_below(m.drill.position.x, m.drill.position.z, m.drill.position.y + 0.6)) < 0.8, "a escavadora desce junto e fica apoiada")
 	var cash := Game.money
 	m.drill.hopper = {}
 	Game.take_load()
@@ -659,7 +671,118 @@ func _machines() -> void:
 		sharp = maxf(sharp, line[i - 1].direction_to(line[i]).angle_to(line[i].direction_to(line[i + 1])))
 	_check(sharp < 0.2, "a esteira faz curva: a maior quina tem %.0f graus" % rad_to_deg(sharp))
 	_check(absf(Game.money - cash - 120.0) < 1.0, "a esteira vendeu por %s" % Game.reais(Game.money - cash))
+	await _upgraded_machines(m)
+	await _excavator(m)
 	m.drill.set_physics_process(false)   # parada, para comparar o jogo salvo
+
+
+## Cabine que divide a carga, braço comprido e esteira que valoriza.
+func _upgraded_machines(m: Machines) -> void:
+	var had: Dictionary = Game.owned.duplicate()
+	m.drill.set_physics_process(false)
+	Game.money = 0.0
+	m.lift.take({"mochila": {"terra": 30000.0}, "tralhas": {"latinha": 2}})
+	await _until(func() -> bool: return m.lift.target == 1, 3.0)
+	_check(absf(Game.weight(m.lift.cargo.mochila) - Balance.CABINE) < 1.0 and absf(Game.weight(m.lift.waiting.mochila) - 18000.0) < 1.0, "a cabine sobe 12 t e o resto espera")
+	Game.owned.merge({"rolete": true, "motor": true, "motor2": true})
+	Game.refresh()
+	await _until(func() -> bool: return Game.money >= 3609.0, 25.0)
+	_check(absf(Game.money - 3610.0) < 1.0, "e em três viagens nada se perde: %s" % Game.reais(Game.money))
+	Game.money = 0.0
+	Game.owned.merge({"peneira": true, "cabine": true, "arremesso": true})
+	Game.collect({"terra": 10.0})
+	var far := Vector3(m.lift.column.x - 9.0, -5.0, m.lift.column.y)
+	var near := m.lift.in_reach(far)
+	Game.owned.erase("arremesso")
+	Game.refresh()
+	_check(near and not m.lift.in_reach(far), "o braço de goleiro alcança a 9 m")
+	Game.bag = {}
+	m.belt.arrived.emit({"mochila": {"terra": 1000.0}, "tralhas": {}})
+	_check(absf(Game.money - 138.0) < 0.1, "com a peneira, 1 t de terra vale %s" % Game.reais(Game.money))
+	m.lift.take({"mochila": {"terra": 30000.0}, "tralhas": {}})
+	await _until(func() -> bool: return m.lift.target == 1, 3.0)
+	_check(m.lift.waiting.is_empty(), "a cabine reforçada sobe 30 t de uma vez")
+	await _until(func() -> bool: return m.lift.loads().is_empty() and m.belt.pending().is_empty(), 15.0)
+	Game.owned = had
+	Game.refresh()
+	m.drill.set_physics_process(true)
+
+
+## Gasolina, pedal, ponta fraca, guardar e montar em outro lugar.
+func _excavator(m: Machines) -> void:
+	var d := m.drill
+	var pace := func(litres: float) -> float:   # kg que ela cava em 4 s, sem o arredondamento das mordidas
+		d.hopper = {}
+		d.fuel = litres
+		d._due = -1e6
+		await _wait(4.0)
+		return d._due + 1e6
+	var full: float = await pace.call(10.0)
+	_check(d.fuel < 10.0 and d.fuel > 9.6, "trabalhar gasta pouca gasolina: %.2f L em 4 s" % (10.0 - d.fuel))
+	var slow: float = await pace.call(0.0)
+	_check(slow > 0.0 and absf(slow / full - Balance.BROCA.pedal) < 0.1, "sem gasolina ela segue no pedal, a %d%%" % (slow / full * 100.0))
+	d.set_physics_process(false)
+	_look(d.position + Vector3(1.9, 0.2, 0.4), PI / 2.0, -0.1)
+	Game.money = 5000.0
+	await _wait(0.4)
+	_check(player.near == d, "dá para mexer nela de perto")
+	await _shot("escavadora_vazia")
+	await _tap(KEY_G)
+	_check(is_equal_approx(d.fuel, d.tank()) and is_equal_approx(Game.money, 5000.0 - d.tank() * Balance.JATO.litro), "G enche o tanque e cobra %s" % Game.reais(5000.0 - Game.money))
+	d.fuel = 0.0
+	Game.money = 60.0
+	await _tap(KEY_G)
+	_check(absf(d.fuel - 1.0) < 0.01 and Game.money < 0.01, "com pouco dinheiro, enche o que dá")
+	Game.owned["mangueira"] = true
+	Game.money = 5000.0
+	d.fuel = 0.0
+	d.set_physics_process(true)
+	await _wait(0.8)
+	_check(d.fuel > d.tank() * 0.9 and Game.money < 5000.0, "a mangueira abastece sozinha")
+	Game.owned.erase("mangueira")
+	# Ponta fraca: avisa em vez de rodar à toa, e volta a cavar com a ponta certa.
+	var at := d.position
+	d.position = Vector3(at.x, -60.0, at.z)
+	d._ground = -60.0
+	d.lift = null   # senão ela despacha a terra antes da conferência
+	var stopped: bool = await _until(func() -> bool:   # antes da rocha pode vir um veio de cobre, que ela fura
+		d.hopper = {}
+		d._due = 1e4
+		return d.stuck, 10.0)
+	Game.owned["ponta"] = true
+	Game.refresh()
+	d._due = 1e4
+	await _wait(1.2)
+	_check(stopped and not d.stuck and d.kg() > 0.0, "a ponta comum para na rocha das cavernas e a de aço fura")
+	Game.owned.erase("ponta")
+	Game.refresh()
+	d.position = at
+	d._ground = at.y
+	d.lift = m.lift
+	d.stuck = false
+	# Guardar leva junto o que tem dentro.
+	d.hopper = {"terra": 700.0}
+	d.fuel = 7.0
+	d.set_physics_process(false)
+	_look(at + Vector3(1.9, 0.2, 0.4), PI / 2.0, -0.1)
+	await _wait(0.4)
+	_key(KEY_X, true)
+	await _wait(0.3)
+	_check(m.drill != null and player.packing > 0.0, "um toque em X não guarda por engano")
+	await _wait(1.0)
+	_key(KEY_X, false)
+	_check(m.drill == null and m.kept.deposito.terra == 700.0 and m.kept.gasolina == 7.0, "segurar X guarda a escavadora com a terra e a gasolina")
+	Game.save()
+	Game.wait_save()
+	m.rebuild(m.state())
+	_check(m.drill == null and m.kept.gasolina == 7.0 and m.unbuilt() == "broca", "guardada, ela continua no jogo salvo")
+	Game.money = 9000.0
+	_look(at + Vector3(2.4, 0.2, 0.0), PI / 2.0, -0.5)
+	await _tap(KEY_B)
+	_check(m.building == "broca", "B oferece montar a que está guardada")
+	await _wait(0.2)
+	await _click_once()
+	_check(m.drill != null and m.kept.is_empty() and m.drill.hopper.terra >= 700.0 and m.drill.fuel > 6.8, "e ela volta com tudo (%s)" % m.hint)
 
 
 ## Vizinho, estante, descobertas e o que acontece com quem perde o chão.
@@ -809,6 +932,7 @@ func _news() -> void:
 	await _wait(1.6)
 	_check(not c.visible and player.near != c and (c._solid.get_child(0) as CollisionShape3D).disabled, "o baú aberto some")
 	await _items_and_offers()
+	await _tools_and_tabs()
 	for i in main._chests.size():
 		var at: Vector3 = main._chests[i].position
 		if absf(main.terrain.floor_below(at.x, at.z, at.y + 0.5) - at.y) > 0.3 or main.terrain.sample(at + Vector3.UP * 0.9) > 100.0:
@@ -931,7 +1055,7 @@ func _items_and_offers() -> void:
 	main.hud._told = {"pa": true}
 	_look(Vector3(-2.6, 0.1, -7.6), 0.0, -0.05)
 	await _wait(0.5)
-	Game.earn(2500.0)
+	Game.earn(3000.0)
 	await _wait(0.5)
 	_check(main.hud._deal.visible and "Picareta" in main.hud._deal_name.text, "avisa: %s" % main.hud._deal_name.text)
 	await _shot("oferta")
@@ -939,7 +1063,7 @@ func _items_and_offers() -> void:
 	var stall: Stall = main.hud.stall
 	_check(stall.visible, "E na banca sem carga abre a loja")
 	await _tap(KEY_ENTER)
-	_check(Game.items.get("dinamite", 0) == 1 and Game.money == 1900.0, "Enter compra a dinamite")
+	_check(Game.items.get("dinamite", 0) == 1 and Game.money == 2400.0, "Enter compra a dinamite")
 	stall._press("flamingo")
 	_check(Game.owned.has("flamingo") and main._bought.has("flamingo"), "o flamingo vai para o quintal")
 	stall._press("rojao")
@@ -952,7 +1076,7 @@ func _items_and_offers() -> void:
 	await _wait(0.3)
 	_check(player.aim == "cava", "a mira diz que dá para cavar")
 	await _shot("mira_cava")
-	await _tap(KEY_5)
+	await _tap(KEY_8)
 	await _wait(0.4)
 	await _shot("dinamite")
 	await _until(func() -> bool: return Game.load_kg() > 0.0, 3.0)
@@ -975,6 +1099,48 @@ func _items_and_offers() -> void:
 	Game.owned = before.tem
 	Game.bag = before.saco
 	Game.tool = "picareta"
+	Game.refresh()
+
+
+## Cada ferramenta para onde deve, a roda troca de mão e a loja tem duas páginas.
+func _tools_and_tabs() -> void:
+	var had := [Game.owned.duplicate(), Game.tool, Game.money, Game.bag.duplicate()]
+	Game.owned = {"pa": true, "picareta": true, "marreta": true, "britadeira": true, "macarico": true, "laser": true, "mochila5": true}
+	Game.refresh()
+	var order := Balance.FERRAMENTAS.keys()
+	Game.tool = "colher"
+	for id: String in order.slice(1) + [order[0]]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _wait(0.1)
+		if Game.tool != id:
+			_check(false, "a roda deveria trazer %s e trouxe %s" % [id, Game.tool])
+	for i in order.size():
+		await _tap(KEY_1 + i as Key)
+		if Game.tool != order[i]:
+			_check(false, "%d deveria trazer %s e trouxe %s" % [i + 1, order[i], Game.tool])
+	_check(Game.tool == "colher" or Game.tool == "laser", "a roda e as teclas 1 a 7 passam pelas sete ferramentas")
+	for p: Array in [["macarico", "britadeira", -100.0], ["macarico", "britadeira", -140.0], ["laser", "macarico", -172.0]]:
+		var at := Vector3(5.5, p[2], 5.5)
+		while main.terrain.sample(at) < 200.0:   # numa caverna não há o que cavar
+			at.x -= 0.5
+		var weak: Dictionary = main.terrain.dig(at, 0.7, 50.0, INF, Balance.FERRAMENTAS[p[1]].nivel)
+		var strong: Dictionary = main.terrain.dig(at, 0.7, 50.0, INF, Balance.FERRAMENTAS[p[0]].nivel)
+		_check(weak.is_empty() and not strong.is_empty(), "a %d m a ferramenta %s não cava e a %s cava" % [-p[2], p[1], p[0]])
+	Game.owned = {"pa": true, "picareta": true, "mochila": true, "lanterna": true, "fio": true, "luvas": true, "mochila2": true}
+	Game.refresh()
+	await _tap(KEY_TAB)
+	var shop: Shop = main.hud.shop
+	_check(shop.visible and shop._pages["Máquinas"][1].visible and not shop._pages["Você"][1].visible, "a loja abre na página da próxima compra")
+	(shop._pages["Você"][0] as Button).pressed.emit()
+	_check(shop._pages["Você"][1].visible and shop._cards["pa"].is_visible_in_tree() and not shop._cards["broca"].is_visible_in_tree(), "o botão troca de página")
+	await _tap(KEY_TAB)
+	Game.owned = had[0]
+	Game.tool = had[1]
+	Game.money = had[2]
+	Game.bag = had[3]
 	Game.refresh()
 
 
@@ -1081,6 +1247,10 @@ func _coop_host() -> void:
 	_check(await _until(func() -> bool: return Game.sold_kg >= 500.0), "[dono] a visita vendeu %.0f kg" % Game.sold_kg)
 	_check(await _until(func() -> bool: return Game.sold_kg >= 800.0, 20.0), "[dono] a carga da visita subiu pelo elevador")
 	main.machines.place("esteira", Vector3.ZERO)
+	main.machines.place("broca", Vector3(-2.4, -7.0, 1.6))
+	main.machines.drill.fuel = 2.0
+	_check(await _until(func() -> bool: return main.machines.drill and main.machines.drill.fuel > 15.0), "[dono] a visita abasteceu a escavadora")
+	_check(await _until(func() -> bool: return main.machines.drill == null and not main.machines.kept.is_empty()), "[dono] a visita guardou a escavadora")
 	_check(await _until(func() -> bool: return Game.coin_step == 1, 15.0), "[dono] a moeda fugiu da visita")
 	await _until(func() -> bool: return guest.goal.distance_to(Vector3(-3.4, 0, 6.6)) < 0.5)
 	_look(Vector3(-3.4, 0.1, 9.0), 0.0, -0.3)
@@ -1148,6 +1318,11 @@ func _coop_guest() -> void:
 	lift.use()
 	_check(Game.load_kg() == 0.0 and await _until(func() -> bool: return Game.sold_kg >= kg + 800.0, 15.0), "[visita] manda a carga e ela é vendida")
 	_check(await _until(func() -> bool: return main.machines.belt != null), "[visita] vê a esteira que o dono montou")
+	_check(await _until(func() -> bool: return main.machines.drill != null and main.machines.drill.fuel < 5.0), "[visita] vê a escavadora quase sem gasolina")
+	main.machines.drill.refuel()
+	_check(await _until(func() -> bool: return main.machines.drill.fuel > 15.0), "[visita] abastece")
+	main.machines.stow()
+	_check(await _until(func() -> bool: return main.machines.drill == null and not main.machines.kept.is_empty()), "[visita] guarda a escavadora")
 	player.position = main.finds._coin.position + Vector3(0, 0.3, 0.4)
 	_check(await _until(func() -> bool: return Game.coin_step == 1), "[visita] espanta a moeda")
 	player.position = Vector3(-3.4, 0.1, 6.6)
@@ -1313,10 +1488,10 @@ func _shot(n: String) -> void:
 
 ## O golpe de cada ferramenta em 12 quadros. Com um nome no fim (`maos picareta`), só ela.
 func _hands_photos() -> void:
-	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true}
+	Game.owned = {"pa": true, "picareta": true, "marreta": true, "britadeira": true, "macarico": true, "laser": true, "lanterna": true}
 	_pit(8.0)
 	await _wait(1.0)
-	var places := {"colher": Vector3(5, 0.1, 5), "pa": Vector3(0.3, -6.9, 1.9), "picareta": Vector3(5, 0.1, 5), "britadeira": Vector3(0.3, -6.9, 1.9)}
+	var places := {"colher": Vector3(5, 0.1, 5), "pa": Vector3(0.3, -6.9, 1.9), "picareta": Vector3(5, 0.1, 5), "britadeira": Vector3(0.3, -6.9, 1.9), "marreta": Vector3(5, 0.1, 5), "macarico": Vector3(0.3, -6.9, 1.9), "laser": Vector3(0.3, -6.9, 1.9)}
 	var only := OS.get_cmdline_user_args()[-1]
 	for id: String in places:
 		if only != "maos" and only != id:
@@ -1417,6 +1592,14 @@ func _photos() -> void:
 	await _wait(0.3)
 	await _shot("arvore")
 	_rects(main.hud.shop)
+	main.hud.shop._turn_to("Máquinas")
+	Game.money = 40000.0
+	Game.owned.merge({"picareta": true, "elevador": true, "esteira": true, "broca": true, "broca2": true})
+	Game.refresh()
+	(main.hud.shop._cards["ponta"] as Button).grab_focus()
+	await _wait(0.3)
+	await _shot("arvore_maquinas")
+	_rects(main.hud.shop)
 	main.hud.shop.close_shop()
 	for w: Node3D in main.finds._wonders.values():
 		w.queue_free()
@@ -1424,10 +1607,10 @@ func _photos() -> void:
 	# Uma foto por camada, com o poço até lá.
 	_pit(170.0)
 	Game.record = 200.0
-	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true}
+	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "macarico": true, "laser": true, "lanterna": true}
 	Game.layer = 5
 	main.hud._card.hide()
-	for p: Array in [["pedra", 30.0, "picareta"], ["caverna", 68.0, "britadeira"], ["geleira", 100.0, "britadeira"], ["selva", 140.0, "britadeira"], ["cidade", 169.0, "britadeira"]]:
+	for p: Array in [["pedra", 30.0, "picareta"], ["caverna", 68.0, "britadeira"], ["geleira", 100.0, "macarico"], ["selva", 140.0, "macarico"], ["cidade", 169.0, "laser"]]:
 		Game.tool = p[2]
 		Game.refresh()
 		player.light.visible = true
@@ -1494,7 +1677,7 @@ func _fps() -> void:
 	await _sample("britadeira na terra", 10.0)
 	_pit(66.0)
 	player.position = Vector3(0.3, -60.0, 1.0)
-	Game.owned.merge({"elevador": true, "esteira": true, "broca": true, "broca2": true})
+	Game.owned.merge({"elevador": true, "esteira": true, "broca": true, "broca2": true, "broca3": true, "broca4": true, "ponta": true, "deposito2": true})
 	Game.refresh()
 	main.machines.place("elevador", Vector3(2.4, -65.0, 1.0))
 	main.machines.place("esteira", Vector3.ZERO)
