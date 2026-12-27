@@ -20,7 +20,7 @@ CORES = {
     "luva": ("FFEFCF", 0, 0), "costura": ("C98F5C", 0, 0), "tinta": ("4A2A22", 0, 0), "manga2": ("5AA6E6", 0, 0),
     "bigode": ("4A3324", 0, 0), "regata": ("F0E9DA", 0, 0), "palha": ("E0BC6A", 0, 0), "fita": ("B5382F", 0, 0),
     "olho": ("FBF7EC", 0, 0), "preto": ("1D1B1E", 0, 0), "pele_funda": ("A6DCC0", 0, 0), "manto": ("E0603A", 0, 0), "barba": ("ECE7DB", 0, 0), "rosa": ("E58FA0", 0, 0),
-    "iris": ("3FB6A8", 0, 0.6),
+    "pelo": ("4A3324", 0, 0), "iris": ("3FB6A8", 0, 0.6),
     "sombra_pano": ("C9BEAA", 0, 0), "nariz": ("F08C68", 0, 0), "ruivo": ("D9682A", 0, 0), "lingua": ("E8707C", 0, 0), "jeans": ("3C4A78", 0, 0), "jeans2": ("5567A0", 0, 0), "couro": ("B8743C", 0, 0),
     # quintal
     "madeira": ("B8763E", 0, 0), "madeira_clara": ("E5B06A", 0, 0), "madeira_escura": ("7E4C2A", 0, 0), "cerca": ("E0A65A", 0, 0), "cerca2": ("CF9148", 0, 0),
@@ -42,6 +42,8 @@ CORES = {
     "amarelo": ("FFC02E", 0, 0), "laranja": ("F58A2A", 0, 0), "vermelho": ("E8473A", 0, 0), "verde": ("3FB56C", 0, 0), "azul": ("3B93E0", 0, 0),
     "ouro": ("FFC93C", 0.15, 0.12), "prata": ("E6EDF4", 0.1, 0), "luz": ("FFE3A0", 0, 3.0), "luz_verde": ("66F08A", 0, 1.5),
     # fundo
+    "pepita": ("FFC93C", 0.1, 0.9), "cortica": ("C99A62", 0, 0), "papel": ("FFF6DE", 0, 0), "papel2": ("FFE08A", 0, 0), "papel3": ("BFE8DC", 0, 0),
+    "estofado": ("2FA08A", 0, 0), "estofado2": ("5CC2AC", 0, 0), "colcha": ("9A5BE0", 0, 0), "colcha2": ("C79BF0", 0, 0),
     "carvao": ("33304A", 0, 0), "carvao2": ("5A5678", 0.0, 0), "cobre": ("FF8A47", 0.0, 0), "azinhavre": ("4FA88F", 0, 0), "ferro": ("D2614C", 0.0, 0), "ferro2": ("9E4440", 0.0, 0),
     "cristal": ("63E3F0", 0, 0.9), "cristal2": ("2FB3D6", 0, 0.6), "pedra": ("8592B8", 0, 0), "rocha": ("7D62AE", 0, 0), "geodo": ("B06BF0", 0, 0.9),
     "talo": ("E4DDC4", 0, 0), "cogumelo_verde": ("3CE8BE", 0, 1.6), "cogumelo_roxo": ("8C7BFF", 0, 1.6), "lamela": ("C9FFF0", 0, 0.7),

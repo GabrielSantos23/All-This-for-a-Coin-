@@ -6,7 +6,7 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 
 ![O quintal, com o buraco no meio](docs/quintal.jpg)
 
-**Estado: as 6 etapas prontas, com uma expansão.** Sete ferramentas, seis camadas até 200 m, 57 melhorias, três máquinas, loja com dinamite e enfeites, vizinho com quem conversar, mochila a jato, 21 baús, 28 conquistas, um lugar secreto em cada camada, até 5 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
+**Estado: as 6 etapas prontas, com uma expansão.** Sete ferramentas, seis camadas até 200 m, 57 melhorias, três máquinas, casa para mobiliar, encomendas da rua, eventos no buraco, loja com dinamite e enfeites, vizinho com quem conversar, mochila a jato, 21 baús, 37 conquistas, um lugar secreto em cada camada, até 5 pessoas na mesma sala, ajustes de gráficos, o final na porta gigante e, depois dele, um buraco novo com bônus.
 
 ## Jogar
 
@@ -23,7 +23,8 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 | Tab | melhorias, de qualquer lugar: página Você e página Máquinas. Clique numa ferramenta que já é sua para voltar a usá-la |
 | 1 a 7, roda do mouse | colher, pá, picareta, marreta, britadeira, maçarico, laser |
 | 8, 9, 0 | dinamite, energético, rojão (da loja) |
-| Segurar T | roda de gestos: o mouse ou 1 a 8 escolhe, soltar faz |
+| Segurar T | roda de gestos: o mouse ou 1 a 9 e 0 escolhe, soltar faz. Toca aqui e abraço precisam de outra pessoa fazendo o mesmo |
+| Segurar C | puxar pela corda o amigo mais perto que está abaixo de você; quem é puxado solta com Espaço |
 | Q | largar tudo da mochila num saco |
 | G perto da escavadora | encher o tanque dela |
 | Segurar X perto da escavadora | guardá-la com tudo dentro; B monta em outro lugar |
@@ -43,7 +44,7 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - Para valer pela internet, o jogo pede ao roteador que abra a porta UDP 24565 (UPnP) e a fecha ao sair. Se ele recusar, ou se o provedor dividir o IP entre casas (CGNAT), a tela avisa que o código só vale na mesma rede. Saídas: abrir a porta à mão no roteador, ou usar uma rede virtual como Radmin VPN ou Tailscale e digitar o IP dela no lugar do código.
 - Na primeira vez, o Windows pode perguntar se o jogo pode usar a rede: é preciso permitir.
 - Cada pessoa além da primeira encarece as melhorias em 50% (`Balance.POR_PESSOA`): 1,5x com duas, 3x com cinco. O preço volta quando ela sai. Gasolina, obras e a loja da banca não mudam.
-- De todos: dinheiro, melhorias, máquinas, buraco e moeda. De cada um: mochila, ferramenta na mão, gasolina e conquistas.
+- De todos: dinheiro, melhorias, casa, encomendas, máquinas, buraco e moeda. De cada um: mochila, ferramenta na mão, gasolina e conquistas.
 - O buraco da visita fica salvo e volta intacto quando ela sai. Só o dono da sala salva o buraco dividido.
 
 ## Decisões
@@ -57,18 +58,23 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - Melhorias se compram de qualquer lugar com Tab, para não gastar uma viagem só para isso.
 - O jogo salva a cada 20 s, em cada compra, na pausa e ao sair, em outra thread. Grava só os pontos cavados e mantém uma cópia anterior, usada se o arquivo estragar.
 - A moeda foge quando fica exposta ou quando você chega bem perto, para ninguém passar por ela sem ver.
-- O elevador pende de um pórtico apoiado no gramado e abre o próprio poço, então cavar embaixo não o deixa no ar. Ele acompanha o que for cavado a até 6 m.
-- O elevador leva só carga. No buraco, a até 6 m dele e em qualquer profundidade, E joga a terra da mochila na cabine; se ela está fora, a terra espera no fundo do poço. A cabine não tem colisão, então não prende nem esmaga ninguém.
+- O elevador pende de um pórtico apoiado no gramado e abre o próprio poço, então cavar embaixo não o deixa no ar. Ele acompanha o que for cavado a até 6 m, com qualquer ferramenta, e desce até encostar no chão.
+- O elevador leva só carga. É preciso ir até a cabine (2,4 m, ou 4,8 m com o Braço de goleiro) e apertar E. Vai só o que ela aguenta; o resto fica na mochila, e a próxima carga espera ela voltar. Com a escavadora por perto, a vez é de quem está junto da cabine. A cabine não tem colisão, então não prende nem esmaga ninguém.
 - Sem a esteira, o elevador fica com 30% da carga como frete. Com ela, paga o preço cheio.
 - A ferramenta que abre a próxima camada custa menos que os luxos da camada em que você está. Assim, quem compra sempre o mais barato também passa.
-- As mochilas vão de 4 t a 1.500 t, para levar uns 20 a 60 s cavando com a ferramenta da mesma fase. A cabine do elevador começa com 40 t por viagem. O que não coube fica embaixo e sobe sozinho na viagem seguinte.
+- As mochilas vão de 4 t a 1.500 t, para levar uns 20 a 60 s cavando com a ferramenta da mesma fase. A cabine do elevador começa com 40 t por viagem.
 - Melhorias da esteira aumentam o preço só do que passa por ela.
 - Montar ou mudar o elevador, a esteira e a escavadora custa dinheiro toda vez (`Balance.OBRA`).
 - A faixa branca marca os 16 x 16 m que cedem. A mira e um anel no chão dizem antes do golpe: anel inteiro cava; X não cava (fora da faixa, duro demais ou ocupado).
-- **Bonecos** (`art/boneco.py`, `scripts/avatar.gd`): braço e perna dobram, há três mãos (aberta, punho, dedo) e o rosto pisca, ri, chora e faz força ao cavar. Cada chapéu é uma pessoa: traz cabelo e barba junto.
-- **Gestos** (`scripts/emote.gd`, `scripts/wheel.gd`): oito. `Emote.pose` diz onde ficam mãos, cotovelos, joelhos, tronco, olhos e boca em cada instante, e a roda mostra você mesmo fazendo cada um. Enquanto dura, a câmera sai para trás e gira em volta de você; andar, pular ou cavar acaba com ele na hora. Os amigos veem o gesto no seu boneco. Só funciona com os pés no chão.
+- **Bonecos** (`art/boneco.py`, `scripts/avatar.gd`): braço e perna dobram, há três mãos (aberta, punho, dedo) e o rosto pisca, ri, chora e faz força ao cavar. O chapéu traz o cabelo e dá a cor da barba. Barba, óculos, camisa e macacão se escolhem à parte, em Jogar com amigos. Cinco chapéus pedem uma conquista (`Avatar.PREMIO`).
+- **Gestos** (`scripts/emote.gd`, `scripts/wheel.gd`): dez, dois deles em dupla. Nos em dupla, cada computador descobre sozinho que há alguém fazendo o mesmo a até 2,2 m e aproxima os dois. `Emote.pose` diz onde ficam mãos, cotovelos, joelhos, tronco, olhos e boca em cada instante, e a roda mostra você mesmo fazendo cada um. Enquanto dura, a câmera sai para trás e gira em volta de você; andar, pular ou cavar acaba com ele na hora. Os amigos veem o gesto no seu boneco. Só funciona com os pés no chão.
 - **Sacos** (`scripts/sacks.gd`, `scripts/sack.gd`): Q larga tudo da mochila num saco à sua frente, maior quanto mais pesado. Ele fecha a passagem, não deixa cavar através dele e cai se cavarem embaixo. E pega o que couber, e só então dá para vender. Vale para todos na sala, fica no jogo salvo e não perde nada. Para não prender ninguém, só fica sólido depois que você sai de dentro. São 40 no máximo.
 - E guarda o que fica no caminho da escavação (`scripts/decor.gd`): carrinho, trilhos, escoras, mamute, ruínas e cogumelos gigantes. Não paga nada, vale para todos na sala e fica no jogo salvo. Baú aberto some sozinho.
+- **Eventos** (`scripts/events.gd`): a cada 170 a 300 s, com alguém abaixo de 6 m, sai um: desabamento, gás, veio de ouro, enchente ou toupeira. O dono da sala sorteia. Nenhum fecha caminho nem tira dinheiro. A toupeira leva um quarto da mochila ou um saco largado; três golpes trazem tudo de volta, com brinde. No veio de ouro cada pessoa tem a própria parte.
+- **Encomendas** (`scripts/board.gd`): três papéis no mural. Pagam 2,5 vezes o preço da banca mais uma gorjeta que cresce com a profundidade. Pedem coisas de qualquer camada já alcançada, para dar motivo de voltar. Vender na banca não leva o que uma encomenda aceita pede. Passou do prazo, você recebe o preço normal pelo que já entregou.
+- **Em grupo** (`scripts/crew.gd`): sete pedregulhos pedem duas pessoas batendo com menos de 1 s de diferença, ou uma dinamite, para quem joga só. A corrida conta os quilos cavados em 2 minutos e não muda o dinheiro.
+- **Casa** (`scripts/home.gd`): fica no alto, longe do mapa, e a porta do quintal leva até lá. São 14 móveis em lugar fixo, uma estante de troféus (um por conquista, de quem está neste computador) e uma de lembranças, que paga R$ 60.000 com uma tralha de cada. Os móveis não ajudam a cavar e não encarecem com a turma.
+- **Tapar o buraco** (`scripts/refill.gd`, `Game.refill`): depois do final, no cartão ou no monte de terra. Zera dinheiro, melhorias, máquinas e terreno. Mantém casa, enfeites, lembranças, descobertas e conquistas, e soma um bônus de `Balance.HERANCA`. Cada buraco sorteia outro terreno e outra cor de terra; o buraco 1 é o de sempre, então os jogos salvos continuam valendo. Só o dono da sala pode, e as visitas vão junto.
 - Cores sóbrias: saturação geral em 78%, com terra, grama, céu e neblina mais apagados. Só minério e avisos continuam vivos, porque são o que você procura.
 - O dia dura 8 minutos e a noite, 3 (`scripts/day.gd`). O relógio é o tempo de jogo, que já ficava salvo; na sala com amigos vale a hora do dono. De noite acendem postes e janelas, e o quintal continua claro o bastante para cavar sem lanterna. Abaixo de uns 10 m a hora do dia quase não muda nada.
 - São duas ruas iguais por dentro (`scripts/street.gd`), uma girada meia volta. Os carros somem dentro dos túneis. O anel de morros é uma malha só, calculada por `Hills.height`, e a cidade do sul usa a mesma conta para pôr cada casa no chão.
@@ -113,6 +119,8 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - Preços: `data/balance.gd`. Sons gerados por `tools/make_sounds.py`, sem gastar créditos.
 - Trinta lofis tocam ao fundo em ordem sorteada, sem repetir antes de todos passarem; perto do radinho do vizinho eles dão lugar ao dele. `tools/make_music.sh` baixa e iguala a altura de todos.
 - Quem joga pode pôr as próprias músicas em `user://musicas` (Ajustes, "Escolher as músicas"). A pasta é relida quando a janela volta ao foco. Elas não vão dentro do jogo.
+- **Mídia de terceiros** (`user://midia`: `baile.ogg`, `baile.ogv`, `radinho.ogg`): a música e o telão do BAILE DO FUNGO e a do radinho do vizinho (`scripts/radio.gd`). Não há licença para redistribuir, então ficam fora do repositório e do `.exe`; sem elas, toca o lofi e o telão não aparece. `tools/make_media.sh` converte os originais. Para um amigo ter o mesmo, ele precisa dos três arquivos na pasta dele.
+- O radinho toca em loop enquanto há alguém a até 12 m. Quando todos passam de 17 m, ele para, e depois segue de onde estava. O dono da sala marca o tempo e avisa os outros, então todos ouvem o mesmo trecho. Os cogumelos pulam a 135 batidas por minuto, seguindo a posição da música.
 
 ## Atualizações
 
@@ -143,7 +151,9 @@ Presets em `export_presets.cfg`, com os modelos de exportação do Godot 4.8 ins
 | Montar o jogo ao abrir | cerca de 1,5 s | |
 | Fechar, já salvo | 0,3 s | |
 
-Um quadro de 60 FPS dura 16,7 ms: nenhum passou disso. Uma rodada de cada; o tempo de fechar é de antes das texturas e do gramado.
+A tabela é da 1.4.0. Na 1.5.0, medida pelo editor e só na qualidade alta: quintal 192 FPS, britadeira na terra 202, três máquinas nas cavernas 171, desabamento 169, enchente 188, casa mobiliada 224, baile com o telão ligado 258. Nas cavernas, 2 de 2.400 quadros passaram de 16,7 ms (17,3 ms).
+
+Um quadro de 60 FPS dura 16,7 ms: na tabela, nenhum passou disso. Uma rodada de cada; o tempo de fechar é de antes das texturas e do gramado.
 
 - Quem limita é a placa de vídeo, não os scripts. `tests/run.sh custo` desliga uma parte por vez e diz quanto cada uma pesa.
 - Sombra de contato, brilho e neblina são calculados em resolução menor (`project.godot`). A grama tem menos folhas depois de 13 m. Rua, nuvens, morros e tralhas enterradas não fazem sombra.
@@ -152,29 +162,29 @@ Um quadro de 60 FPS dura 16,7 ms: nenhum passou disso. Uma rodada de cada; o tem
 
 ## Ritmo simulado
 
-Seis partidas inteiras de um robô, com sorteios diferentes: três sem hesitar (rápido) e três cavando metade do tempo e demorando mais na loja (lento). Uma pessoa deve ficar perto do lento ou acima dele. Medianas:
+Partidas inteiras de um robô, três por coluna, com sorteios diferentes. As duas rápidas cavam sem hesitar e já têm os eventos da 1.5.0; o segundo buraco começa com a vantagem de preço. A lenta cava metade do tempo e demora mais na loja; ela é da 1.4.0, sem eventos e com o elevador antigo, e não foi refeita: hoje leva mais. Uma pessoa deve ficar perto do lento ou acima dele. Medianas:
 
-| Marco | Rápido | Lento |
-|---|---|---|
-| Pá | 23 s | 55 s |
-| Picareta | 1 min 53 s | 3 min 39 s |
-| Elevador | 2 min 23 s | 4 min 57 s |
-| Pedra, 15 m | 2 min 0 s | 3 min 25 s |
-| Cavernas, 45 m | 3 min 58 s | 8 min 9 s |
-| Esteira | 4 min 4 s | 8 min 14 s |
-| Escavadora | 4 min 18 s | 9 min 25 s |
-| Britadeira | 11 min 16 s | 22 min 3 s |
-| Mochila a jato | 13 min 10 s | 27 min 14 s |
-| Geleira, 80 m | 13 min 30 s | 27 min 57 s |
-| Maçarico | 15 min 28 s | 32 min 31 s |
-| Selva, 120 m | 17 min 21 s | 36 min 17 s |
-| Laser | 18 min 39 s | 39 min 4 s |
-| Cidade perdida, 160 m | 18 min 47 s | 39 min 21 s |
-| Última moeda, 195,8 m | 19 min 10 s | 39 min 59 s |
+| Marco | Rápido | Rápido, segundo buraco | Lento (1.4.0) |
+|---|---|---|---|
+| Pá | 25 s | 25 s | 55 s |
+| Picareta | 1 min 52 s | 1 min 51 s | 3 min 39 s |
+| Elevador | 2 min 21 s | 1 min 53 s | 4 min 57 s |
+| Pedra, 15 m | 1 min 44 s | 1 min 43 s | 3 min 25 s |
+| Cavernas, 45 m | 4 min 47 s | 4 min 23 s | 8 min 9 s |
+| Esteira | 4 min 5 s | 3 min 24 s | 8 min 14 s |
+| Escavadora | 4 min 22 s | 3 min 39 s | 9 min 25 s |
+| Britadeira | 16 min 27 s | 10 min 41 s | 22 min 3 s |
+| Mochila a jato | 18 min 57 s | 13 min 18 s | 27 min 14 s |
+| Geleira, 80 m | 19 min 15 s | 13 min 25 s | 27 min 57 s |
+| Maçarico | 22 min 26 s | 17 min 52 s | 32 min 31 s |
+| Selva, 120 m | 24 min 28 s | 20 min 21 s | 36 min 17 s |
+| Laser | 27 min 4 s | 21 min 17 s | 39 min 4 s |
+| Cidade perdida, 160 m | 27 min 26 s | 22 min 24 s | 39 min 21 s |
+| Última moeda, 195,8 m | 28 min 23 s | 23 min 6 s | 39 min 59 s |
 
 - Chegar ao fim leva cerca de 2 vezes o que levava na 1.0.1 (10 e 17 min). Mochilas três a quatro vezes maiores que as da 1.3.0 cortaram as idas à banca de 13 para 4 ou 5; o ritmo lento ficou igual. As melhorias mais caras não são necessárias para isso: comprar tudo leva bem mais.
-- A meta é uma compra a cada 30 a 90 s. Das 239 compras, 217 vieram em até 90 s. A maior espera foi de 342 s, antes do maçarico.
-- O robô compra sempre o mais barato, não conversa, não usa a loja nem o jato, e às vezes se enrosca (101 resgates nas seis partidas).
+- A meta é uma compra a cada 30 a 90 s. Nas três partidas rápidas com eventos, 110 das 121 compras vieram em até 90 s; a maior espera foi de 247 s. Ir até a cabine e levar só o que ela aguenta fez a partida rápida passar de 18 para 28 min.
+- O robô compra sempre o mais barato, não conversa, não usa a loja nem o jato, e às vezes se enrosca (82 resgates nas três partidas com eventos e 83 no segundo buraco: ele não abre caminho até a cabine quando há parede no meio).
 
 Para repetir: `tests/run.sh ritmo [lento] 1 > r1.txt` (o número é o sorteio) e `python tests/ritmo.py r1.txt r2.txt ...`.
 
@@ -197,14 +207,19 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh final`: da última moeda ao cartão final, e reabrir depois
 - `tests/run.sh segredo`: gruta, porta vermelha, sala, conversa com o vizinho, baú, saída e jogo salvo lá dentro
 - `tests/run.sh esconderijos`: as cinco salas das camadas de baixo, da gruta ao baú, e o jogo salvo lá dentro
+- `tests/run.sh radinho`: começa ao chegar, para sem ninguém, segue de onde estava e recomeça no fim
 - `tests/run.sh novo`: baús, loja, ferramentas por camada, objetos guardados, jato, cogumelos, embalo, conquistas, menus, gráficos e código da sala
+- `tests/run.sh eventos`: os cinco eventos, do aviso ao fim, e trinta seguidos sem prender ninguém
+- `tests/run.sh turma`: mural, pedregulho, corrida e corda, sozinho
+- `tests/run.sh turma2 [janela]`: o mesmo com dois jogos na sala, gestos em dupla e a troca de buraco com a visita dentro
+- `tests/run.sh casa`: porta, catálogo, móveis, estantes, tapar o buraco, queda de luz no meio e o editor de roupa
 - `tests/run.sh coop [janela]`: dois jogos na mesma sala, da entrada ao final, conferindo que o buraco é igual nos dois
 - `tests/run.sh cheia`: seis jogos ao mesmo tempo, cinco entram na sala e o sexto fica de fora
 - `tests/run.sh bonecos`: os bonecos com cada ferramenta
 - `tests/run.sh gestos`: fotos de cada gesto em cinco momentos, tombos, a roda e as caras do vizinho
 - `tests/run.sh maos [ferramenta]`: o golpe de cada ferramenta em 12 quadros
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
-- `tests/run.sh ritmo [lento] [sorteio]`: tempo até cada compra; `tests/ritmo.py` resume várias rodadas
+- `tests/run.sh ritmo [lento] [eventos] [heranca] [sorteio]`: tempo até cada compra, com eventos ligados ou no segundo buraco; `tests/ritmo.py` resume várias rodadas
 - `teste.console.exe -- atualiza`: no executável de teste com versão menor que a publicada, baixa a do GitHub e reinicia nela; apague o `override.cfg` assim que ele abrir
 - `tests/run.sh custo`: quanto cada parte da imagem e cada script pesa; rode sozinho
 - `tests/run.sh fps [baixa]`: desempenho na qualidade alta ou na baixa; rode sozinho

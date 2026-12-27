@@ -27,6 +27,8 @@ func load_file() -> void:
 		counts[key] = maxf(v, 0.0) if (v is float or v is int) and is_finite(v) else 0.0
 		if c.get_value("feitas", id, false) == true:
 			done[id] = true
+	var best: Variant = c.get_value("contagem", "corrida_kg", 0.0)   # recorde da corrida, que não dá conquista
+	counts.corrida_kg = maxf(best, 0.0) if (best is float or best is int) and is_finite(best) else 0.0
 
 
 func save_file() -> void:

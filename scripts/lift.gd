@@ -1,10 +1,11 @@
 class_name Lift
 extends Node3D
-## Elevador de carga: E perto do poço manda a terra da mochila para cima. Ninguém anda nele.
+## Elevador de carga: E junto da cabine manda para cima o que couber nela. Ninguém anda nele.
 
 const HALF := 0.85          # meia largura da cabine
 const TOP_Y := 0.06
-const REACH := 6.0          # o que se cava até aqui puxa o fundo para baixo, e daqui dá para mandar carga
+const REACH := 6.0          # o que se cava até aqui puxa o fundo para baixo
+const NEAR := 2.4           # do meio da cabine até quem põe carga nela
 
 signal delivered(cargo: Dictionary)
 
@@ -20,6 +21,9 @@ var waiting := {}           # o mesmo, esperando a cabine lá embaixo
 
 var net_y := TOP_Y          # na sala de um amigo: altura que ele mandou
 var _goal := 0.0
+var _rest := INF            # chão de verdade, logo abaixo do fundo
+var _look := 0.0            # s até olhar o chão de novo
+var _shut := 0              # ms até aceitar outra carga: na sala de um amigo, a cabine demora a sair
 var _wait := 0.0
 var _cabin := Node3D.new()
 var _cable := MeshInstance3D.new()
@@ -108,12 +112,12 @@ func _physics_process(delta: float) -> void:
 		var resting := at_bottom()
 		bottom = maxf(bottom - 0.12, _goal)
 		terrain.dig(Vector3(column.x, bottom + 0.5, column.y), 1.35, 50.0)
-		if bottom <= _goal + 0.1:   # abriu para uma caverna? vai até o chão dela
-			var ground := terrain.floor_below(column.x, column.y, bottom)
-			if ground < bottom - 1.5:
-				_goal = ground
+		_rest = INF
+		_look = 0.0
 		if resting:
 			y = minf(y, bottom + 0.1)
+	else:
+		_settle(delta)
 	_wait -= delta
 	if _wait <= 0.0:
 		if target != 0:
@@ -131,9 +135,43 @@ func _physics_process(delta: float) -> void:
 	_move_cabin()
 
 
-## Enche a cabine até o limite. O que não coube vai na próxima, sozinho.
+## Cavaram embaixo do poço, ou ele abriu para uma caverna: a cabine desce até encostar no chão.
+func _settle(delta: float) -> void:
+	_look -= delta
+	if _look <= 0.0:
+		_look = 0.3
+		var ground := terrain.floor_below(column.x, column.y, bottom)
+		if ground < bottom - 1.5:
+			_goal = ground + 0.85   # o poço abre isso abaixo do fundo
+			return
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:   # apoia no canto mais alto
+			ground = maxf(ground, terrain.floor_below(column.x + corner.x * HALF, column.y + corner.y * HALF, bottom))
+		_rest = ground
+	if _rest < bottom:
+		var resting := at_bottom()
+		bottom = maxf(bottom - 0.06, _rest)
+		_goal = minf(_goal, bottom)
+		if resting:
+			y = minf(y, bottom + 0.1)
+
+
+## kg por viagem.
+func holds() -> float:
+	return Game.best("cabine", Balance.CABINE)
+
+
+## Tem alguém junto da cabine?
+func attended() -> bool:
+	return _beside(player.position) or Net.avatars.values().any(func(a: Avatar) -> bool: return _beside(a.goal))
+
+
+func _beside(p: Vector3) -> bool:
+	return absf(p.y - bottom) < 3.0 and _across(p) < NEAR * Game.mult("alcance")
+
+
+## Enche a cabine até o limite. Quem põe carga já respeita o limite; só sobra algo se dois amigos puserem juntos, e isso vai na próxima.
 func _fill() -> void:
-	var part := minf(Game.best("cabine", Balance.CABINE) / maxf(Game.weight(waiting.mochila), 0.01), 1.0)
+	var part := minf(holds() / maxf(Game.weight(waiting.mochila), 0.01), 1.0)
 	cargo = {"mochila": {}, "tralhas": waiting.tralhas}
 	for k: String in waiting.mochila:
 		cargo.mochila[k] = waiting.mochila[k] * part
@@ -192,18 +230,29 @@ func center(p: Vector3) -> Vector3:
 
 
 func in_reach(p: Vector3) -> bool:
-	return p.y < -1.0 and bottom < -1.5 and _across(p) < REACH * Game.mult("alcance") and Game.load_value() > 0.0
+	return p.y < -1.0 and bottom < -1.5 and _beside(p) and Game.sale_value() > 0.0
 
 
 func prompt() -> Array:
-	var v := Game.load_value()
-	return ["Mandar a carga por %s" % Game.reais(v * Game.mult("preco_esteira")) if has_belt else "Mandar a carga por %s, com 30%% de frete" % Game.reais(v * (1.0 - Balance.FRETE)), true]
+	if not _open():
+		return ["A cabine já volta", false]
+	var what := "a carga" if Game.load_kg() <= holds() else "%s kg" % Game.milhar(holds())
+	var v := Game.sale_value(holds())
+	return ["Mandar %s por %s" % [what, Game.reais(v * Game.mult("preco_esteira"))] if has_belt else "Mandar %s por %s, com 30%% de frete" % [what, Game.reais(v * (1.0 - Balance.FRETE))], true]
+
+
+## A cabine está embaixo e vazia.
+func _open() -> bool:
+	return at_bottom() and waiting.is_empty() and Time.get_ticks_msec() >= _shut
 
 
 func use() -> void:
+	if not _open():
+		return
+	_shut = Time.get_ticks_msec() + 800
 	Sfx.play("terra", 0.45)
 	_throw()
-	var load := Game.take_load()
+	var load := Game.take_sale(holds())
 	if Net.guest:
 		Net.lift_send.rpc_id(1, load)
 	else:

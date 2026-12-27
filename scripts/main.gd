@@ -11,10 +11,10 @@ const AMBIENT := [
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
 	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "tool5": [KEY_5], "tool6": [KEY_6], "tool7": [KEY_7], "light": [KEY_F], "build": [KEY_B], "shop": [KEY_TAB], "pause": [KEY_ESCAPE], "item1": [KEY_8], "item2": [KEY_9], "item3": [KEY_0],
-	"refuel": [KEY_G], "stow": [KEY_X], "drop": [KEY_Q], "emote": [KEY_T],
+	"refuel": [KEY_G], "stow": [KEY_X], "drop": [KEY_Q], "emote": [KEY_T], "rope": [KEY_C],
 }
 
-var terrain := Terrain.new()
+var terrain: Terrain
 var ladder := Ladder.new()
 var player := Player.new()
 var finds := Finds.new()
@@ -24,9 +24,14 @@ var sacks := Sacks.new()
 var shelf := Shelf.new()
 var fx := Fx.new()
 var gate := Gate.new()
+var events := Events.new()
+var crew := Crew.new()
+var board := Board.new()
+var home := Home.new()
 var bunker := Bunker.new()
 var dens: Array[Den] = []
 var hud := Hud.new()
+var radio: Radio
 
 var _env := Environment.new()
 var _sun := DirectionalLight3D.new()
@@ -37,6 +42,7 @@ var _mound: Node3D
 var _mound_kg := -1.0
 var _bought := {}            # enfeites já postos no quintal
 var _dog: Node3D
+var _again: Spot            # no monte de terra: tapar o buraco, depois do final
 
 
 func _ready() -> void:
@@ -50,6 +56,7 @@ func _ready() -> void:
 		saved = Net.world.mundo
 	else:
 		saved = Game.load_save()
+	terrain = Terrain.new(Game.hole())
 	if saved.is_empty():   # o buraquinho por onde a moeda caiu
 		terrain.dig(Vector3(0, 0, 0.35), 0.75, 2.0)
 	else:
@@ -142,10 +149,32 @@ func _ready() -> void:
 	finds.player = player
 	add_child(finds)
 	finds.cornered.connect(gate.play)
+	for part: Node in [events, crew, board, home]:
+		part.set("terrain", terrain)
+		part.set("player", player)
+	events.sacks = sacks
+	board.finds = finds
+	board.position = Vector3(9.4, 0, -10.2)
+	home.said.connect(hud.tell)
+	home.catalog.connect(hud.catalog.open)
+	home.moved.connect(hud.blink)
+	board.said.connect(hud.tell)
+	events.said.connect(func(text: String, seconds: float) -> void: hud.say(text, seconds))
+	crew.said.connect(func(text: String, seconds: float) -> void: hud.say(text, seconds))
+	crew.raced.connect(func(text: String) -> void: hud._shout(text, 3.0, 64))
+	crew.broken.connect(func(value: float) -> void:
+		hud._shout("+" + Game.reais(value), 1.8)
+		hud.say("O pedregulho se partiu. Metade era minério", 4.0))
+	for part: Node in [events, crew, board, home]:
+		add_child(part)
+	_again = Spot.make(self, player, Vector3(-10.6, 1.0, -11.0), "Tapar o buraco e começar outro", hud.refill.open)
 	gate.said.connect(func(text: String, seconds: float) -> void: hud.say(text, seconds))
 	gate.finished.connect(func() -> void: hud.show_ending())
 	hud.player = player
 	hud.finds = finds
+	hud.events = events
+	hud.crew = crew
+	hud.board = board
 	for who: Node in [neighbor, decor.resident, shelf, bunker] + dens:
 		who.said.connect(hud.tell)
 	neighbor.chat.connect(hud.talk.open)
@@ -231,6 +260,9 @@ func _check_record() -> void:
 
 
 func _process(delta: float) -> void:
+	_again.on = Game.ended
+	_again.ok = not Net.guest
+	_again.text = "Tapar o buraco e começar outro" if _again.ok else "Só quem abriu a sala pode tapar o buraco"
 	var depth := -player.position.y
 	_light(depth, 1.0 - exp(-3.0 * delta))
 	Feats.reach("fundo", depth)
@@ -377,10 +409,8 @@ func _build_yard() -> void:
 	for t: Array in [["arvore", Vector3(-8, 0, -23), 1.5], ["bananeira", Vector3(3, 0, -20.5), 1.5], ["arvore", Vector3(23, 0, -4), 1.7], ["arvore", Vector3(-23, 0, 10), 1.4], ["bananeira", Vector3(20.5, 0, 8), 1.6]]:
 		Models.put(self, t[0], t[1], t[2] * 5.0, t[2])
 	# O radinho do vizinho, em cima do muro.
-	var radio := Sfx.loop_3d("radio", 0.4, 16.0)
-	radio.bus = "Musica"
-	radio.add_to_group("radinho")
-	radio.stream_paused = false
+	radio = Radio.new()
+	radio.player = player
 	radio.position = Vector3(-17.0, 2.2, -3.9)
 	add_child(radio)
 	Shape.add(radio, Shape.box(Vector3(0.18, 0.32, 0.56)), Shape.mat(Color(0.9, 0.3, 0.25)), Vector3(0, 0.1, 0))

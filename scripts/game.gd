@@ -9,7 +9,7 @@ signal shop_opened
 @warning_ignore("unused_signal")   # emitido pela banca
 signal stall_opened
 
-const MOST_KG := 2000000.0   # de um material numa carga recebida; mais que a maior mochila
+const MOST_KG := 20000000.0   # de um material numa carga recebida; mais que a maior mochila
 const SAVE_VERSION := 2      # 2: o buraco passou de 120 para 200 m
 
 var money := 0.0
@@ -32,6 +32,10 @@ var title := true            # a próxima partida abre na tela inicial
 var busy := false            # há um menu na frente: os controles esperam
 var heard := {}              # fala do vizinho -> já dita
 var played := 0.0            # segundos de jogo
+var orders: Array = [{}, {}, {}]   # mural: {quem, item, qtd, feito, paga, ate, aceita}
+var kept := {}               # tralha -> já tem uma na estante de casa
+var legacy := {}             # bônus de Balance.HERANCA -> quantas vezes: um por buraco tapado
+var dug_kg := 0.0            # cavado desde que o jogo abriu, para a corrida
 
 ## Ajustes de quem joga: ficam fora do jogo salvo e sobrevivem a "Começar de novo".
 var volume := 0.8
@@ -45,6 +49,9 @@ var shake := true
 var nick := ""               # como os amigos veem você
 var shirt := 0
 var hat := 0
+var pants := 0
+var beard := 1
+var glasses := 0
 var video := Graphics.PADRAO.duplicate()
 var config_path := "user://ajustes.cfg"
 
@@ -75,6 +82,9 @@ func load_config() -> void:
 	nick = clean_nick(str(c.get_value("ajustes", "nome", "")))
 	shirt = int(_between(c, "camisa", 0, 0, Avatar.CORES.size() - 1))
 	hat = int(_between(c, "chapeu", 0, 0, Avatar.CHAPEUS.size() - 1))
+	pants = int(_between(c, "macacao", 0, 0, Avatar.MACACOES.size() - 1))
+	beard = int(_between(c, "barba", {0: 1, 2: 2}.get(hat, 0), 0, Avatar.BARBAS.size() - 1))   # até a 1.4.0 a barba vinha no chapéu
+	glasses = int(_between(c, "oculos", 0, 0, Avatar.OCULOS.size() - 1))
 	var raw := {}
 	for k: String in Graphics.PADRAO:
 		if c.has_section_key("video", k):   # sem valor, clean() decide
@@ -94,7 +104,7 @@ func _between(c: ConfigFile, key: String, normal: float, low: float, high: float
 
 func save_config() -> void:
 	var c := ConfigFile.new()
-	for k: Array in [["volume", volume], ["musica", music], ["fundo", tune], ["fundo_ligado", tune_on], ["so_minhas", tune_mine], ["mouse", mouse], ["fov", fov], ["tremor", shake], ["nome", nick], ["camisa", shirt], ["chapeu", hat]]:
+	for k: Array in [["volume", volume], ["musica", music], ["fundo", tune], ["fundo_ligado", tune_on], ["so_minhas", tune_mine], ["mouse", mouse], ["fov", fov], ["tremor", shake], ["nome", nick], ["camisa", shirt], ["chapeu", hat], ["macacao", pants], ["barba", beard], ["oculos", glasses]]:
 		c.set_value("ajustes", k[0], k[1])
 	for k: String in video:
 		c.set_value("video", k, video[k])
@@ -148,6 +158,9 @@ func reset() -> void:
 	items = {}
 	heard = {}
 	played = 0.0
+	orders = [{}, {}, {}]
+	kept = {}
+	legacy = {}
 	refresh()
 
 
@@ -179,12 +192,19 @@ func mult(stat: String) -> float:
 		var total := 1.0
 		for id: String in owned:
 			total *= Balance.MELHORIAS[id].get("efeitos", {}).get(stat, 1.0)
+		if legacy.has(stat):
+			total *= pow(Balance.HERANCA[stat].vezes, legacy[stat])
 		_stats[stat] = total
 	return _stats[stat]
 
 
 func capacity() -> float:
-	return best("mochila", Balance.MOCHILA)
+	return best("mochila", Balance.MOCHILA) * mult("mochila")
+
+
+## Qual buraco é este: 1 na primeira vez, mais um a cada vez que se tapa.
+func hole() -> int:
+	return 1 + legacy.values().reduce(func(a: int, b: int) -> int: return a + b, 0)
 
 
 ## O maior valor de `field` entre as melhorias compradas.
@@ -235,6 +255,7 @@ func tank() -> float:
 
 
 func collect(got: Dictionary) -> void:
+	dug_kg += weight(got)
 	Feats.add("kg", weight(got))
 	if Net.on and Net.people.size() > 1:
 		Feats.add("kg_turma", weight(got))
@@ -269,13 +290,13 @@ func lose(part: float) -> void:
 
 
 func sell() -> bool:
-	var value := load_value()
+	var value := sale_value()
 	if value <= 0.0:
 		return false
-	var kg := load_kg()
 	Feats.add("venda", value)
-	sell_cargo(take_load())
-	sold.emit(value, kg)
+	var cargo := take_sale()
+	sell_cargo(cargo)
+	sold.emit(value, weight(cargo.mochila))
 	return true
 
 
@@ -286,6 +307,55 @@ func take_load() -> Dictionary:
 	trinkets = {}
 	changed.emit()
 	return cargo
+
+
+## Como take_load, mas ficam com você o que uma encomenda aceita ainda pede e o que passar de `most` kg.
+func take_sale(most := INF) -> Dictionary:
+	var parts := _sort_load(most)
+	bag = parts[1].mochila
+	trinkets = parts[1].tralhas
+	changed.emit()
+	return parts[0]
+
+
+func sale_value(most := INF) -> float:
+	var cargo: Dictionary = _sort_load(most)[0]
+	return value_of(cargo.mochila, cargo.tralhas)
+
+
+## [o que se vende, até `most` kg; o que fica com você].
+func _sort_load(most := INF) -> Array:
+	var sale := {"mochila": bag.duplicate(), "tralhas": trinkets.duplicate()}
+	var stay := {"mochila": {}, "tralhas": {}}
+	for o: Dictionary in orders:
+		if not o.get("aceita", false):
+			continue
+		var part := "tralhas" if Balance.TRALHAS.has(o.item) else "mochila"
+		var n: float = minf(sale[part].get(o.item, 0), o.qtd - o.feito)
+		if n <= 0.0:
+			continue
+		sale[part][o.item] -= n
+		if sale[part][o.item] <= 0.0:
+			sale[part].erase(o.item)
+		stay[part][o.item] = stay[part].get(o.item, 0) + (int(n) if part == "tralhas" else n)
+	var part := most / maxf(weight(sale.mochila), 0.01)
+	if part < 1.0:   # um pouco de cada material
+		for k: String in sale.mochila:
+			stay.mochila[k] = stay.mochila.get(k, 0.0) + sale.mochila[k] * (1.0 - part)
+			sale.mochila[k] *= part
+	return [sale, stay]
+
+
+## Tira da mochila até `most` disto e devolve quanto saiu.
+func hand_over(item: String, most: int) -> int:
+	var from := trinkets if Balance.TRALHAS.has(item) else bag
+	var n := mini(int(from.get(item, 0)), most)
+	if n > 0:
+		from[item] -= n
+		if from[item] <= 0:
+			from.erase(item)
+		changed.emit()
+	return n
 
 
 ## Entra (ou sai) dinheiro. Na sala de um amigo, o caixa é dele.
@@ -324,7 +394,7 @@ func surcharge() -> float:
 ## Preço de agora. Os enfeites da banca não mudam.
 func price(id: String) -> float:
 	var info: Dictionary = Balance.MELHORIAS[id]
-	return info.custo * (1.0 if info.ramo == "loja" else 1.0 + surcharge())
+	return info.custo * (1.0 if Balance.is_decor(id) else 1.0 + surcharge())
 
 
 func surcharge_text() -> String:
@@ -362,7 +432,7 @@ func use_item(id: String) -> bool:
 func next_offer() -> String:
 	var best := ""
 	for id: String in Balance.MELHORIAS:
-		if Balance.MELHORIAS[id].ramo != "loja" and why_not(id) in ["", "caro"] and (best == "" or Balance.MELHORIAS[id].custo < Balance.MELHORIAS[best].custo):
+		if not Balance.is_decor(id) and why_not(id) in ["", "caro"] and (best == "" or Balance.MELHORIAS[id].custo < Balance.MELHORIAS[best].custo):
 			best = id
 	return best
 
@@ -388,13 +458,34 @@ func grant(id: String, mine: bool) -> void:
 		tool = id
 	if id in ["jato", "tanque"]:
 		fuel = tank()
+	if Balance.MELHORIAS[id].ramo == "casa":
+		Feats.reach("casa", owned.keys().filter(func(o: String) -> bool: return Balance.MELHORIAS[o].ramo == "casa").size())
 	bought.emit(id)
 	refresh()
 
 
+## Tapa o buraco. Ficam os enfeites, a casa, as descobertas e as lembranças; o resto vira um bônus para sempre. Quem chama reabre a cena.
+func refill(bonus: String) -> void:
+	var stay := owned.keys().filter(Balance.is_decor)
+	var old := [found, kept, legacy]
+	old[2][bonus] = old[2].get(bonus, 0) + 1
+	reset()
+	found = old[0]
+	kept = old[1]
+	legacy = old[2]
+	for id: String in stay:
+		owned[id] = true
+	refresh()
+	world = func() -> Dictionary: return {}   # sem mundo, o próximo nasce intacto
+	save()
+	wait_save()
+	world = Callable()
+	Feats.add("tapado")
+
+
 ## O que todos na sala dividem.
 func shared() -> Dictionary:
-	return {"dinheiro": money, "melhorias": owned.keys(), "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "descobertas": found.keys(), "baus": chests.keys(), "guardados": cleared.keys(), "recorde": record, "tempo": played}
+	return {"dinheiro": money, "melhorias": owned.keys(), "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "descobertas": found.keys(), "baus": chests.keys(), "guardados": cleared.keys(), "recorde": record, "tempo": played, "encomendas": orders, "lembrancas": kept.keys(), "heranca": legacy}
 
 
 func take_shared(d: Dictionary) -> void:
@@ -407,6 +498,7 @@ func take_shared(d: Dictionary) -> void:
 	sold_kg = d.vendido
 	record = d.recorde
 	played = d.get("tempo", played)   # a mesma hora do dia para todos; salas até a 1.1.3 não mandam
+	_take_extras(d)
 	for i: int in d.descobertas:
 		if i >= 0 and i < Texts.ACHADOS.size():
 			found[i] = true
@@ -415,6 +507,21 @@ func take_shared(d: Dictionary) -> void:
 	for i: int in d.guardados:
 		cleared[i] = true
 	refresh()
+
+
+## O que chegou na 1.5.0: jogos salvos antes dela não têm. Só entra o que existe.
+func _take_extras(d: Dictionary) -> void:
+	var list: Array = d.get("encomendas", [])
+	for i in mini(list.size(), orders.size()):
+		var o: Dictionary = list[i]
+		orders[i] = o if o.has_all(["quem", "item", "qtd", "feito", "paga", "ate", "aceita"]) and Texts.PEDIDOS.has(o.item) and o.quem in range(Texts.CLIENTES.size()) else {}
+	for k: String in d.get("lembrancas", []):
+		if Balance.TRALHAS.has(k):
+			kept[k] = true
+	var given: Dictionary = d.get("heranca", {})
+	for k: String in given:
+		if Balance.HERANCA.has(k):
+			legacy[k] = clampi(given[k], 0, 99)
 
 
 ## Entra no buraco de um amigo: mochila e tanque vazios, melhorias dele.
@@ -462,8 +569,11 @@ func save() -> void:
 ## Tudo que é preciso para abrir este buraco de novo, aqui ou na casa de um amigo.
 func snapshot() -> Dictionary:
 	var data := {"versao": SAVE_VERSION, "dinheiro": money, "mochila": bag.duplicate(), "tralhas": trinkets.duplicate(), "melhorias": owned.keys(),
-		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys(), "baus": chests.keys(), "guardados": cleared.keys(), "recorde": record, "gasolina": fuel, "itens": items.duplicate()}
+		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys(), "baus": chests.keys(), "guardados": cleared.keys(), "recorde": record, "gasolina": fuel, "itens": items.duplicate(), "encomendas": orders.duplicate(true), "lembrancas": kept.keys(), "heranca": legacy.duplicate()}
 	var now: Dictionary = world.call()
+	if now.is_empty():   # acabou de tapar o buraco
+		data.mundo = {}
+		return data
 	# O que ainda está voando até o jogador já conta.
 	for kind: String in now.voando:
 		data.tralhas[kind] = data.tralhas.get(kind, 0) + 1
@@ -479,7 +589,8 @@ func wait_save() -> void:
 
 
 static func _write(data: Dictionary, path: String) -> void:
-	data.mundo.terreno = Terrain.pack(data.mundo.terreno)
+	if not data.mundo.is_empty():
+		data.mundo.terreno = Terrain.pack(data.mundo.terreno)
 	# Escreve ao lado e troca no fim: uma queda no meio não estraga o jogo salvo.
 	var f := FileAccess.open_compressed(path + ".tmp", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
@@ -530,6 +641,7 @@ func load_save() -> Dictionary:
 		for i: int in data.get("guardados", []):   # jogos salvos até a 1.0.0 não têm
 			cleared[i] = true
 		record = data.get("recorde", 0.0)
+		_take_extras(data)
 		fuel = clampf(data.get("gasolina", 0.0), 0.0, tank())
 		var had: Dictionary = data.get("itens", {})   # jogos salvos antes da loja não têm
 		for id: String in had:

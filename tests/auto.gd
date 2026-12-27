@@ -40,6 +40,8 @@ func _ready() -> void:
 	Game.load_config()   # começa nos padrões
 	Feats.path = "user://teste_%d_feitos.cfg" % OS.get_process_id()
 	Sfx.folder = "user://teste_%d_musicas" % OS.get_process_id()
+	if not ("esconderijos" in OS.get_cmdline_user_args() or "fps" in OS.get_cmdline_user_args() or "radinho" in OS.get_cmdline_user_args()):
+		Sfx.media = "user://nada"   # como em um computador sem os arquivos de terceiros
 	Sfx.scan()
 	Feats.load_file()
 	Net.reload = _reopen
@@ -72,6 +74,16 @@ func _ready() -> void:
 		await _news()
 	elif "ritmo" in args:
 		await _pace()
+	elif "eventos" in args:
+		await _events()
+	elif "turma" in args:
+		await _crew_and_board()
+	elif "casa" in args:
+		await _house()
+	elif "turma_dono" in args:
+		await _duo_host()
+	elif "turma_visita" in args:
+		await _duo_guest()
 	elif "custo" in args:
 		await _cost()
 	elif "fps" in args:
@@ -86,6 +98,8 @@ func _ready() -> void:
 		await _secret()
 	elif "esconderijos" in args:
 		await _dens()
+	elif "radinho" in args:
+		await _radio()
 	elif "rua" in args:
 		await _town_photos()
 	elif "fotos" in args:
@@ -113,6 +127,7 @@ func _open() -> void:
 	add_child(main)
 	print("abrir: terreno e peças %d ms, cena %d ms" % [made - t, Time.get_ticks_msec() - made])
 	player = main.player
+	main.events.on = false   # sorteio no meio de outro teste atrapalharia; quem quer um evento chama begin()
 
 
 ## Tela inicial: jogo novo, páginas de dentro, começar, voltar, continuar e recomeçar.
@@ -244,6 +259,10 @@ func _reopen() -> void:
 
 
 func _pace() -> void:
+	if "heranca" in OS.get_cmdline_user_args():   # o segundo buraco, com um bônus
+		Game.refill("preco")
+		await _reopen()
+	main.events.on = "eventos" in OS.get_cmdline_user_args()
 	Game.bought.connect(func(id: String) -> void:
 		print("%4d s  +%3d s  %-10s viagem %d, %.0f m" % [clock, clock - last_buy, id, trips, main.terrain.deepest])
 		last_buy = clock)
@@ -345,7 +364,8 @@ func _use_lift(under: bool) -> void:
 	if not under:
 		_dig(get_physics_process_delta_time())
 	elif lift.in_reach(player.position):
-		lift.use()
+		lift.use()   # com a cabine fora, não faz nada: espera ela voltar
+		_stuck = 0.0
 	elif _walk(Vector3(lift.column.x - 1.0, 0, lift.column.y)) > 0.0 and _stuck > 0.7:
 		Input.action_press("jump")
 
@@ -647,6 +667,11 @@ func _machines() -> void:
 	_check(m.lift.bottom < -7.0, "o elevador abriu o poço até %.1f m" % m.lift.bottom)
 	_check(m.lift.at_bottom(), "a cabine desce junto com o poço")
 	Game.collect({"terra": 1000.0})
+	_look(Vector3(m.lift.column.x - 4.0, -7.0, m.lift.column.y), -PI / 2.0, -0.2)
+	await _wait(0.6)
+	_check(not m.lift.in_reach(player.position), "a 4 m da cabine não dá para mandar carga")
+	_look(Vector3(m.lift.column.x - 1.9, m.lift.bottom + 0.4, m.lift.column.y), -PI / 2.0, -0.2)
+	await _wait(0.6)
 	var had := Game.money
 	var worth := Game.load_value() + 60.0
 	await _wait(0.1)
@@ -654,10 +679,13 @@ func _machines() -> void:
 	await _tap(KEY_E)
 	_check(Game.load_kg() == 0.0 and player.position.y < -6.0, "E manda a carga e você fica")
 	await _shot("elevador_carga")
-	Game.collect({"terra": 500.0})   # a cabine está fora: a carga espera
+	Game.collect({"terra": 500.0})
+	m.lift.use()
+	_check(Game.load_kg() == 500.0 and not m.lift.prompt()[1], "com a cabine fora, a carga fica com você: %s" % m.lift.prompt()[0])
+	await _until(func() -> bool: return m.lift.prompt()[1])
 	m.lift.use()
 	await _until(func() -> bool: return m.lift.loads().is_empty() and m.lift.at_bottom())
-	_check(absf(Game.money - had - worth * 0.7) < 1.0, "a carga e a que esperou viram %s, já sem o frete" % Game.reais(Game.money - had))
+	_check(absf(Game.money - had - worth * 0.7) < 1.0, "as duas cargas viram %s, já sem o frete" % Game.reais(Game.money - had))
 	Game.money = 40000.0
 	_look(Vector3(0.0, -7.8, 1.2), PI / 2.0, -0.4)
 	await _tap(KEY_B)
@@ -681,8 +709,9 @@ func _machines() -> void:
 	Game.take_load()
 	Game.collect({"terra": 1000.0})
 	cash = Game.money
-	_look(Vector3(m.lift.column.x - 2.4, m.lift.bottom + 0.4, m.lift.column.y), -PI / 2.0, 0.0)
-	await _wait(0.3)
+	_look(Vector3(m.lift.column.x - 2.0, m.lift.bottom + 0.4, m.lift.column.y), -PI / 2.0, 0.0)
+	await _until(func() -> bool: return m.lift.prompt()[1])   # a escavadora também usa a cabine
+	await _wait(0.1)
 	await _tap(KEY_E)
 	_check(Game.load_kg() == 0.0 and not m.lift.loads().is_empty(), "E despacha a carga com a esteira")
 	_look(Vector3(4.5, 0.1, -8.6), 0.1 - PI / 4.0, -0.2)
@@ -715,11 +744,11 @@ func _upgraded_machines(m: Machines) -> void:
 	Game.money = 0.0
 	Game.owned.merge({"peneira": true, "cabine": true, "arremesso": true})
 	Game.collect({"terra": 10.0})
-	var far := Vector3(m.lift.column.x - 9.0, -5.0, m.lift.column.y)
+	var far := Vector3(m.lift.column.x - 4.5, m.lift.bottom, m.lift.column.y)
 	var near := m.lift.in_reach(far)
 	Game.owned.erase("arremesso")
 	Game.refresh()
-	_check(near and not m.lift.in_reach(far), "o braço de goleiro alcança a 9 m")
+	_check(near and not m.lift.in_reach(far), "o braço de goleiro alcança a 4,5 m")
 	Game.bag = {}
 	m.belt.arrived.emit({"mochila": {"terra": 1000.0}, "tralhas": {}})
 	_check(absf(Game.money - 138.0) < 0.1, "com a peneira, 1 t de terra vale %s" % Game.reais(Game.money))
@@ -729,7 +758,38 @@ func _upgraded_machines(m: Machines) -> void:
 	await _until(func() -> bool: return m.lift.loads().is_empty() and m.belt.pending().is_empty(), 15.0)
 	Game.owned = had
 	Game.refresh()
+	await _deep_lift(m)
 	m.drill.set_physics_process(true)
+
+
+## A cabine leva só o que aguenta, e o poço acompanha qualquer ferramenta até o chão.
+func _deep_lift(m: Machines) -> void:
+	var lift := m.lift
+	await _until(func() -> bool: return lift.prompt()[1])
+	_look(Vector3(lift.column.x - 1.9, lift.bottom + 0.4, lift.column.y), -PI / 2.0, -0.2)
+	Game.money = 0.0
+	Game.bag = {"terra": 45000.0, "pedra": 15000.0}
+	await _wait(0.4)
+	await _shot("elevador_limite")
+	await _tap(KEY_E)
+	_check(absf(Game.load_kg() - 20000.0) < 1.0 and absf(Game.bag.terra - 15000.0) < 1.0 and lift.waiting.is_empty(), "a cabine leva 40 t e o resto fica na mochila: %.0f kg" % Game.load_kg())
+	await _until(func() -> bool: return lift.prompt()[1], 10.0)
+	lift.use()
+	_check(Game.load_kg() < 0.01, "na segunda viagem vai o resto")
+	await _until(func() -> bool: return lift.loads().is_empty() and m.belt.pending().is_empty() and lift.at_bottom(), 15.0)
+	var from := lift.bottom
+	for i in 5:   # raio do laser, na sorte: passa do limite que o elevador ignorava
+		main.terrain.dig(Vector3(lift.column.x, from - 0.6 - i * 1.2, lift.column.y), 1.96, 50.0)
+	var ground: float = main.terrain.floor_below(lift.column.x, lift.column.y, from)
+	await _wait(2.5)
+	ground = main.terrain.floor_below(lift.column.x, lift.column.y, lift.bottom)
+	_check(from - lift.bottom > 5.0 and lift.bottom - ground < 0.9 and lift.at_bottom(), "cavar embaixo com o laser leva o elevador de %.1f a %.1f m, com o chão em %.1f" % [from, lift.bottom, ground])
+	var there := lift.bottom
+	await _wait(1.5)
+	_check(absf(lift.bottom - there) < 0.3, "e ele para no chão, sem continuar cavando sozinho")
+	_look(Vector3(lift.column.x - 2.2, lift.bottom + 1.0, lift.column.y), -PI / 2.0, -0.4)
+	await _wait(0.5)
+	await _shot("elevador_chao")
 
 
 ## Gasolina, pedal, ponta fraca, guardar e montar em outro lugar.
@@ -954,7 +1014,7 @@ func _emotes() -> void:
 		var id: String = Emote.TODOS.keys()[i]
 		_key(KEY_T, true)
 		await _wait(0.1)
-		_nudge(Vector2.from_angle(i * TAU / 8.0 - PI / 2.0) * 60.0)
+		_nudge(Vector2.from_angle(i * TAU / Emote.TODOS.size() - PI / 2.0) * 60.0)
 		await _wait(0.1)
 		if id == "danca":
 			await _shot_if("roda")
@@ -967,6 +1027,9 @@ func _emotes() -> void:
 			await _wait(2.2)
 			_check(player.emote == "" and player._me == null and player.hands.visible and absf(player.rotation.y - 0.4) < 0.01 and absf(player.pitch + 0.3) < 0.01, "acaba sozinho e o olhar volta para onde estava")
 	await _wait(1.0)
+	_check(player.emote == "abraco" and player._me.met < 0.0, "sem ninguém por perto, o abraço espera de braços abertos")
+	player.start_emote("soneca")
+	await _wait(3.5)
 	_check(player.emote == "soneca", "a soneca dura até você se mexer")
 	Input.action_press("forward")
 	await _wait(0.3)
@@ -1397,7 +1460,7 @@ func _sacks() -> void:
 	var all: Dictionary = main.sacks.all
 	Game.bag = {}
 	Game.trinkets = {}
-	_look(Vector3(10, 0.1, 4), 0.0, -0.3)
+	_look(Vector3(-11.5, 0.1, 4), 0.0, -0.3)   # longe do relógio da corrida, que também usa E
 	await _wait(0.2)
 	await _tap(KEY_Q)
 	_check(all.is_empty(), "de mochila vazia, Q não larga nada")
@@ -1524,6 +1587,7 @@ func _coop_host() -> void:
 	_check(await _until(func() -> bool: return guest.emote == "" and guest._eyes.visible), "[dono] e parar")
 	_check(await _until(func() -> bool: return player.emote == "", 4.0), "[dono] o aceno acaba sozinho")
 	_check(await _until(func() -> bool: return Game.sold_kg >= 800.0, 20.0), "[dono] a carga da visita subiu pelo elevador")
+	_check(main.radio.clock > 0.0, "[dono] a visita ligou o radinho aqui também")
 	main.machines.place("esteira", Vector3.ZERO)
 	main.machines.place("broca", Vector3(-2.4, -7.0, 1.6))
 	main.machines.drill.fuel = 2.0
@@ -1614,6 +1678,10 @@ func _coop_guest() -> void:
 	player.start_emote("danca")
 	_check(await _until(func() -> bool: return Net.avatars[1].emote == "aceno"), "[visita] vê a Ana acenar de volta")
 	player.stop_emote()
+	player.position = Vector3(-14, 0.1, -4)
+	_check(await _until(func() -> bool: return main.radio.on and main.radio.song.playing), "[visita] chega perto do radinho e ele começa")
+	player.position = Vector3(lift.column.x - 2.0, lift.bottom + 0.4, lift.column.y)
+	await _wait(0.4)
 	lift.use()
 	_check(Game.load_kg() == 0.0 and await _until(func() -> bool: return Game.sold_kg >= kg + 800.0, 15.0), "[visita] manda a carga e ela é vendida")
 	_check(await _until(func() -> bool: return main.machines.belt != null), "[visita] vê a esteira que o dono montou")
@@ -1914,6 +1982,36 @@ func _secret() -> void:
 
 
 ## Um esconderijo por camada: a gruta no caminho, a porta, a sala a pé, quem mora lá, o baú e o jogo salvo lá dentro.
+## Radinho: começa quando alguém chega, para sem ninguém, segue de onde estava e recomeça no fim.
+func _radio() -> void:
+	var r: Radio = main.radio
+	var have := FileAccess.file_exists(Sfx.media.path_join(Radio.FILE))
+	_look(Vector3(12, 0.1, 10), 0.0, 0.0)
+	await _wait(0.5)
+	if have:
+		_check(await _until(func() -> bool: return r.lent, 10.0), "o arquivo do radinho abriu")
+	_check(not r.on and not r.song.playing and r.clock == 0.0, "sem ninguém perto, fica parado (%s, %s, %.2f s)" % [r.on, r.song.playing, r.clock])
+	player.position = Vector3(-14, 0.1, -4)
+	await _wait(2.0)
+	_check(r.on and r.song.playing and absf(r.song.get_playback_position() - r.clock) < 0.5 and r.clock > 1.5, "alguém chegou: toca do começo (%.1f s)" % r.clock)
+	player.position = Vector3(12, 0.1, 10)
+	await _wait(0.3)
+	var held := r.clock
+	await _wait(1.0)
+	_check(not r.on and not r.song.playing and r.clock == held, "foi embora: para em %.1f s" % held)
+	player.position = Vector3(-14, 0.1, -4)
+	await _wait(0.5)
+	_check(r.on and r.clock > held and r.clock < held + 1.0 and absf(r.song.get_playback_position() - r.clock) < 0.5, "voltou: segue de onde estava")
+	var whole := r.song.stream.get_length()
+	r.tune(true, whole - 1.0)
+	await _wait(2.5)
+	_check(r.song.playing and r.song.get_playback_position() < 3.0, "no fim, aos %.0f s, recomeça" % whole)
+	r.tune(true, whole * 2.0 + 30.0)
+	await _wait(0.3)
+	_check(absf(r.song.get_playback_position() - 30.3) < 0.6, "quem entra depois de duas voltas cai no ponto certo")
+	print("OK    arquivos de terceiros nesta máquina: ", have)
+
+
 func _dens() -> void:
 	Game.owned = {"pa": true, "lanterna": true}
 	Game.refresh()
@@ -1944,6 +2042,26 @@ func _dens() -> void:
 		player.hands.hide()
 		await _wait(0.3)
 		await _shot("den%d_sala" % den.id)
+		if den.id == 1:
+			var ups := 0
+			var low := true
+			for i in 240:   # pulos em 4 s
+				await get_tree().physics_frame
+				var y: float = den._alive[1].position.y
+				if low and y > 0.14:
+					ups += 1
+					low = false
+				elif y < 0.08:
+					low = true
+			_check(ups >= 8 and ups <= 10, "BAILE DO FUNGO: %d pulos em 4 s, na batida de 135 por minuto" % ups)
+			if den._film:
+				var was := den._film.stream_position
+				await _wait(1.0)
+				_check(den._film.is_playing() and den._film.stream_position != was and den._film.get_video_texture().get_width() == 432, "BAILE DO FUNGO: o vídeo passa no telão")
+				den._film.stream_position = 13.0
+				await _wait(2.5)
+				_check(den._film.is_playing() and den._film.stream_position < 5.0, "BAILE DO FUNGO: e recomeça sozinho")
+				await _shot("baile_telao")
 		player.hands.show()
 		var who: Vector3 = Den.PLACES[den.id].onde
 		_look(frame * Vector3(who.x, 0.05, who.z + 1.7), yaw, 0.0)
@@ -2179,7 +2297,18 @@ func _fps() -> void:
 	await _wait(12.0)   # o elevador abre o poço dele
 	main.terrain.stats = {"build_ms": [], "apply_ms": [], "wait_ms": []}
 	await _sample("britadeira e as três máquinas nas cavernas", 14.0)
+	for what: String in ["desabamento", "enchente"]:
+		main.events.begin(what, 1, player.position)
+		await _sample("britadeira durante o evento %s" % what, 5.0)
+	main.events.finish()
 	_playing = false
+	for id: String in Balance.MELHORIAS:
+		if Balance.MELHORIAS[id].ramo == "casa":
+			Game.owned[id] = true
+	Game.refresh()
+	_look(Home.AT + Vector3(-3.6, 0.1, 2.6), -0.7, -0.12)
+	await _wait(1.0)
+	await _sample("na casa mobiliada", 3.0)
 	main.gate._swing(1.0)
 	_look(Gate.SPOT + Vector3(0.5, 0.1, -3.5), 0.0, -0.5)
 	await _wait(1.0)
@@ -2290,3 +2419,524 @@ func _sample(what: String, sec: float) -> void:
 		last = now
 	times.sort()
 	print("%s: %.0f FPS | 1%% pior %.1f ms | máx %.1f ms | acima de 16,7 ms: %d de %d" % [what, times.size() / sec, times[int(times.size() * 0.99)], times[-1], times.filter(func(t: float) -> bool: return t > 16.7).size(), times.size()])
+
+
+# ---------------------------------------------------------------- 1.5.0
+
+## Os cinco eventos, sozinho: tests/run.sh eventos
+func _events() -> void:
+	var ev: Events = main.events
+	Game.owned = {"pa": true, "picareta": true, "mochila4": true, "jato": true}
+	Game.tool = "picareta"
+	Game.refresh()
+	_pit(14.0)
+	ev._draw_one()
+	_check(ev.kind == "", "ninguém no buraco, nada acontece")
+	_look(Vector3(0, -13.6, 0.7), 0.0, -0.2)
+	await _wait(0.8)
+	var floor_y := player.position.y
+	var kinds := {}
+	for i in 60:
+		ev._draw_one()
+		kinds[ev.kind] = true
+		ev.finish()
+	_check(kinds.has_all(Balance.EVENTO.keys()), "o sorteio sai em todos: %s" % ", ".join(kinds.keys()))
+	for s: int in main.sacks.all.keys():
+		main.sacks.pour(s, INF)
+	# Desabamento: fica parado, leva pedrada, não perde nada e ganha um saco.
+	Game.bag = {"terra": 100.0}
+	ev.begin("desabamento", 1, player.position)
+	_check(ev._rocks.size() >= 3 and ev.left > 0.0, "o desabamento tem %d pedras" % ev._rocks.size())
+	await _wait(2.2)
+	player.pitch = -0.55
+	await _shot_if("evento_desabamento")
+	await _wait(2.0)
+	_check(await _until(func() -> bool: return ev.kind == "", 12.0) and main.sacks.all.size() == 1 and Game.bag == {"terra": 100.0}, "acaba, deixa um saco de minério e a mochila fica intacta")
+	main.sacks.pour(main.sacks.all.keys()[0], INF)
+	await _until(func() -> bool: return player._free())
+	# Gás: tonteia, não prende e explode com fogo.
+	ev.start("gas", player.position + Vector3(0.6, 1, 0), 1, 5)
+	await _wait(0.4)
+	_check(player.woozy == 1.0 and player._free() and ev.status() != "", "o gás deixa tonto, mas dá para andar: %s" % ev.status())
+	await _shot_if("evento_gas")
+	Game.bag = {}
+	var solid := _solid_near(ev._at)
+	player.blast(player.position + Vector3(0, 1, 0))
+	_check(ev.kind == "" and _solid_near(player.position) < solid and Game.load_kg() > 100.0, "dinamite acende o gás e abre um salão: %.0f kg" % Game.load_kg())
+	await _wait(0.2)
+	_check(player.woozy == 0.0, "o gás some junto")
+	await _until(func() -> bool: return player._free())
+	# Ouro: só com a ferramenta, com limite, e some no prazo.
+	Game.bag = {}
+	_look(Vector3(0, floor_y, 0.7), 0.0, 0.0)
+	await _wait(1.0)
+	ev.begin("ouro", 1, player.position)
+	_check(ev.kind == "ouro", "o veio aparece numa parede à vista")
+	var gold := ev._at
+	player.look_at(Vector3(gold.x, player.position.y, gold.z))
+	var away := (player.camera.global_position - gold).normalized()
+	player.set_physics_process(false)
+	player.camera.look_at_from_position(gold + away * 1.6, gold)
+	await _shot_if("evento_ouro")
+	for i in 20:
+		ev.struck(gold + away * 1.5, -away, 2.5)
+	player.set_physics_process(true)
+	var want: float = Balance.chest_value(-gold.y) * Balance.EVENTO.ouro.premio
+	_check(absf(Game.bag.ouro * Balance.MATERIAIS.ouro.preco - want) < 1.0 and ev._hits == 14, "o veio paga %s e acaba em 14 golpes" % Game.reais(want))
+	ev.left = 0.05
+	await _wait(0.2)
+	_check(ev.kind == "" and ev.get_child_count() == 0, "o tempo acaba e o veio some")
+	# Enchente: boia até perto da boca e desce sem machucar.
+	_look(Vector3(0, floor_y, 0.7), 0.0, 0.0)
+	ev.begin("enchente", 1, player.position)
+	await _wait(8.5)
+	player.pitch = -0.5
+	await _shot_if("evento_enchente")
+	player.set_physics_process(false)
+	player.position.y = ev._water.position.y + 1.2
+	player.camera.look_at_from_position(ev._water.position + Vector3(2.2, 3.2, 2.2), ev._water.position + Vector3(-1, 0, -1))
+	await _shot_if("evento_agua")
+	player.position.y -= 2.2
+	player.set_physics_process(true)
+	_check(player.position.y > ev._at.y + 5.0 and player.position.y < ev._water.position.y, "a água leva você para cima: %s" % Game.metros(-player.position.y))
+	ev._t = 30.0
+	ev.left = 8.0
+	_check(await _until(func() -> bool: return ev.kind == "", 12.0) and await _until(func() -> bool: return player.water == -INF, 0.5) and player.stunned == 0.0, "a água baixa e ninguém se machuca")
+	# Toupeira: rouba da mochila, e três golpes trazem tudo de volta.
+	await _until(func() -> bool: return player.is_on_floor())
+	Game.bag = {"terra": 1000.0}
+	ev.begin("toupeira", 1, player.position)
+	_check(absf(Game.bag.terra - 750.0) < 0.1 and ev._mole_up > 0.0, "a toupeira leva um quarto da mochila")
+	await _wait(0.4)
+	player.look_at(Vector3(ev._at.x, player.position.y, ev._at.z))
+	player.pitch = -0.45
+	await _shot_if("evento_toupeira")
+	for i in 3:
+		await _until(func() -> bool: return ev._mole_up > 0.3)
+		var at := ev._mole.position + Vector3.UP * 0.5
+		_check(ev.struck(at + Vector3(0, 0.6, 0.6), Vector3(0, -0.7, -0.7), 2.0), "acertou a toupeira")
+	_check(ev.kind == "" and main.sacks.all.values().any(func(s: Sack) -> bool: return absf(s.cargo.mochila.get("terra", 0.0) - 250.0) < 0.1) and main.sacks.all.size() == 2 and Feats.done.has("toupeira"), "ela devolve o saco e deixa outro")
+	for s: int in main.sacks.all.keys():
+		main.sacks.pour(s, INF)
+	main.sacks.add({"mochila": {"terra": 90.0}, "tralhas": {}}, player.position + Vector3(1, 0.3, 0))
+	ev.begin("toupeira", 1, player.position)
+	_check(main.sacks.all.is_empty() and Game.bag.terra == 750.0, "se há um saco no chão, ela prefere o saco")
+	ev._pops = 9
+	_check(await _until(func() -> bool: return ev.kind == "", 6.0), "sem ninguém bater, ela foge")
+	_check(Feats.counts.evento >= 5.0 and Feats.done.has("susto"), "cinco eventos dão a conquista")
+	# Num bairro apertado nada trava: sorteia muitas vezes com o robô em volta.
+	for i in 30:
+		ev.begin(Balance.EVENTO.keys()[i % 5], 1, player.position + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))
+		await get_tree().process_frame
+		await get_tree().process_frame
+	ev.finish()
+	await _until(func() -> bool: return player._free(), 6.0)
+	_check(player._free() and main.terrain.sample(player.position + Vector3.UP) < 128.0, "depois de 30 eventos seguidos ainda dá para andar")
+
+
+func _solid_near(at: Vector3) -> int:
+	var n := 0
+	for x in range(-4, 5):
+		for y in range(-4, 5):
+			for z in range(-4, 5):
+				n += int(main.terrain.sample(at + Vector3(x, y, z)) >= 128.0)
+	return n
+
+
+## Mural, pedregulhos e corrida, sozinho: tests/run.sh turma
+func _crew_and_board() -> void:
+	var board: Board = main.board
+	var crew: Crew = main.crew
+	await _wait(1.2)
+	_check(Game.orders.all(func(o: Dictionary) -> bool: return not o.is_empty()), "o mural já abre com três pedidos")
+	_check(Game.orders.all(func(o: Dictionary) -> bool: return Balance.MATERIAIS.get(o.item, {"nivel": 1}).nivel == 1), "de começo, só o que a colher alcança: %s" % ", ".join(Game.orders.map(func(o: Dictionary) -> String: return o.item)))
+	_look(Vector3(9.4, 0.1, -7.6), 0.0, 0.0)
+	await _wait(1.2)   # o mural se atualiza uma vez por segundo
+	_check(player.near in board._spots and player.near.text.begins_with("Aceitar"), "E aceita: %s" % player.near.text)
+	await _shot_if("mural")
+	Game.orders[1] = {"quem": 0, "item": "latinha", "qtd": 3, "feito": 0, "paga": 80.0, "ate": Game.played + 300.0, "aceita": false}
+	Game.changed.emit()
+	await _wait(0.1)
+	_tap(KEY_E)
+	await _wait(0.2)
+	_check(Game.orders[1].aceita and "latinhas" in board.status(), "aceitou, e o canto lembra: %s" % board.status())
+	_check(not board._spots[1].ok and board._spots[1].text.begins_with("Traga"), "sem latinha, diz onde procurar: %s" % board._spots[1].text)
+	Game.trinkets = {"latinha": 5}
+	Game.bag = {"terra": 30.0}
+	var money := Game.money
+	Game.sell()
+	_check(Game.trinkets == {"latinha": 3} and Game.money > money, "vender não leva o que a encomenda pede")
+	money = Game.money
+	_tap(KEY_E)
+	await _wait(0.2)
+	_check(Game.orders[1].is_empty() and Game.trinkets.is_empty() and Game.money == money + 80.0, "entregar paga o combinado")
+	await _shot_if("mural_pago")
+	Game.orders[0] = {"quem": 1, "item": "terra" if Texts.PEDIDOS.has("terra") else "argila", "qtd": 100, "feito": 40, "paga": 900.0, "ate": Game.played - 1.0, "aceita": true}
+	money = Game.money
+	_check(await _until(func() -> bool: return Game.money > money and Game.orders[0].get("feito", 0) == 0, 8.0), "prazo vencido paga só o que chegou: %s" % Game.reais(Game.money - money))
+	Game.owned = {"pa": true, "picareta": true, "marreta": true, "mochila4": true}
+	Game.refresh()
+	main.terrain.deepest = 90.0
+	var seen := {}
+	for i in 200:
+		var o := board.offer()
+		seen[o.item] = true
+		var plain := Board.worth(o.item, o.qtd)
+		if o.paga < plain * 2.0 or o.qtd < 1 or Balance.PEDIDOS_KG.get(o.item, 0.0) > 90.0:
+			_check(false, "pedido ruim: %s" % o)
+	_check(seen.size() >= 6, "a 90 m pedem coisas de várias camadas: %s" % ", ".join(seen.keys()))
+	for item: String in Texts.PEDIDOS:
+		_check(Board.what(item, 2).length() > 4, Board.what(item, 2)) if item in ["minhoca", "ferro"] else null
+	main.terrain.deepest = 0.0
+	# Pedregulho: sozinho, só com dinamite.
+	Game.tool = "picareta"
+	var at: Vector3 = Crew.ROCKS[0]
+	main.terrain.dig(at + Vector3(-1.6, 1, 0), 1.6, 50.0)
+	main.terrain.dig(at + Vector3(-1.6, 0.2, 0), 1.6, 50.0)
+	_look(at + Vector3(-1.9, -0.6, 0), -PI / 2.0, -0.05)
+	await _wait(1.0)
+	await _shot_if("pedregulho")
+	Input.action_press("dig")
+	await _wait(1.6)
+	Input.action_release("dig")
+	_check(crew._rocks.has(0) and "duas pessoas" in main.hud._say_text.text, "sozinho a pedra não sai: %s" % main.hud._say_text.text)
+	money = Game.money
+	player.blast(crew._rocks[0].position + Vector3(-1.4, 0.8, 0))
+	_check(not crew._rocks.has(0) and Game.money > money and Game.cleared.has(Crew.FIRST), "dinamite quebra e paga %s" % Game.reais(Game.money - money))
+	var low: Node3D = crew._rocks[1]
+	main.terrain.dig(low.position + Vector3.DOWN * 1.2, 1.5, 50.0)
+	var was := low.position.y
+	await _wait(1.0)
+	_check(low.position.y < was - 0.8, "cavar embaixo derruba o pedregulho: %s" % Game.metros(was - low.position.y))
+	await _until(func() -> bool: return player._free())
+	# Corrida.
+	_look(Vector3(8.4, 0.1, 1.2), -PI / 2.0, -0.1)
+	await _wait(0.5)
+	_check(player.near == crew._watch, "o relógio responde a E")
+	await _shot_if("corrida")
+	_tap(KEY_E)
+	_check(await _until(func() -> bool: return crew.race > 0.0, 7.0), "a corrida começa depois da contagem")
+	Game.collect({"terra": 321.0})
+	await _wait(0.2)
+	_check("321 kg" in crew.status(), "o canto conta: %s" % crew.status().replace("\n", ", "))
+	crew.race = 0.05
+	await _wait(0.4)
+	_check(crew.race < 0.0 and Feats.counts.corrida_kg == 321.0 and Feats.done.has("corrida"), "acaba e guarda o recorde")
+	Feats.save_file()
+	Feats.load_file()
+	_check(Feats.counts.corrida_kg == 321.0, "o recorde volta depois de fechar")
+	_key(KEY_C, true)
+	await _wait(0.1)
+	_key(KEY_C, false)
+	_check("amigos" in main.hud._say_text.text and player.tow == 0, "sozinho, a corda só explica")
+
+
+## A casa, o catálogo e tapar o buraco: tests/run.sh casa
+func _house() -> void:
+	var home: Home = main.home
+	Game.money = 1000000.0
+	Game.changed.emit()
+	_look(Vector3(0.0, 0.1, 14.8), PI, 0.0)
+	await _wait(0.6)
+	_check(player.near is Spot and player.near.text == "Entrar em casa", "a porta responde a E")
+	await _shot_if("casa_porta")
+	_tap(KEY_E)
+	await _wait(0.6)
+	_check(Home.inside(player.position) and player.is_on_floor() and main.hud._depth.text == "Em casa", "entrou em casa")
+	await _shot_if("casa_vazia")
+	_check(not home._cup_spot.ok or Feats.done.size() > 0, "a estante segue as conquistas")
+	_look(Home.AT + Vector3(1.75, 0.1, 2.4), PI, -0.1)
+	await _wait(0.4)
+	_check(player.near is Spot and player.near.text == "Ver catálogo de móveis", "o catálogo fica ao lado da porta")
+	_tap(KEY_E)
+	await _wait(0.3)
+	var page: Stall = main.hud.catalog
+	_check(page.visible and Game.busy and page._rows.size() == 14, "abre com 14 móveis")
+	await _shot_if("catalogo")
+	_tap(KEY_ESCAPE)
+	await _wait(0.2)
+	_check(not page.visible and not Game.busy, "Esc fecha")
+	for id: String in page._rows:
+		page._press(id)
+	home._refresh()
+	_check(page._rows.keys().all(func(id: String) -> bool: return Game.owned.has(id)) and home._put.size() == 14 and Feats.done.has("lar"), "comprou tudo, por %s" % Game.reais(1000000.0 - Game.money))
+	Game.surcharge()
+	await _wait(0.3)
+	for eye: Array in [["casa_1", Vector3(3.2, 0.1, 2.2), 0.75], ["casa_2", Vector3(-3.6, 0.1, 2.6), -0.7], ["casa_3", Vector3(1.8, 0.1, -2.4), 2.6], ["casa_4", Vector3(-1.0, 0.1, -2.2), -2.5]]:
+		_look(Home.AT + eye[1], eye[2], -0.12)
+		await _shot_if(eye[0])
+	# Dá para andar por tudo: do meio até a porta, sem móvel no caminho.
+	_look(Home.AT + Vector3(0, 0.1, -2.4), PI, 0.0)
+	Input.action_press("forward")
+	await _wait(1.9)
+	Input.action_release("forward")
+	_check(player.near is Spot and player.near.text == "Voltar ao quintal", "a passagem até a porta está livre")
+	home._zap()
+	_check(home._channel == 1 and home._screen.text == Texts.CANAIS[1][1], "a tevê muda de canal")
+	# Lembranças: uma de cada, e um prêmio no fim.
+	for k: String in Home._kinds():
+		Game.trinkets = {k: 2}
+		Game.changed.emit()
+		home._keep_one()
+		home._refresh()
+		_check(Game.kept.has(k) and Game.trinkets[k] == 1, "guardou %s" % k) if k == "minhoca" else null
+	Game.trinkets = {}
+	home._refresh()
+	_check(Game.kept.size() == Home._kinds().size() and Feats.done.has("lembranca") and home._keepsakes.get_child_count() == Game.kept.size(), "a estante ficou completa")
+	_look(Home.AT + Vector3(2.6, 0.1, -1.0), -PI / 2.0 + 0.5, 0.05)
+	await _shot_if("casa_lembrancas")
+	_look(Home.AT + Vector3(-2.6, 0.1, -1.0), PI / 2.0, 0.05)
+	await _shot_if("casa_trofeus")
+	# Fechar e abrir dentro de casa.
+	var there := player.position
+	Game.orders[2] = {"quem": 3, "item": "ferro", "qtd": 100, "feito": 10, "paga": 900.0, "ate": Game.played + 400.0, "aceita": true}
+	var asked: Dictionary = Game.orders[2].duplicate()
+	Game.save()
+	Game.wait_save()
+	Game.world = Callable()
+	Game.reset()
+	await _reopen()
+	await _wait(0.4)
+	_check(player.position.distance_to(there) < 0.3 and Game.kept.size() == Home._kinds().size() and main.home._put.size() == 14 and Game.orders[2] == asked, "fechar e abrir em casa mantém casa, estante e encomenda")
+	main.home.go_out()
+	await _wait(0.5)
+	_check(absf(player.position.y) < 0.3 and player.is_on_floor(), "sai no quintal")
+	# Tapar o buraco.
+	_look(Vector3(-9.4, 0.1, -9.4), 0.7, -0.1)
+	await _wait(0.4)
+	_check(player.near != main._again, "antes do final não dá para tapar o buraco")
+	Game.ended = true
+	Game.owned["pa"] = true
+	Game.found[2] = true
+	Game.bag = {"terra": 40.0}
+	Game.refresh()
+	_pit(6.0)
+	await _wait(0.4)
+	_check(player.near == main._again, "depois do final, o monte de terra responde")
+	_tap(KEY_E)
+	await _wait(0.2)
+	var form: Refill = main.hud.refill
+	_check(form.visible and form._go.disabled and form._stay.has_focus(), "sem escolher um bônus não dá para tapar, e o foco está em ficar")
+	await _shot_if("tapar_1")
+	_tap(KEY_ENTER)
+	await _wait(0.2)
+	_check(not form.visible and Game.owned.has("pa"), "Enter sem querer só fecha")
+	var before := hash(main.terrain.density)
+	form.open()
+	form._cards.preco.pressed.emit()
+	await _shot_if("tapar_2")
+	form._go.pressed.emit()
+	await _wait(1.0)
+	_check(is_instance_valid(main) and Game.hole() == 2 and Game.money == 0.0 and Game.bag.is_empty() and not Game.owned.has("pa") and not Game.ended and Game.coin_step == 0, "recomeçou do zero no buraco 2")
+	main.home._refresh()
+	_check(Game.owned.has("pato") and Game.found.has(2) and Game.kept.size() == Home._kinds().size() and main.home._put.size() == 14, "a casa, as descobertas e as lembranças ficaram")
+	_check(is_equal_approx(Game.mult("preco"), 1.35) and Feats.done.has("tapado"), "o bônus vale: %.2fx" % Game.mult("preco"))
+	_check(hash(main.terrain.density) != before and main.terrain.deepest < 2.0, "o terreno é outro")
+	await _shot_if("buraco_2")
+	var fresh := hash(main.terrain.density)
+	Game.save()
+	Game.wait_save()
+	Game.world = Callable()
+	Game.reset()
+	await _reopen()
+	await _wait(0.4)
+	_check(Game.hole() == 2 and hash(main.terrain.density) == fresh and Game.legacy == {"preco": 1}, "fechar e abrir volta ao mesmo buraco 2")
+	# Desligou o computador logo depois de tapar, antes de o buraco novo abrir.
+	Game.refill("forca")
+	Game.reset()
+	await _reopen()
+	await _wait(0.3)
+	_check(Game.hole() == 3 and Game.legacy == {"preco": 1, "forca": 1} and Game.owned.has("sofa") and player.is_on_floor(), "cair a luz no meio não perde nada: buraco 3")
+	await _wardrobe()
+
+
+## Roupa: tudo que o editor oferece, e os chapéus trancados.
+func _wardrobe() -> void:
+	Feats.done.erase("magnata")
+	Game.hat = 4
+	_check(Net.me().chapeu == 0, "chapéu trancado não aparece")
+	Feats.done["magnata"] = true
+	_check(Net.me().chapeu == 4, "com a conquista, aparece")
+	var menu: Menu = main.hud.menu
+	menu.open("amigos")
+	await _wait(0.2)
+	await _shot_if("roupa")
+	var rows := menu._look.get_child_count()
+	(menu._look.get_child(2).get_child(3) as Button).pressed.emit()
+	_check(Game.pants == 2 and menu._look.get_child_count() == rows and menu._look.get_child(2).get_child(3).has_focus(), "trocar a cor do macacão mantém o foco")
+	var n := Game.beard
+	(menu._look.get_child(4) as Button).pressed.emit()
+	(menu._look.get_child(5) as Button).pressed.emit()
+	_check(Game.beard == (n + 1) % 5 and Game.glasses == 1, "barba e óculos trocam")
+	Feats.done.erase("magnata")
+	for i in 12:
+		(menu._look.get_child(3) as Button).pressed.emit()
+		if not Avatar.hat_open(Game.hat):
+			_check(false, "ofereceu chapéu trancado")
+	menu.back()
+	menu.close()
+	var saved := [Game.pants, Game.beard, Game.glasses]
+	Game.load_config()
+	_check([Game.pants, Game.beard, Game.glasses] == saved, "a roupa fica salva")
+	_check(Net._clean_look({"nome": "X", "cor": 99, "macacao": -3, "barba": 50, "oculos": 2}) == {"nome": "X", "cor": 5, "chapeu": 0, "macacao": 0, "barba": 4, "oculos": 2}, "roupa estranha vinda da rede é corrigida")
+
+
+## Dois jogos: eventos, encomenda, pedregulho, corda, corrida, gestos em dupla e buraco novo: tests/run.sh turma2
+func _duo_host() -> void:
+	Game.nick = "Ana"
+	Game.shirt = 1
+	Game.pants = 2
+	Game.glasses = 3
+	Game.owned = {"pa": true, "picareta": true, "mochila4": true, "sofa": true}
+	Game.tool = "picareta"
+	Game.refresh()
+	_pit(14.0)
+	main.terrain.dig(Crew.ROCKS[0] + Vector3(-1.8, 0.6, 0), 2.0, 50.0)
+	Net.host(false)
+	_look(Vector3(11, 0.1, 6), 0.0, -0.1)
+	_check(await _until(func() -> bool: return Net.avatars.size() == 1, 20.0), "[dono] a visita entrou")
+	var id: int = Net.avatars.keys()[0]
+	var guest: Avatar = Net.avatars[id]
+	_check(guest.look.oculos == 2 and guest.look.macacao == 4, "[dono] vê a roupa nova da visita")
+	_check(await _until(func() -> bool: return guest.emote == "toca", 12.0), "[dono] a visita chama para o toca aqui")
+	player.start_emote("toca")
+	await _wait(0.5)
+	await _shot_if("dupla_toca")
+	_check(player.emote == "toca" and player._me.met >= 0.0 and guest.met >= 0.0, "[dono] os dois bonecos se encontram")
+	_check(await _until(func() -> bool: return player.emote == "", 4.0) and Feats.done.has("toca"), "[dono] acaba junto e dá a conquista")
+	_check(await _until(func() -> bool: return guest.emote == "abraco", 8.0), "[dono] a visita pede um abraço")
+	player.start_emote("abraco")
+	await _wait(1.0)
+	_check(player.position.distance_to(guest.goal) < 1.0, "[dono] o abraço chega perto: %.2f m" % player.position.distance_to(guest.goal))
+	await _shot_if("dupla_abraco")
+	await _until(func() -> bool: return player.emote == "", 4.0)
+	# Encomenda que a visita aceita e entrega.
+	Game.orders[0] = {"quem": 2, "item": "latinha", "qtd": 2, "feito": 0, "paga": 70.0, "ate": Game.played + 300.0, "aceita": false}
+	Game.changed.emit()
+	var money := Game.money
+	_check(await _until(func() -> bool: return Game.money >= money + 70.0, 10.0), "[dono] a visita entregou a encomenda")
+	_check(await _until(func() -> bool: return Game.kept.has("minhoca"), 8.0), "[dono] a visita pôs uma lembrança na estante")
+	# Pedregulho a dois.
+	var rock: Node3D = main.crew._rocks[0]
+	_look(rock.position + Vector3(-1.7, 0.4, 0.4), -PI / 2.0, -0.2)
+	money = Game.money
+	await _until(func() -> bool: return guest.goal.y < -9.0, 10.0)
+	Input.action_press("dig")
+	await _wait(0.7)
+	await _shot_if("dupla_pedra")
+	_check(await _until(func() -> bool: return not main.crew._rocks.has(0), 12.0) and Game.money > money, "[dono] a pedra quebra com os dois batendo: %s" % Game.reais(Game.money - money))
+	Input.action_release("dig")
+	# Corda: a visita está no fundo, o dono puxa da beirada.
+	_look(Vector3(-2.6, 0.1, 0.7), -PI / 2.0, -0.7)
+	_check(await _until(func() -> bool: return main.crew.below() == id, 8.0), "[dono] a corda alcança a visita, a %s" % Game.metros(-guest.goal.y))
+	_key(KEY_C, true)
+	await _wait(0.9)
+	await _shot_if("dupla_corda")
+	_check(await _until(func() -> bool: return guest.goal.y > -0.6, 8.0), "[dono] puxou a visita até em cima: %s" % guest.goal)
+	_key(KEY_C, false)
+	await _wait(0.3)
+	_check(main.crew._lines.is_empty(), "[dono] a corda some ao soltar")
+	# Toupeira que rouba da visita.
+	await _until(func() -> bool: return guest.goal.y < -10.0, 8.0)
+	await _wait(0.4)
+	main.events.begin("toupeira", id, guest.goal)
+	_check(await _until(func() -> bool: return main.events._loot.get("mochila", {}).get("terra", 0.0) > 200.0, 4.0), "[dono] a toupeira roubou da mochila da visita")
+	_check(await _until(func() -> bool: return main.events.kind == "", 30.0) and main.sacks.all.size() == 2, "[dono] a visita acertou a toupeira e o saco voltou")
+	main.events.begin("gas", id, guest.goal)
+	_check(await _until(func() -> bool: return main.events.kind == "", 8.0), "[dono] a visita acendeu o gás")
+	# Corrida.
+	_check(await _until(func() -> bool: return main.crew.race > 0.0, 12.0), "[dono] a visita deu a largada")
+	Game.collect({"terra": 100.0})
+	_check(await _until(func() -> bool: return main.crew.scores.get(id, 0.0) >= 250.0, 6.0), "[dono] o placar mostra os dois: %s" % main.crew.status().replace("\n", ", "))
+	main.crew.race = 0.3
+	_check(await _until(func() -> bool: return main.crew.champion != 0, 4.0) and main.crew.champion == id, "[dono] quem cavou mais ganhou")
+	await _wait(1.0)
+	print("[dono] soma ", hash(main.terrain.density))
+	await _wait(1.0)
+	# Buraco novo com a visita dentro.
+	Game.ended = true
+	Net.refill("mochila")
+	_check(await _until(func() -> bool: return is_instance_valid(main) and main.is_node_ready() and Net.avatars.size() == 1 and Game.hole() == 2, 12.0), "[dono] tapou o buraco e a visita continua na sala")
+	_check(await _until(func() -> bool: return Net.avatars.size() == 1 and Net.avatars.values()[0].emote == "aceno", 20.0), "[dono] a visita chegou ao buraco 2 e acenou")
+	print("[dono] novo ", hash(main.terrain.density))
+	_check(await _until(func() -> bool: return Net.avatars.is_empty(), 15.0), "[dono] a visita saiu")
+	Net.leave()
+
+
+func _duo_guest() -> void:
+	Game.nick = "Beto"
+	Game.shirt = 3
+	Game.hat = 1
+	Game.pants = 4
+	Game.glasses = 2
+	Game.money = 77.0
+	Game.refresh()
+	await _wait(1.0)
+	var mine := hash(main.terrain.density)
+	Net.join("127.0.0.1")
+	_check(await _until(func() -> bool: return Net.guest and is_instance_valid(main) and main.is_node_ready() and Net.avatars.size() == 1, 20.0), "[visita] entrou")
+	await _wait(0.5)
+	main.home._refresh()
+	_check(Net.avatars[1].look.macacao == 2 and Net.avatars[1].look.oculos == 3 and main.home._put.has("sofa"), "[visita] vê a roupa da Ana e o sofá da casa")
+	_look(Vector3(11, 0.1, 4.6), PI, 0.0)
+	await _wait(0.8)
+	player.start_emote("toca")
+	_check(await _until(func() -> bool: return player.emote == "toca" and player._me.met >= 0.0, 6.0), "[visita] a Ana respondeu ao toca aqui")
+	_check(await _until(func() -> bool: return player.emote == "", 4.0) and Feats.done.has("toca"), "[visita] e a conquista também veio")
+	await _wait(0.8)
+	player.start_emote("abraco")
+	_check(await _until(func() -> bool: return player.emote == "" and Net.avatars[1].emote == "", 9.0), "[visita] abraçou e soltou")
+	_check(await _until(func() -> bool: return Game.orders[0].get("item") == "latinha" and Game.orders[0].paga == 70.0, 8.0), "[visita] vê a encomenda no mural")
+	main.board._press(0)
+	_check(await _until(func() -> bool: return Game.orders[0].get("aceita", false), 4.0), "[visita] aceita")
+	Game.trinkets = {"latinha": 2, "minhoca": 1}
+	Game.changed.emit()
+	main.board._press(0)
+	_check(await _until(func() -> bool: return Feats.counts.encomenda == 1.0, 4.0) and Game.trinkets == {"minhoca": 1}, "[visita] entrega e recebe o crédito")
+	main.home._keep_one()
+	_check(await _until(func() -> bool: return Game.kept.has("minhoca"), 4.0) and Game.trinkets.is_empty(), "[visita] guarda uma lembrança")
+	await _wait(0.6)
+	var rock: Node3D = main.crew._rocks[0]
+	_look(rock.position + Vector3(-1.7, 0.4, -0.7), -PI / 2.0 - 0.3, -0.2)
+	await _wait(0.6)
+	Input.action_press("dig")
+	_check(await _until(func() -> bool: return not main.crew._rocks.has(0), 14.0) and Feats.done.has("pedregulho"), "[visita] a pedra quebrou aqui também")
+	Input.action_release("dig")
+	_look(Vector3(0.6, -13.0, 0.7), 0.0, 0.3)
+	_check(await _until(func() -> bool: return player.tow == 1, 12.0), "[visita] sente a corda")
+	_check(await _until(func() -> bool: return player.tow == 0 and player.position.y > -1.0, 8.0) and player.stunned == 0.0, "[visita] chegou em cima inteira: %s" % player.position)
+	await _wait(1.0)
+	Game.bag = {"terra": 1000.0}
+	_look(Vector3(0, -13.0, 0.7), 0.0, -0.2)
+	_check(await _until(func() -> bool: return main.events.kind == "toupeira" and Game.bag.terra < 760.0, 12.0), "[visita] foi roubada: sobram %.0f kg" % Game.bag.terra)
+	while main.events.kind == "toupeira":
+		if main.events._mole_up > 0.3 and main.events._mole_up < 1.7:
+			var at: Vector3 = main.events._mole.position + Vector3.UP * 0.5
+			main.events.struck(at + Vector3(0, 0.6, 0.6), Vector3(0, -0.7, -0.7), 2.0)
+			await _wait(0.5)
+		await get_tree().process_frame
+	_check(Feats.done.has("toupeira"), "[visita] pegou a toupeira")
+	_check(await _until(func() -> bool: return main.events.kind == "gas", 6.0), "[visita] vê o gás")
+	main.events.ignite()
+	_check(main.events.kind == "", "[visita] acendeu")
+	await _until(func() -> bool: return player._free(), 6.0)
+	main.crew._ask_race()
+	_check(await _until(func() -> bool: return main.crew.race > 0.0, 8.0), "[visita] corrida valendo")
+	Game.collect({"terra": 250.0})
+	await _wait(1.2)
+	main.crew.race = minf(main.crew.race, 0.6)
+	_check(await _until(func() -> bool: return main.crew.champion == multiplayer.get_unique_id(), 5.0), "[visita] ganhou a corrida")
+	await _wait(0.8)
+	print("[visita] soma ", hash(main.terrain.density))
+	_check(await _until(func() -> bool: return is_instance_valid(main) and main.is_node_ready() and Net.main == main and not Game.busy and Game.hole() == 2 and Net.guest and Net.avatars.size() == 1, 20.0), "[visita] foi junto para o buraco 2")
+	_check(Game.money == 0.0 and Game.bag.is_empty() and Game.owned.keys() == ["sofa"] and is_equal_approx(Game.mult("mochila"), 1.5) and not Game.busy, "[visita] com o bônus da sala, o sofá e mais nada: %s" % [[Game.money, Game.bag, Game.owned, Game.mult("mochila"), Game.busy]])
+	await _wait(0.6)
+	player.start_emote("aceno")
+	await _wait(0.6)
+	print("[visita] novo ", hash(main.terrain.density))
+	await _wait(0.8)
+	Net.leave()
+	_check(await _until(func() -> bool: return not Net.on and is_instance_valid(main) and main.is_node_ready() and main.hud.is_node_ready()), "[visita] saiu")
+	await _wait(0.5)
+	_check(Game.money == 77.0 and hash(main.terrain.density) == mine and Game.hole() == 1, "[visita] voltou para o próprio buraco, intacto")
+

@@ -30,12 +30,19 @@ const COIN_LINES := [
 var player: Player
 var finds: Finds
 var shop: Shop
+var events: Events
+var crew: Crew
+var board: Board
 
 var _root := Control.new()
 var _money := Ui.label("", 34, Ui.INK, 800)
 var _depth := Ui.label("", 22, Ui.SOFT, 600)
 var _goal := Ui.label("", 26, Ui.INK, 800)
 var _next := Ui.label("", 20, Ui.SOFT, 500)
+var _status := Ui.label("", 20, Ui.INK, 700)   # evento, corrida e encomendas
+var _goal_panel: PanelContainer
+var _water := ColorRect.new()            # a cabeça debaixo d'água, ou no gás
+var _dark := ColorRect.new()             # piscada ao passar pela porta de casa
 var _bag := ProgressBar.new()
 var _bag_text := Ui.label("", 22, Ui.INK, 700)
 var _bag_value := Ui.label("", 20, Ui.SOFT, 500)
@@ -53,6 +60,8 @@ var _reticle := Control.new()
 var menu := Menu.new()
 var talk := Talk.new()
 var stall := Stall.new()
+var catalog := Stall.new()
+var refill := Refill.new()
 var wheel := Wheel.new()
 var _bag_panel: PanelContainer
 var _bag_calm := Ui.sticker(Ui.PAPER, 16, 24, 16)
@@ -93,7 +102,14 @@ func _ready() -> void:
 	_reticle.draw.connect(_draw_reticle)
 	_root.add_child(_reticle)
 
-	_corner(Control.PRESET_TOP_LEFT, [_goal, _next])
+	_goal_panel = _corner(Control.PRESET_TOP_LEFT, [_goal, _next, _status])
+	for r: Array in [[_water, Color(0.1, 0.45, 0.65, 0.38)], [_dark, Color(Ui.INK, 0.0)]]:
+		r[0].color = r[1]
+		r[0].set_anchors_preset(Control.PRESET_FULL_RECT)
+		r[0].mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(r[0])
+		_root.move_child(r[0], 0)
+	_water.hide()
 	_corner(Control.PRESET_TOP_RIGHT, [_money, _depth])
 	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_depth.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -172,6 +188,9 @@ func _ready() -> void:
 	_root.add_child(wheel)
 	_root.add_child(stall)
 	Game.stall_opened.connect(stall.open)
+	catalog.home = true
+	_root.add_child(catalog)
+	_root.add_child(refill)
 	menu.player = player
 	menu.theme = _root.theme
 	add_child(menu)   # fora de _root: na tela inicial só ele aparece
@@ -219,6 +238,8 @@ func _greet() -> void:
 		Net.news = ""
 	elif Net.guest:
 		say("Você entrou no buraco de %s. Segure T para acenar" % Net.people[1].nome, 6.0)
+	elif Game.played < 5.0 and Game.hole() > 1:
+		say("Buraco número %d. A moeda caiu nele também. Ela gostou de você" % Game.hole(), 7.0)
 	elif Game.played < 5.0:
 		say("Sua moeda caiu no buraquinho. Segure o botão esquerdo para cavar")
 	else:
@@ -249,7 +270,7 @@ func _build_deal() -> void:
 func _announce() -> void:
 	var best := ""
 	for id: String in Balance.MELHORIAS:
-		if Balance.MELHORIAS[id].ramo == "loja" or _told.has(id) or Game.why_not(id) != "":
+		if Balance.is_decor(id) or _told.has(id) or Game.why_not(id) != "":
 			continue
 		_told[id] = true
 		if best == "" or Balance.MELHORIAS[id].custo > Balance.MELHORIAS[best].custo:
@@ -342,6 +363,10 @@ func _build_ending() -> void:
 	col.add_child(_ending_rows)
 	_keep = Ui.button("Continuar cavando", _close_ending)
 	col.add_child(Ui.primary(_keep))
+	if not Net.guest:
+		col.add_child(Ui.button("Tapar o buraco e começar outro", func() -> void:
+			_ending.hide()
+			refill.open()))
 	col.add_child(Ui.button("Sair do jogo" if Net.guest else "Salvar e sair", Game.quit))
 
 
@@ -349,6 +374,7 @@ func _build_ending() -> void:
 func show_ending() -> void:
 	shop.close_shop()
 	stall.hide()
+	catalog.hide()
 	if talk.visible:
 		talk.close()
 	Ui.clear(_ending_rows)
@@ -369,12 +395,12 @@ func show_ending() -> void:
 func _close_ending() -> void:
 	_ending.hide()
 	Game.halt(false)
-	say("A moeda se foi. O buraco continua seu", 5.0)
+	say("A moeda se foi. O buraco continua seu. Para começar outro, use o monte de terra do quintal", 8.0)
 
 
 ## Antes dos botões, que usariam Tab para trocar o foco.
 func _input(event: InputEvent) -> void:
-	for page: Control in [shop, stall]:
+	for page: Control in [shop, stall, catalog, refill]:
 		if page.visible and (event.is_action_pressed("pause") or event.is_action_pressed("shop")):
 			page.call("close_shop" if page == shop else "close")
 			get_viewport().set_input_as_handled()
@@ -394,7 +420,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		shop.open_shop()
 
 
+## Uma piscada escura: passou pela porta de casa.
+func blink() -> void:
+	_dark.color.a = 1.0
+	create_tween().tween_property(_dark, "color:a", 0.0, 0.45)
+
+
+## O que está acontecendo agora, embaixo do objetivo.
+func _tell_status() -> void:
+	var lines := PackedStringArray()
+	for from: Node in [events, crew, board]:
+		var line: String = from.status()
+		if line != "":
+			lines.append(line)
+	var text := "\n".join(lines)
+	if text == _status.text and _status.visible == (text != ""):
+		return
+	_status.text = text
+	_status.visible = text != ""
+	_goal_panel.reset_size()
+
+
 func _process(delta: float) -> void:
+	_tell_status()
+	var under_water := player.camera.global_position.y < player.water
+	_water.visible = under_water or player._sway > 0.0
+	_water.color = Color(0.1, 0.45, 0.65, 0.38) if under_water else Color(0.45, 0.75, 0.15, 0.26 * player._sway)
 	_reticle.visible = player.emote == "" and not wheel.visible
 	_reticle.queue_redraw()
 	if _stain > 0.0:
@@ -421,10 +472,12 @@ func _process(delta: float) -> void:
 		_gain = 0.0
 		_gain_in = 0.45
 	var under := maxf(-player.position.y, 0.0)
-	_depth.text = "%s, %s" % [Game.metros(under), Balance.CAMADAS[layer_at(under)].nome] if under > 0.3 else "No quintal"
+	_depth.text = "%s, %s" % [Game.metros(under), Balance.CAMADAS[layer_at(under)].nome] if under > 0.3 else ("Em casa" if Home.inside(player.position) else "No quintal")
 	var state := []
 	if player.rescue > 0.0:
 		state = ["R", "Segure para voltar ao quintal, %d%%" % int(player.rescue * 100.0), true]
+	elif player.tow:
+		state = ["Espaço", "Soltar a corda", true]
 	elif player.emote != "":
 		state = ["WASD", "Ande para parar", true]
 	elif player.machines.building != "":
@@ -438,6 +491,8 @@ func _process(delta: float) -> void:
 		state = ["Espaço", "Subir pela escada", true]
 	elif Game.is_full() and under > 1.0:
 		state = ["R", "Segure para voltar ao quintal e perder parte da carga", true]
+	elif _friend_below():
+		state = ["C", "Segure para puxar %s" % Net.people[crew.below()].nome, true]
 	if Game.is_full() and under > 1.0 and state and state[2] and player.rescue <= 0.0 and player.machines.building == "" and player.emote == "":
 		state = state + [["Q", "Largar num saco"]]
 	if state == _prompt_shown:
@@ -454,6 +509,11 @@ func _process(delta: float) -> void:
 		_prompt_row.add_child(Ui.key(more[0]))
 		_prompt_row.add_child(Ui.label(more[1], 24, Ui.INK, 700))
 	_prompt.reset_size()
+
+
+## Um amigo no buraco, com você parado mais acima: dá para puxar.
+func _friend_below() -> bool:
+	return Net.on and player.is_on_floor() and player.velocity.length() < 0.5 and crew.below() != 0
 
 
 static func layer_at(depth: float) -> int:
@@ -602,6 +662,9 @@ func _next_toast() -> void:
 	var f: Dictionary = FeatList.TODAS[_waiting[0]]
 	_toast_who.text = "Conquista: %s" % f.nome
 	_toast_text.text = f.texto
+	var hat: Variant = Avatar.PREMIO.find_key(_waiting[0])
+	if hat:
+		_toast_text.text += "\nChapéu novo: %s" % (Avatar.CHAPEUS[hat] as String).to_lower()
 	_toast.reset_size()
 	_toast.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 32)
 	_toast.show()
@@ -621,12 +684,12 @@ func _next_toast() -> void:
 func _on_bought(id: String) -> void:
 	_cheer()
 	var info: Dictionary = Balance.MELHORIAS[id]
-	if info.ramo == "loja":
-		say("%s: já está no quintal" % info.nome, 4.0)
+	if Balance.is_decor(id):
+		say("%s: já está %s" % [info.nome, "no quintal" if info.ramo == "loja" else "na sala"], 4.0)
 	elif id in Machines.ORDER:
 		say("%s: aperte B para montar, por %s" % [info.nome, Game.reais(Balance.OBRA[id])], 8.0)
 	elif Balance.FERRAMENTAS.has(id):
-		say("%s na mão. Troque de ferramenta com 1 a 4" % info.nome, 5.0)
+		say("%s na mão. Troque de ferramenta com 1 a 7" % info.nome, 5.0)
 	elif id == "jato":
 		say("Pule e segure Espaço no ar para voar. A bomba de gasolina fica no quintal", 9.0)
 	else:

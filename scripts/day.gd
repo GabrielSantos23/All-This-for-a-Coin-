@@ -29,6 +29,15 @@ static func at(played: float) -> Dictionary:
 	return out
 
 
+## O próximo anoitecer ou amanhecer a pelo menos `gap` s daqui: [segundos de jogo, nome].
+static func deadline(played: float, gap: float) -> Array:
+	var t := fposmod(played + MANHA, DIA + NOITE)
+	var edge := DIA if t < DIA else DIA + NOITE
+	while edge - t < gap:
+		edge += NOITE if is_equal_approx(fposmod(edge, DIA + NOITE), DIA) else DIA
+	return [played + edge - t, "anoitecer" if is_equal_approx(fposmod(edge, DIA + NOITE), DIA) else "amanhecer"]
+
+
 ## Postes e janelas. Luz de verdade entra no grupo "noite", com a força em meta.
 static func lamps(tree: SceneTree, night: float) -> void:
 	for l: Light3D in tree.get_nodes_in_group("noite"):

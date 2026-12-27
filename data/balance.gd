@@ -77,7 +77,7 @@ const MOCHILA := 4000.0        # kg no começo
 ## Escavadora: kg por segundo, kg que guarda até alguém buscar, nível do que ela fura, litros do tanque e litros por segundo de trabalho.
 ## Sem gasolina ela não para: vai no pedal, com `pedal` da velocidade.
 const BROCA := {"kg_por_s": 90.0, "deposito": 6000.0, "nivel": 2, "tanque": 20.0, "gasta": 0.04, "pedal": 0.3}
-const CABINE := 40000.0      # kg que o elevador sobe por viagem; o resto espera embaixo
+const CABINE := 40000.0      # kg que o elevador sobe por viagem; o resto fica na mochila
 
 ## Montar ou mudar uma máquina de lugar custa isto, toda vez. A esteira acompanha o elevador de graça.
 const OBRA := {"elevador": 1500.0, "esteira": 3500.0, "broca": 2500.0}
@@ -137,13 +137,13 @@ const MELHORIAS := {
 	"mochila4": {"ramo": "carga", "nome": "Mochila ilegal", "efeito": "Carrega 600 toneladas por viagem", "custo": 195000, "requer": "mochila3", "mochila": 600000.0},
 	"mochila5": {"ramo": "carga", "nome": "Mochila infinita", "efeito": "Carrega 1.500 toneladas. É quase infinito", "custo": 1200000, "requer": "mochila4", "mochila": 1500000.0},
 	"fama": {"ramo": "carga", "nome": "Fama no bairro", "efeito": "Tudo vale 40% a mais na venda", "custo": 1760000, "requer": "labia", "efeitos": {"preco": 1.4}},
-	"elevador": {"ramo": "elevador", "nome": "Elevador de carga", "efeito": "Aperte E perto dele e a terra sobe sozinha, 40 toneladas por viagem. Montar com B custa R$ 1.500", "custo": 4500},
+	"elevador": {"ramo": "elevador", "nome": "Elevador de carga", "efeito": "Leve a terra até a cabine e aperte E: sobem 40 toneladas por viagem. Montar com B custa R$ 1.500", "custo": 4500},
 	"motor": {"ramo": "elevador", "nome": "Motor de avião", "efeito": "O elevador anda duas vezes mais rápido", "custo": 30000, "requer": "elevador", "efeitos": {"elevador": 2.0}},
 	"motor2": {"ramo": "elevador", "nome": "Motor de foguete", "efeito": "O elevador anda mais duas vezes mais rápido", "custo": 480000, "requer": "motor", "efeitos": {"elevador": 2.0}},
 	"cabine": {"ramo": "elevador", "nome": "Cabine reforçada", "efeito": "Sobe 120 toneladas por viagem, em vez de 40", "custo": 20000, "requer": "elevador", "cabine": 120000.0},
 	"cabine2": {"ramo": "elevador", "nome": "Cabine de navio", "efeito": "Sobe 400 toneladas por viagem", "custo": 220000, "requer": "cabine", "cabine": 400000.0},
 	"cabine3": {"ramo": "elevador", "nome": "Cabine sem limite", "efeito": "Sobe 1.500 toneladas por viagem. O cabo prefere não comentar", "custo": 895000, "requer": "cabine2", "cabine": 1500000.0},
-	"arremesso": {"ramo": "elevador", "nome": "Braço de goleiro", "efeito": "Manda a carga a até 12 m do elevador, em vez de 6", "custo": 13000, "requer": "elevador", "efeitos": {"alcance": 2.0}},
+	"arremesso": {"ramo": "elevador", "nome": "Braço de goleiro", "efeito": "Joga a carga na cabine a até 5 m, em vez de 2,4", "custo": 13000, "requer": "elevador", "efeitos": {"alcance": 2.0}},
 	"esteira": {"ramo": "esteira", "nome": "Esteira", "efeito": "Leva do elevador à venda, sem os 30% de frete. Montar com B custa R$ 3.500", "custo": 11000, "requer": "elevador"},
 	"rolete": {"ramo": "esteira", "nome": "Rolete de patins", "efeito": "A esteira corre três vezes mais rápido", "custo": 18000, "requer": "esteira", "efeitos": {"esteira": 3.0}},
 	"peneira": {"ramo": "esteira", "nome": "Peneira", "efeito": "O que passa pela esteira vale 15% a mais", "custo": 46000, "requer": "esteira", "efeitos": {"preco_esteira": 1.15}},
@@ -180,7 +180,54 @@ const MELHORIAS := {
 	"caramelo": {"ramo": "loja", "nome": "Cachorro caramelo", "efeito": "Apareceu e ficou. O preço é a ração", "custo": 1200},
 	"luzes": {"ramo": "loja", "nome": "Varal de luzes", "efeito": "Festa junina o ano inteiro", "custo": 3500},
 	"piscina": {"ramo": "loja", "nome": "Piscina de plástico", "efeito": "O vizinho já está com a sunga", "custo": 9000},
+	"planta": {"ramo": "casa", "nome": "Planta de sala", "efeito": "De verdade. A anterior era de plástico e morreu", "custo": 350},
+	"abajur": {"ramo": "casa", "nome": "Abajur", "efeito": "Para ler o manual da pá", "custo": 400},
+	"tapete": {"ramo": "casa", "nome": "Tapete", "efeito": "Limpe os pés. Todos eles", "custo": 600},
+	"sofa": {"ramo": "casa", "nome": "Sofá", "efeito": "Para olhar o buraco de longe", "custo": 900},
+	"cama": {"ramo": "casa", "nome": "Cama de casal", "efeito": "Você e a sua lombar", "custo": 1500},
+	"teve": {"ramo": "casa", "nome": "Tevê", "efeito": "Quatro canais. Todos falam de você", "custo": 2500},
+	"geladeira": {"ramo": "casa", "nome": "Geladeira", "efeito": "Tem um iogurte. O da colher", "custo": 3200},
+	"cozinha": {"ramo": "casa", "nome": "Fogão e pia", "efeito": "A água sai marrom. É a sua terra", "custo": 4000},
+	"retrato": {"ramo": "casa", "nome": "Retrato do Edemilson", "efeito": "Ele mesmo mandou. Já veio com o prego", "custo": 5000},
+	"aquario": {"ramo": "casa", "nome": "Aquário", "efeito": "O peixe se chama Fundo", "custo": 8000},
+	"vitrola": {"ramo": "casa", "nome": "Vitrola de bar", "efeito": "Aperte E nela para trocar a música do jogo", "custo": 12000},
+	"banheira": {"ramo": "casa", "nome": "Banheira na sala", "efeito": "Não coube no banheiro. Ninguém mediu", "custo": 25000},
+	"lustre": {"ramo": "casa", "nome": "Globo de espelhos", "efeito": "Para as noites de terça", "custo": 60000},
+	"pato": {"ramo": "casa", "nome": "Pato de ouro", "efeito": "Não serve para nada. É de ouro", "custo": 250000},
 }
+
+## Enfeites não ajudam a cavar: preço fixo, fora da árvore e não se perdem quando se tapa o buraco.
+static func is_decor(id: String) -> bool:
+	return MELHORIAS[id].ramo in ["loja", "casa"]
+
+
+## Quem tapa o buraco e recomeça escolhe um destes, para sempre. Repetir soma: `vezes` multiplica de novo.
+const HERANCA := {
+	"forca": {"nome": "Mão pesada", "efeito": "Cada golpe tira 35% a mais", "vezes": 1.35},
+	"preco": {"nome": "Lábia de família", "efeito": "Tudo vale 35% a mais na venda", "vezes": 1.35},
+	"mochila": {"nome": "Costas largas", "efeito": "Toda mochila carrega 50% a mais", "vezes": 1.5},
+}
+
+## Encomendas: quanto pagam sobre o preço da banca, e a gorjeta em parte do prêmio de profundidade.
+const ENCOMENDA := {"vezes": 2.5, "gorjeta": 0.8, "minimo": 240.0}   # minimo: s de prazo
+## Material de encomenda -> metros em que começa a aparecer.
+const PEDIDOS_KG := {"argila": 3.0, "carvão": 18.0, "cobre": 18.0, "ferro": 50.0, "cristal": 50.0, "gelo": 84.0, "safira": 84.0, "musgo": 125.0, "âmbar": 125.0, "ouro": 165.0}
+
+## Eventos: s entre um e outro, s de cada um, e o prêmio em parte do que um baú daquela profundidade paga.
+const EVENTOS := {"de": 170.0, "ate": 300.0, "fundo": 6.0}
+const EVENTO := {
+	"desabamento": {"dura": 11.0, "premio": 0.25},
+	"gas": {"dura": 45.0, "raio": 2.6, "estouro": 3.4},
+	"ouro": {"dura": 60.0, "premio": 0.7, "golpes": 14},
+	"enchente": {"dura": 38.0, "sobe": 11.0},
+	"toupeira": {"dura": 40.0, "premio": 0.15, "rouba": 0.25, "golpes": 3, "saidas": 9},
+}
+
+## Pedregulho: quanto paga sobre um baú da mesma profundidade, golpes em dupla e s entre um golpe e outro.
+const PEDREGULHO := {"premio": 1.5, "golpes": 4, "junto": 1.0}
+const CORRIDA := 120.0        # s
+const LEMBRANCAS := 60000.0   # prêmio por ter uma tralha de cada na estante de casa
+
 
 ## Onde a moeda para, em metros. Cada vez que você a alcança, ela cai para a próxima.
 const MOEDA := [0.7, 1.8, 3.2, 5.0, 7.5, 10.5, 14.0, 18.0, 23.0, 29.0, 36.0, 43.0, 50.0, 58.0, 67.0, 76.0, 86.0, 97.0, 108.0, 119.0, 131.0, 144.0, 158.0, 171.0, 184.0, 195.8]

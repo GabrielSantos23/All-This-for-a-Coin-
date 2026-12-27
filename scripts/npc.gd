@@ -257,6 +257,8 @@ func _throw_mug() -> void:
 func _reached(line: Dictionary) -> bool:
 	if line.has("fim"):
 		return Game.ended
+	if line.has("buraco"):
+		return Game.hole() == line.buraco and terrain.deepest > 1.0
 	return Game.owned.has(line.tem) if line.has("tem") else terrain.deepest >= line.fundo
 
 

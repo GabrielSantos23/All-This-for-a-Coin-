@@ -29,7 +29,7 @@ var _close: Array[Dictionary] = []   # as que estão perto do jogador
 
 func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 21
+	rng.seed = 21 + (Game.hole() - 1) * 7
 	var id := -1
 	for kind: String in Balance.TRALHAS:
 		var info: Dictionary = Balance.TRALHAS[kind]
@@ -217,6 +217,11 @@ func flee(step: int) -> void:
 		Sfx.play("moeda", 0.25, 0.7)
 		coin_fell.emit(coin_depth())
 		Game.changed.emit())
+
+
+## Quantas destas ainda há no buraco.
+func left(kind: String) -> int:
+	return _items.filter(func(it: Dictionary) -> bool: return it.kind == kind).size()
 
 
 ## Outra pessoa pegou esta tralha.

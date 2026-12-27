@@ -65,12 +65,11 @@ def rosto(m):
 
 
 def chapeus(m):
-    """Cada chapéu é uma pessoa: traz cabelo e barba junto. O jogo mostra um."""
+    """Cada chapéu traz o cabelo junto. O jogo mostra um. Do 4 em diante, saem de conquistas."""
     fora = m.quadro
     cabeca = Matrix.Translation((0, 0.045, -0.012)) @ lugar((0, 1.75, 0), (-0.13, 0, 0), (1.03, 1.03, 1.03)) @ Matrix.Translation((0, -1.75, 0))
-    m.parte("chapeu_0", (0, 1.36, 0), "cabeca")   # capacete de obra com lanterna, e bigodão
+    m.parte("chapeu_0", (0, 1.36, 0), "cabeca")   # capacete de obra com lanterna
     cabelo(m, "bigode")
-    m.fundido([([(0, 1.52, 0.262), (s * 0.06, 1.512, 0.268), (s * 0.125, 1.488, 0.235), (s * 0.165, 1.505, 0.2)], [0.03, 0.037, 0.027, 0.011]) for s in (-1, 1)], "bigode", 0.006, 4)
     m.quadro = cabeca
     m.torno([(0.24, 1.75), (0.31, 1.742), (0.318, 1.757), (0.28, 1.778), (0.266, 1.86), (0.225, 1.94), (0.15, 1.995), (0.07, 2.02), (0.01, 2.024)], 28, mat="amarelo", escala=(1, 1, 1.04))
     m.grade(lambda u, v: (math.cos(PI * u) * (0.29 - 0.06 * v), 1.748 - 0.012 * v, 0.02 + math.sin(PI * u) * (0.29 + 0.085 * v)), 14, 2, 0.018, "amarelo")
@@ -89,12 +88,8 @@ def chapeus(m):
     m.grade(lambda u, v: (math.cos(PI + PI * u) * 0.2 * (1 - 0.15 * v), 1.775 - 0.06 * v, -0.2 - math.sin(PI * u) * 0.12 * v - 0.13 * v), 12, 4, 0.02, "vermelho")
     m.bola(0.026, (0, 2.008, 0), "punho", lados=10, aneis=6)
     m.quadro = fora
-    m.parte("chapeu_2", (0, 1.36, 0), "cabeca")   # chapéu de palha e barba branca
+    m.parte("chapeu_2", (0, 1.36, 0), "cabeca")   # chapéu de palha e cabelo branco
     cabelo(m, "barba", 0.055)
-    barba = [([(s * 0.262, 1.62, 0.03), (s * 0.262, 1.5, 0.07), (s * 0.19, 1.395, 0.14), (0, 1.36, 0.185)], [0.026, 0.055, 0.075, 0.08]) for s in (-1, 1)]
-    barba.append(([(0, 1.37, 0.18), (0, 1.27, 0.21), (0.015, 1.2, 0.205)], [0.09, 0.06, 0.012]))
-    barba += [([(0, 1.522, 0.268), (s * 0.07, 1.516, 0.262), (s * 0.14, 1.485, 0.222)], [0.024, 0.03, 0.012]) for s in (-1, 1)]
-    m.fundido(barba, "barba", 0.009, 5)
     m.quadro = cabeca
     m.torno([(0.02, 2.03), (0.12, 2.025), (0.19, 1.99), (0.22, 1.92), (0.258, 1.82), (0.262, 1.79), (0.38, 1.762), (0.47, 1.785), (0.485, 1.775), (0.38, 1.742), (0.25, 1.755)], 28, mat=["palha", "palha", "palha", "palha", "fita", "palha", "palha", "madeira_clara", "palha", "palha"], escala=(1, 1, 0.95))
     m.quadro = fora
@@ -110,6 +105,88 @@ def chapeus(m):
     m.torno([(0.268, 1.745), (0.292, 1.758), (0.296, 1.79), (0.288, 1.822), (0.262, 1.83), (0.25, 1.88), (0.19, 1.965), (0.1, 2.015), (0.01, 2.03)], 24, mat=["punho"] * 4 + ["rosa", "vermelho", "rosa", "vermelho"], escala=(1, 1, 0.96))
     m.pedra(0.085, (0, 2.075, 0), "punho", 3, detalhe=3, torto=0.07)
     m.quadro = fora
+    m.parte("chapeu_4", (0, 1.36, 0), "cabeca")   # cartola
+    cabelo(m, "tinta")
+    m.quadro = cabeca
+    m.torno([(0.25, 1.77), (0.37, 1.775), (0.4, 1.8), (0.38, 1.805), (0.255, 1.795), (0.262, 1.86), (0.255, 1.88), (0.25, 2.0), (0.272, 2.16), (0.262, 2.175), (0.01, 2.17)], 28, mat=["preto"] * 4 + ["veludo"] + ["preto"] * 5, escala=(1, 1, 0.97))
+    m.quadro = fora
+    m.parte("chapeu_5", (0, 1.36, 0), "cabeca")   # chapéu de pirata: aba dobrada, caveira e penas
+    cabelo(m, "bigode", 0.055)
+    m.quadro = cabeca
+    m.torno([(0.255, 1.765), (0.262, 1.86), (0.22, 1.95), (0.1, 2.0), (0.01, 2.005)], 24, mat="preto", escala=(1, 1, 0.97))
+    for lado in (1, -1):
+        m.grade(lambda u, v: (math.cos(PI * u) * (0.27 + 0.13 * v), 1.765 + v * (0.1 + 0.2 * math.sin(PI * u)), lado * (0.02 + math.sin(PI * u) * (0.25 + 0.07 * v))), 18, 4, 0.02, "preto")
+        m.tubo([(math.cos(PI * u / 18) * 0.4, 1.875 + 0.2 * math.sin(PI * u / 18), lado * (0.02 + math.sin(PI * u / 18) * 0.32)) for u in range(19)], 0.017, "ouro", 7)
+    m.bola(0.055, (0, 1.95, 0.315), "olho", (1, 0.95, 0.5), 14, 9)
+    m.caixa((0.055, 0.035, 0.03), (0, 1.893, 0.312), "olho")
+    for x in (-0.02, 0.02):
+        m.bola(0.014, (x, 1.95, 0.342), "tinta", (1, 1.2, 0.5), 9, 6)
+    m.quadro = fora
+    m.parte("chapeu_6", (0, 1.36, 0), "cabeca")   # coroa
+    cabelo(m, "costura", 0.055)
+    m.quadro = cabeca
+    m.fundido([([(s * 0.03, 1.83, 0.18), (s * 0.13, 1.81, 0.16), (s * 0.21, 1.76, 0.08), (s * 0.12, 1.83, -0.1)], [0.05, 0.055, 0.05, 0.08]) for s in (-1, 1)], "costura", 0.01, 4)
+    m.torno([(0.235, 1.8), (0.245, 1.81), (0.245, 1.85), (0.235, 1.86)], 26, mat="ouro")
+    for k in range(9):
+        a = k * 2 * PI / 9 + PI / 2
+        m.torno([(0.062, 0), (0.04, 0.06), (0.012, 0.13)], 4, (math.cos(a) * 0.232, 1.85, math.sin(a) * 0.232), "ouro", (0, -a, 0), (0.35, 1, 1.25))
+        m.bola(0.02, (math.cos(a) * 0.232, 1.99, math.sin(a) * 0.232), "ouro", lados=9, aneis=6)
+        m.bola(0.022, (math.cos(a) * 0.246, 1.83, math.sin(a) * 0.246), ("vermelho", "cristal2", "verde")[k % 3], lados=9, aneis=6)
+    m.quadro = fora
+    m.parte("chapeu_7", (0, 1.36, 0), "cabeca")   # um pintinho de corda, dormindo no ninho
+    cabelo(m, "ruivo", 0.055)
+    m.quadro = cabeca
+    m.fundido([([(math.cos(a) * 0.17, 1.86, math.sin(a) * 0.17) for a in [k * 2 * PI / 12 for k in range(13)]], [0.06] * 13), ([(-0.12, 1.82, 0.0), (0.12, 1.82, 0.0)], [0.13, 0.13])], "ruivo", 0.012, 3)
+    m.fundido([([(0, 1.93, -0.02), (0, 1.95, 0.02)], [0.115, 0.115]), ([(0, 2.07, 0.05), (0, 2.08, 0.05)], [0.082, 0.082]), ([(0, 1.96, -0.12), (0, 2.03, -0.17)], [0.045, 0.012])], "pintinho", 0.009, 4)
+    m.torno([(0.026, 0), (0.002, 0.05)], 8, (0, 2.065, 0.125), "laranja", (PI / 2, 0, 0))
+    for s in (-1, 1):
+        m.bola(0.013, (s * 0.04, 2.095, 0.118), "tinta", lados=9, aneis=6)
+        m.bola(0.05, (s * 0.115, 1.95, 0.0), "pintinho", (0.35, 0.8, 1.2), 12, 7)
+    m.quadro = fora
+    m.parte("chapeu_8", (0, 1.36, 0), "cabeca")   # cone de trânsito
+    cabelo(m, "bigode")
+    m.quadro = cabeca @ lugar((0, 1.78, 0), (-0.05, 0.3, 0.09)) @ Matrix.Translation((0, -1.78, 0))
+    m.caixa((0.56, 0.035, 0.56), (0, 1.785, 0), "laranja", quina=0.06)
+    m.torno([(0.225, 1.8), (0.187, 1.9), (0.145, 2.01), (0.107, 2.11), (0.05, 2.26), (0.03, 2.265)], 24, mat=["laranja", "punho", "laranja", "punho", "laranja"])
+    m.quadro = fora
+
+
+def barbas(m):
+    """O jogo mostra uma, ou nenhuma, e pinta "pelo" da cor do cabelo."""
+    m.parte("barba_1", (0, 1.36, 0), "cabeca")   # bigodão
+    m.fundido([([(0, 1.52, 0.262), (s * 0.06, 1.512, 0.268), (s * 0.125, 1.488, 0.235), (s * 0.165, 1.505, 0.2)], [0.03, 0.037, 0.027, 0.011]) for s in (-1, 1)], "pelo", 0.006, 4)
+    m.parte("barba_2", (0, 1.36, 0), "cabeca")   # barba cheia
+    cheia = [([(s * 0.262, 1.62, 0.03), (s * 0.262, 1.5, 0.07), (s * 0.19, 1.395, 0.14), (0, 1.36, 0.185)], [0.026, 0.055, 0.075, 0.08]) for s in (-1, 1)]
+    cheia.append(([(0, 1.37, 0.18), (0, 1.27, 0.21), (0.015, 1.2, 0.205)], [0.09, 0.06, 0.012]))
+    cheia += [([(0, 1.522, 0.268), (s * 0.07, 1.516, 0.262), (s * 0.14, 1.485, 0.222)], [0.024, 0.03, 0.012]) for s in (-1, 1)]
+    m.fundido(cheia, "pelo", 0.009, 5)
+    m.parte("barba_3", (0, 1.36, 0), "cabeca")   # cavanhaque
+    m.fundido([([(-0.05, 1.375, 0.2), (0.05, 1.375, 0.2)], [0.038, 0.038]), ([(0, 1.36, 0.215), (0, 1.3, 0.225), (0.01, 1.255, 0.215)], [0.042, 0.03, 0.01])], "pelo", 0.007, 4)
+    m.parte("barba_4", (0, 1.36, 0), "cabeca")   # bigode de pontas viradas
+    m.fundido([([(0, 1.512, 0.262), (s * 0.08, 1.5, 0.255), (s * 0.17, 1.512, 0.212), (s * 0.215, 1.555, 0.185), (s * 0.2, 1.592, 0.19)], [0.02, 0.024, 0.017, 0.013, 0.007]) for s in (-1, 1)], "pelo", 0.005, 3)
+
+
+def oculos(m):
+    aro = lambda x, r, n=22: [(x + math.cos(k * 2 * PI / n) * r, 1.665 + math.sin(k * 2 * PI / n) * r, 0.288 - (abs(x + math.cos(k * 2 * PI / n) * r) ** 2) * 0.9) for k in range(n + 1)]
+    def hastes(cor):
+        m.tubo([(-0.03, 1.68, 0.288), (0, 1.69, 0.29), (0.03, 1.68, 0.288)], 0.011, cor, 7)
+        for s in (-1, 1):
+            m.tubo([(s * 0.18, 1.68, 0.255), (s * 0.245, 1.68, 0.18), (s * 0.275, 1.675, 0.02)], 0.011, cor, 7)
+    m.parte("oculos_1", (0, 1.36, 0), "cabeca")   # redondos
+    for s in (-1, 1):
+        m.tubo(aro(s * 0.095, 0.088), 0.012, "ouro", 8)
+    hastes("ouro")
+    m.parte("oculos_2", (0, 1.36, 0), "cabeca")   # escuros
+    for s in (-1, 1):
+        m.chapa([(s * x, y) for x, y in ((0.012, 0.06), (0.195, 0.07), (0.19, -0.015), (0.15, -0.07), (0.07, -0.07), (0.025, -0.02))], 0.03, (0, 1.67, 0.31), "preto", (0, s * 0.3, 0))
+        m.chapa([(s * x, y) for x, y in ((0.05, 0.045), (0.085, 0.045), (0.06, -0.01), (0.04, 0.005))], 0.004, (0, 1.67, 0.328), "aco_escuro", (0, s * 0.3, 0))
+    hastes("preto")
+    m.parte("oculos_3", (0, 1.36, 0), "cabeca")   # de coração
+    cor = [(0.0062 * 16 * math.sin(t) ** 3, 0.0064 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))) for t in [k * 2 * PI / 26 for k in range(26)]]
+    for s in (-1, 1):
+        fora = [(s * 0.104 + x, 1.675 + y, 0.288 - (s * 0.104 + x) ** 2 * 0.9) for x, y in cor]
+        m.tubo(fora + [fora[0]], 0.014, "flamingo", 8)
+    hastes("flamingo")
 
 
 def boneco():
@@ -164,6 +241,8 @@ def boneco():
             m.quadro = Matrix.Identity(4)
     rosto(m)
     chapeus(m)
+    barbas(m)
+    oculos(m)
 
 
 def jato():

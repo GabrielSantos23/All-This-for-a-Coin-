@@ -387,7 +387,7 @@ func _build_feats() -> void:
 	_feats_title = col.get_child(0)
 	_feats.columns = 3
 	_feats.add_theme_constant_override("h_separation", 12)
-	_feats.add_theme_constant_override("v_separation", 8)
+	_feats.add_theme_constant_override("v_separation", 5)
 	col.add_child(_feats)
 	var b := Ui.button("Voltar", back)
 	_first.conquistas = b
@@ -402,7 +402,7 @@ func _fill_feats() -> void:
 		var won: bool = Feats.done.has(id)
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Color("ffe08a") if won else Color("e9d3a8"), 12, 16, 8), 3 if won else 0))
+		card.add_theme_stylebox_override("panel", Ui.inked(Ui.box(Color("ffe08a") if won else Color("e9d3a8"), 12, 16, 3), 3 if won else 0))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		card.add_child(row)
@@ -482,22 +482,16 @@ func _fill_friends() -> void:
 	else:
 		var field := _field("Seu nome", Game.nick, 14, func(t: String) -> void: Game.nick = Game.clean_nick(t))
 		_look.add_child(field)
-		var colors := HBoxContainer.new()
-		for i in Avatar.CORES.size():
-			var b := Ui.button("", func() -> void:
-				Game.shirt = i
-				_fill_friends()
-				(_look.get_child(1).get_child(i) as Button).grab_focus())
-			b.custom_minimum_size = Vector2(48, 48)
-			b.tooltip_text = "Camisa %d" % (i + 1)
-			for s: String in ["normal", "hover", "pressed"]:
-				b.add_theme_stylebox_override(s, Ui.inked(Ui.box(Avatar.CORES[i], 24, 0, 0), 6 if i == Game.shirt else 2))
-			colors.add_child(b)
-		_look.add_child(colors)
-		_look.add_child(Ui.button("Chapéu: %s" % (Avatar.CHAPEUS[Game.hat] as String).to_lower(), func() -> void:
-			Game.hat = (Game.hat + 1) % Avatar.CHAPEUS.size()
-			_fill_friends()
-			(_look.get_child(2) as Button).grab_focus()))
+		_swatches("Camisa", Avatar.CORES, Game.shirt, func(i: int) -> void: Game.shirt = i)
+		_swatches("Macacão", Avatar.MACACOES, Game.pants, func(i: int) -> void: Game.pants = i)
+		var hats := range(Avatar.CHAPEUS.size()).filter(Avatar.hat_open)
+		_wear("Chapéu", Avatar.CHAPEUS, hats, Game.hat, func(i: int) -> void: Game.hat = i)
+		_wear("Barba", Avatar.BARBAS, range(Avatar.BARBAS.size()), Game.beard, func(i: int) -> void: Game.beard = i)
+		_wear("Óculos", Avatar.OCULOS, range(Avatar.OCULOS.size()), Game.glasses, func(i: int) -> void: Game.glasses = i)
+		for i: int in Avatar.PREMIO:
+			if i not in hats:
+				_look.add_child(Ui.note("Próximo chapéu: %s, com a conquista %s" % [(Avatar.CHAPEUS[i] as String).to_lower(), FeatList.TODAS[Avatar.PREMIO[i]].nome]))
+				break
 	match Net.state:
 		"": _offer_room()
 		"abrindo", "aberta": _show_code()
@@ -510,6 +504,37 @@ func _fill_friends() -> void:
 			_list_people()
 			_room.add_child(Ui.note("O dinheiro e as melhorias são de todos. A mochila, a gasolina e as conquistas são suas."))
 			_focus_on(Ui.button("Sair da sala", Net.leave))
+
+
+## Uma fileira de cores com o nome na frente.
+func _swatches(what: String, colors: Array, now: int, pick: Callable) -> void:
+	var row := HBoxContainer.new()
+	var title := Ui.label(what, 22, Ui.INK, 700)
+	title.custom_minimum_size.x = 104
+	row.add_child(title)
+	var at := _look.get_child_count()
+	for i in colors.size():
+		var b := Ui.button("", func() -> void:
+			pick.call(i)
+			_fill_friends()
+			(_look.get_child(at).get_child(i + 1) as Button).grab_focus())
+		b.custom_minimum_size = Vector2(40, 40)
+		b.tooltip_text = "%s, cor %d" % [what, i + 1]
+		for s: String in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(s, Ui.inked(Ui.box(colors[i], 20, 0, 0), 6 if i == now else 2))
+		row.add_child(b)
+	_look.add_child(row)
+
+
+## Um botão que passa pelas opções, uma por clique.
+func _wear(what: String, names: Array, open_ones: Array, now: int, pick: Callable) -> void:
+	var at := _look.get_child_count()
+	var i: int = maxi(open_ones.find(now), 0)
+	var text: String = names[open_ones[i]]
+	_look.add_child(Ui.button(text if text.begins_with("Sem ") else "%s: %s" % [what, text.to_lower()], func() -> void:
+		pick.call(open_ones[(i + 1) % open_ones.size()])
+		_fill_friends()
+		(_look.get_child(at) as Button).grab_focus()))
 
 
 func _focus_on(b: Button) -> void:

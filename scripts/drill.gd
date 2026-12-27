@@ -97,9 +97,9 @@ func _physics_process(delta: float) -> void:
 		_ground = maxf(terrain.floor_below(position.x, position.z, position.y + 0.6), FLOOR)
 		if lift:
 			lift.follow(position)
-	if feeds_lift() and lift.at_bottom() and lift.waiting.is_empty() and kg() > Balance.BROCA.deposito * 0.3:
-		lift.take({"mochila": hopper, "tralhas": {}})
-		hopper = {}
+	# Com gente junto da cabine, a vez é da pessoa, a não ser que o depósito tenha enchido.
+	if feeds_lift() and lift.at_bottom() and lift.waiting.is_empty() and kg() > Balance.BROCA.deposito * 0.3 and (is_full() or not lift.attended()):
+		lift.take({"mochila": pour(lift.holds()), "tralhas": {}})
 
 
 func feeds_lift() -> bool:

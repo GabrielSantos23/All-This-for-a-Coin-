@@ -15,10 +15,12 @@ const BLOCKS := Vector3i(4, 51, 4)
 const CELL_LITERS := CELL * CELL * CELL
 const KINDS := ["terra", "argila", "pedra", "carvão", "cobre", "rocha", "ferro", "cristal", "calcário", "ladrilho", "ouro", "gelo", "safira", "musgo", "âmbar"]
 ## Alfa menor que 1 faz o material brilhar.
-const COLORS := [
+const PALETTE := [
 	Color(0.55, 0.4, 0.28), Color(0.68, 0.47, 0.34), Color(0.52, 0.55, 0.62), Color(0.19, 0.19, 0.23), Color(0.85, 0.5, 0.32),
 	Color(0.45, 0.4, 0.56), Color(0.66, 0.4, 0.35), Color(0.45, 0.8, 0.86, 0.7), Color(0.74, 0.67, 0.52), Color(0.36, 0.54, 0.52),
 	Color(0.92, 0.74, 0.3, 0.88), Color(0.72, 0.84, 0.92), Color(0.34, 0.46, 0.86, 0.72), Color(0.4, 0.55, 0.38), Color(0.88, 0.58, 0.26, 0.8)]
+## Cada buraco novo tem outra terra por cima: roxa, preta e a de sempre. [terra, argila, pedra, rocha].
+const TONES := [[], [Color(0.56, 0.27, 0.2), Color(0.72, 0.4, 0.26), Color(0.6, 0.5, 0.5), Color(0.52, 0.34, 0.4)], [Color(0.31, 0.26, 0.27), Color(0.5, 0.36, 0.34), Color(0.42, 0.5, 0.5), Color(0.3, 0.42, 0.5)]]
 ## Salões da cidade perdida: teto e chão, em metros.
 const HALLS := [Vector2(-163.0, -171.0), Vector2(-175.0, -184.0), Vector2(-188.0, -196.0)]
 const BOTTOM := -199.0
@@ -34,7 +36,8 @@ const GROTTO_DOOR := AABB(Vector3(-8.0, -7.0, -1.0), Vector3(3.2, 2.3, 2.0))
 const DENS := [[-24.0, -PI / 2.0, true], [-58.0, PI, true], [-94.0, PI / 2.0, true], [-134.0, -PI / 2.0, true], [-184.0, PI, false]]
 const MINE := AABB(Vector3(-7.0, -30.0, 3.4), Vector3(14.0, 2.6, 2.4))
 
-static var _born := []                 # [densidade, tipos] de quando o mundo nasceu: é sempre o mesmo, e reabrir não refaz a conta
+static var COLORS := PALETTE           # as deste buraco
+static var _born := []                 # [densidade, tipos, buraco] de quando o mundo nasceu: reabrir o mesmo não refaz a conta
 
 var density := PackedByteArray()
 var kinds := PackedByteArray()
@@ -58,9 +61,14 @@ var _group := -1
 var _asked := 0
 
 
-func _init() -> void:
-	if _born.is_empty():
-		_born = _generate()
+## `hole` é qual buraco é este: cada um tem veios e cavernas em outros lugares. Salas, mina e cidade ficam onde sempre estiveram.
+func _init(hole := 1) -> void:
+	if _born.is_empty() or _born[2] != hole:
+		_born = _generate(hole)
+	COLORS = PALETTE.duplicate()
+	var tone: Array = TONES[(hole - 1) % TONES.size()]
+	for i in tone.size():
+		COLORS[[0, 1, 2, 5][i]] = tone[i]
 	density = _born[0].duplicate()
 	kinds = _born[1]
 	for room: Array in ROOMS:
@@ -87,10 +95,11 @@ static func den_box(i: int, from: Vector3, to: Vector3) -> AABB:
 
 
 ## O mundo intacto, em fatias de 8 camadas divididas entre as threads.
-static func _generate() -> Array:
+static func _generate(hole: int) -> Array:
 	var slabs: Array = []
 	slabs.resize(ceili(NY / 8.0))
-	var noises := [_noise(12, 0.09), _noise(77, 0.13), _noise(5, 0.075)]
+	var other := (hole - 1) * 101
+	var noises := [_noise(12 + other, 0.09), _noise(77 + other, 0.13), _noise(5 + other, 0.075)]
 	var work := WorkerThreadPool.add_group_task(func(i: int) -> void:
 		slabs[i] = _slab(i * 8, mini(i * 8 + 8, NY), noises[0], noises[1], noises[2]), slabs.size(), -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(work)
@@ -99,7 +108,7 @@ static func _generate() -> Array:
 	for part: Array in slabs:
 		d.append_array(part[0])
 		k.append_array(part[1])
-	return [d, k]
+	return [d, k, hole]
 
 
 static func _slab(from: int, to: int, soft: FastNoiseLite, vein: FastNoiseLite, cave: FastNoiseLite) -> Array:

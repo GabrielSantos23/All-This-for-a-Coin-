@@ -67,7 +67,7 @@ func _ready() -> void:
 		Models.dye(car, COLORS[(i + kind * 2) % COLORS.size()])
 		_cars.append({"node": car, "z": z, "speed": 8.5 if i % 2 == 0 else 10.0})
 	for i in 4:
-		var who := Avatar.dress({"cor": (i * 2 + 1 + kind) % Avatar.CORES.size(), "chapeu": (i + kind) % Avatar.CHAPEUS.size()})
+		var who := Avatar.dress({"cor": (i * 2 + 1 + kind) % Avatar.CORES.size(), "chapeu": (i + kind) % 4, "macacao": (i * 2 + kind) % Avatar.MACACOES.size(), "barba": (i * 3 + kind) % Avatar.BARBAS.size(), "oculos": (i + kind * 2) % Avatar.OCULOS.size()})
 		who.position = Vector3(-30.0 + i * 17.0, UP + 0.18, -35.0)
 		who.rotation.y = PI / 2.0 * (1 if i % 2 == 0 else -1)
 		add_child(who)

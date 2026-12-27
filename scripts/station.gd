@@ -53,7 +53,7 @@ func in_reach(p: Vector3) -> bool:
 ## O que E faz agora: [texto, dá para fazer].
 func prompt() -> Array:
 	if kind == "venda":
-		var v := Game.load_value()
+		var v := Game.sale_value()
 		return ["Vender tudo por %s" % Game.reais(v), true] if v > 0.0 else ["Ver a loja da banca", true]
 	return ["Ver melhorias", true]
 

@@ -8,7 +8,13 @@ const COXA := 0.28
 const CANELA := 0.36
 const MAOS := ["aberta", "punho", "dedo"]
 const CORES := [Color("2f7fc4"), Color("e8473a"), Color("3fb56c"), Color("f58a2a"), Color("9a5be0"), Color("e85aa0")]
-const CHAPEUS := ["Capacete", "Boné", "Chapéu de palha", "Gorro"]
+const MACACOES := [Color("3c4a78"), Color("7a4a2a"), Color("2f6b52"), Color("8a2f3c"), Color("4a4652"), Color("c98a2e")]
+const CHAPEUS := ["Capacete", "Boné", "Chapéu de palha", "Gorro", "Cartola", "Chapéu de pirata", "Coroa", "Pintinho no ninho", "Cone de trânsito"]
+const PELOS := ["4a3324", "d9682a", "ece7db", "4a2a22", "4a2a22", "4a3324", "c98f5c", "d9682a", "4a3324"]   # cor do cabelo que vem em cada chapéu, e da barba
+const PREMIO := {4: "magnata", 5: "pirata", 6: "fim", 7: "segredo", 8: "queda"}   # chapéu -> conquista que o libera
+const BARBAS := ["Sem barba", "Bigodão", "Barba cheia", "Cavanhaque", "Bigode de pontas"]
+const OCULOS := ["Sem óculos", "Redondos", "Escuros", "De coração"]
+const PERTO := 2.2           # m para um gesto em dupla
 
 var look := {}               # nome, cor, chapeu
 var goal := Vector3.ZERO
@@ -19,6 +25,9 @@ var digging := false
 var flying := false
 var lit := false
 var emote := ""              # gesto da roda, enquanto dura
+var met := -1.0             # s desde que alguém respondeu ao gesto em dupla; -1 = ainda esperando
+var spot := Vector3.ZERO     # o ponto entre os dois
+var partner: Avatar
 var limp := 0.0              # s que ainda fica desmaiado no chão
 
 var _body := Node3D.new()
@@ -51,12 +60,22 @@ static func dress(who: Dictionary) -> Node3D:
 	var n := Models.make("boneco")
 	for i in CHAPEUS.size():
 		(n.find_child("chapeu_%d*" % i, true, false) as Node3D).visible = i == who.chapeu
+	for i in range(1, BARBAS.size()):
+		(n.find_child("barba_%d*" % i, true, false) as Node3D).visible = i == who.get("barba", 0)
+	for i in range(1, OCULOS.size()):
+		(n.find_child("oculos_%d*" % i, true, false) as Node3D).visible = i == who.get("oculos", 0)
 	Models.dye(n, CORES[who.cor])
+	Models.dye(n, MACACOES[who.get("macacao", 0)], ["jeans", "jeans2"])
+	Models.dye(n, Color(PELOS[who.chapeu]), ["pelo"])
 	face(n, "abre", "sorri")
 	for hand: String in MAOS:
 		for side in ["e", "d"]:
 			(n.find_child("mao_%s_%s*" % [hand, side], true, false) as Node3D).visible = hand == "aberta"
 	return n
+
+
+static func hat_open(i: int) -> bool:
+	return not PREMIO.has(i) or Feats.done.has(PREMIO[i])
 
 
 static func face(n: Node3D, eyes: String, mouth: String) -> void:
@@ -152,6 +171,8 @@ func _stand_up() -> void:
 func act(id: String) -> void:
 	emote = id
 	_emote_t = 0.0
+	met = -1.0
+	partner = null
 	_eyes.visible = id == "" and limp <= 0.0
 	if _show:
 		_show.queue_free()
@@ -183,11 +204,22 @@ func act(id: String) -> void:
 
 func _perform(delta: float) -> void:
 	var before := _emote_t
+	var since := met
 	_emote_t += delta
-	if Emote.over(emote, _emote_t):
+	if met >= 0.0:
+		met += delta
+	elif Emote.TODOS[emote].has("dupla"):
+		_look_for_pair()
+	if Emote.over(emote, _emote_t, met):
 		act("")
 		return
-	var p := Emote.pose(emote, _emote_t, pitch)
+	var p := Emote.pose(emote, _emote_t, pitch, met)
+	if emote == "toca" and since < Emote.BATE and met >= Emote.BATE:
+		_heard("palma", 25.0)
+		var bits := Fx.party()
+		bits.one_shot = true
+		bits.position = Basis(Vector3.UP, yaw) * Vector3(0, 1.6, -0.35)
+		_show.add_child(bits)
 	if emote == "palmas" and int(before / Emote.PALMA) != int(_emote_t / Emote.PALMA):
 		_heard("palma", 20.0)
 	# Dobrar os joelhos abaixa o quadril, para o pé continuar no chão.
@@ -215,6 +247,18 @@ func _perform(delta: float) -> void:
 				z.scale = Vector3.ONE * (0.35 + 0.9 * k) * smoothstep(1.0, 0.85, k)
 		"viva":
 			_show.position = Vector3.UP * 2.0
+
+
+## Alguém por perto fazendo o mesmo gesto? Cada computador descobre sozinho.
+func _look_for_pair() -> void:
+	for n in get_parent().get_children():
+		var a := n as Avatar
+		if a and a != self and a.emote == emote and a.limp <= 0.0 and a.met < 0.0 and a.position.distance_to(position) < PERTO:
+			for pair: Array in [[self, a], [a, self]]:
+				pair[0].met = 0.0
+				pair[0].partner = pair[1]
+				pair[0].spot = (position + a.position) / 2.0
+			return
 
 
 ## Som do gesto, mais baixo de longe.

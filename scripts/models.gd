@@ -5,7 +5,7 @@ class_name Models
 const WOOD := ["madeira", "madeira_clara", "madeira_escura", "cerca", "cerca2", "tronco", "palha", "porta_madeira", "porta"]
 const LEAF := ["folha", "folha2", "folha3"]
 const METAL := ["aco", "aco_escuro", "ferro_velho", "ouro", "prata", "amarelo", "laranja", "vermelho", "cobre", "vidro", "agua", "gelo"]
-const PLAIN := ["pele", "pele_clara", "pele_funda", "unha", "olho", "preto", "iris", "boca", "nuvem", "vidro", "agua", "tinta", "bigode", "barba", "nariz", "ruivo", "lingua", "sombra_pano", "janela", "lampiao", "breu"]
+const PLAIN := ["pele", "pele_clara", "pele_funda", "unha", "olho", "preto", "iris", "boca", "nuvem", "vidro", "agua", "tinta", "bigode", "barba", "nariz", "ruivo", "lingua", "sombra_pano", "pelo", "papel", "papel2", "papel3", "janela", "lampiao", "breu"]
 ## Paredes, telhados e pedras: [textura, repetições por metro].
 const SKIN := {"fachada": ["reboco", 0.27], "parede": ["reboco", 0.27], "reboco": ["reboco", 0.3], "barrado": ["reboco", 0.4], "cimento": ["reboco", 0.35],
 	"telha": ["telha", 0.42], "telha2": ["telha", 0.42], "tijolos": ["tijolos", 0.62], "lajotas": ["lajotas", 0.55]}
@@ -75,12 +75,12 @@ static func many(parent: Node3D, id: String, places: Array[Transform3D], paint :
 
 
 ## Troca a cor da camisa e das mangas, ou da fachada, sem mexer nos outros bonecos.
-static func dye(n: Node, color: Color) -> void:
+static func dye(n: Node, color: Color, ids := DYED) -> void:
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var now := mi.get_active_material(i) as StandardMaterial3D
 			var id := now.resource_name.trim_suffix("/tinta") if now else ""
-			if id not in DYED:
+			if id not in ids:
 				continue
 			var key := "%s/%s/%s" % [id, color.to_html(false), now.use_z_clip_scale]
 			if not _mats.has(key):

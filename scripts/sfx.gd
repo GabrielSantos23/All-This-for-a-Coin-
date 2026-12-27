@@ -17,6 +17,7 @@ signal songs_changed
 var _players := {}
 var _air := {}
 var folder := "user://musicas"
+var media := "user://midia"    # música do baile, telão e radinho: de terceiros, fora do jogo publicado (tools/make_media.sh)
 var mine: Array[String] = []   # o que há na pasta
 var broken: Array[String] = [] # o que não abriu
 var song := ""                 # caminho da que está tocando
@@ -141,6 +142,23 @@ static func _open(path: String) -> AudioStream:
 		"ogg": s = AudioStreamOggVorbis.load_from_file(path)
 		"wav": s = AudioStreamWAV.load_from_file(path)
 	return s if s and s.get_length() > 0.0 else null
+
+
+## Troca o som de `p` por um arquivo da pasta "midia", se ele existir. Abre em outra thread: 45 min de música travariam a abertura.
+func lend(p: AudioStreamPlayer3D, file: String, done: Callable) -> void:
+	var path := media.path_join(file)
+	if not FileAccess.file_exists(path):
+		return
+	var got: Array[AudioStream] = []
+	var task := WorkerThreadPool.add_task(func() -> void: got.append(_open(path)))
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	if got[0] and is_instance_valid(p) and is_processing():   # parado = o jogo está fechando
+		if got[0] is AudioStreamOggVorbis:
+			got[0].loop = true
+		p.stream = got[0]
+		done.call()
 
 
 ## Mistura o ambiente da profundidade com o calor do magma (0 a 1).

@@ -8,6 +8,7 @@ const FIRST := 1010                      # em Game.heard: abriu a porta do prime
 const DEEP := 7.6                        # m da porta ao fundo da sala
 const WIDE := 3.6                        # m do meio à parede
 const TALL := 3.1
+const BPM := 135.0                       # da música do baile, medida
 
 ## Na ordem de Terrain.DENS. "baú" é o lugar dele na sala; "fala" roda a cada E em quem mora lá.
 const PLACES := [
@@ -38,6 +39,8 @@ var _tiles: Array[StandardMaterial3D] = []
 var _hinted := false
 var _line := 0
 var _t := 0.0
+var _song: AudioStreamPlayer3D           # a do baile, quando veio da pasta "midia"
+var _film: VideoStreamPlayer             # o telão
 
 
 static func inside(i: int, p: Vector3) -> bool:
@@ -63,18 +66,33 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	visible = absf(player.position.y - position.y) < 16.0
+	if _film:
+		_film.paused = not visible
 	if not visible:
 		return
 	_t += delta
-	for i in _alive.size():
-		var beat := sin(_t * (6.4 if id == 1 else 1.8) + i * 1.3)
-		_alive[i].scale.y = 1.0 + beat * (0.09 if id == 1 else 0.02)
-		_alive[i].rotation.z = sin(_t * 3.2 + i * 2.1) * (0.16 if id == 1 else 0.02)
-	for i in _tiles.size():
-		_tiles[i].emission_energy_multiplier = 0.35 + 1.1 * float(int(_t * 2.0 + i) % _tiles.size() == 0)
+	if id == 1:
+		_dance()
+	else:
+		for i in _alive.size():
+			_alive[i].scale.y = 1.0 + sin(_t * 1.8 + i * 1.3) * 0.02
+			_alive[i].rotation.z = sin(_t * 3.2 + i * 2.1) * 0.02
 	if not _hinted and not Game.heard.has(FIRST + id) and player.position.distance_to(position) < 7.0:
 		_hinted = true
 		said.emit("Você", _here.faro)
+
+
+## Um pulo por batida, um lado por vez. O piso troca junto.
+func _dance() -> void:
+	var beat := (_song.get_playback_position() + AudioServer.get_time_since_last_mix() if _song else _t) * BPM / 60.0
+	for i in _alive.size():
+		var home: Transform3D = _alive[i].get_meta("casa")
+		var hop := absf(sin(beat * PI))
+		var side := sin(beat * PI + i * PI)
+		var turn := Basis.from_euler(Vector3(0.0, sin(beat * PI / 4.0 + i) * 0.5, side * 0.2))
+		_alive[i].transform = Transform3D(home.basis * turn.scaled_local(Vector3(1.08 - hop * 0.12, 0.88 + hop * 0.2, 1.08 - hop * 0.12)), home.origin + Vector3(side * 0.07, hop * 0.13, 0))
+	for i in _tiles.size():
+		_tiles[i].emission_energy_multiplier = 0.35 + 1.1 * float(int(beat + i) % _tiles.size() == 0)
 
 
 func open_door(slow := true) -> void:
@@ -164,12 +182,46 @@ func _party() -> void:
 	for p: Array in [[-1.6, -3.9, 0.6], [1.4, -4.2, -0.5], [-0.9, -2.5, 2.6], [1.9, -2.6, -1.9], [-2.7, -2.0, 1.2]]:
 		_alive.append(Models.put(self, "fungo", Vector3(p[0], 0.04, p[1]), p[2]))
 	Models.put(self, "globo", Vector3(0, 2.4, -3.3))
-	_many("cogumelo1", [[Vector3(-3.2, 0, -6.9), 0.0, 1.8], [Vector3(-3.1, 0, -0.9), 1.0, 1.5]])
+	for a in _alive:
+		a.set_meta("casa", a.transform)
+	_many("cogumelo1", [[Vector3(3.1, 0, -0.9), 0.0, 1.8], [Vector3(-3.1, 0, -0.9), 1.0, 1.5]])
+	_screen()
 	_sign("PROIBIDO COGUMELO SEM CHAPÉU", Vector3(0, 2.7, -DEEP + 0.05), 0.0, 0.003)
 	_lamp(Vector3(-1.8, 2.5, -3.0), Color(1.0, 0.3, 0.6), 6.0, 2.4)
 	_lamp(Vector3(1.8, 2.5, -4.0), Color(0.3, 0.9, 1.0), 6.0, 2.4)
 	_lamp(Vector3(0, 2.4, -5.9), Color(0.8, 0.6, 1.0), 4.5, 1.8)
-	_music(Vector3(0, 1.2, -6.0), 1.25)
+	var song := _music(Vector3(0, 1.2, -6.0), 1.25)
+	Sfx.lend(song, "baile.ogg", func() -> void:
+		_song = song
+		song.pitch_scale = 1.0
+		song.volume_linear = 0.5
+		song.max_distance = 14.0
+		song.play())
+
+
+## Telão ao lado do DJ, em pé como o vídeo. Só existe com o arquivo na pasta "midia".
+func _screen() -> void:
+	var path := Sfx.media.path_join("baile.ogv")
+	if not FileAccess.file_exists(path):
+		return
+	_film = VideoStreamPlayer.new()
+	_film.stream = VideoStreamTheora.new()
+	_film.stream.file = path
+	_film.loop = true
+	_film.hide()   # aparece só na parede
+	add_child(_film)
+	_film.play()
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_texture = _film.get_video_texture()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.6, 2.84)
+	var at := Transform3D(Basis(Vector3.UP, 0.5), Vector3(-2.7, 1.52, -5.3))   # na frente da caixa de som, virado para a porta
+	var frame := Vector3(1.76, 3.0, 0.1)
+	Shape.add(self, Shape.box(frame), Shape.mat(Color("1c1826")), at.origin, Vector3(0, 0.5, 0))
+	Shape.solid(self, frame, at.origin).rotation.y = 0.5
+	Shape.add(self, quad, glow, at * Vector3(0, 0, 0.06), Vector3(0, 0.5, 0))
+	_lamp(at * Vector3(0, 0, 1.0), Color(1.0, 0.9, 0.85), 3.5, 1.0)
 
 
 func _sauna() -> void:
@@ -232,7 +284,7 @@ func _lost() -> void:
 
 
 ## O radinho de sempre, abafado, em outra rotação.
-func _music(at: Vector3, speed: float) -> void:
+func _music(at: Vector3, speed: float) -> AudioStreamPlayer3D:
 	var song := Sfx.loop_3d("radio", 0.32, 10.0)
 	song.bus = "Musica"
 	song.pitch_scale = speed
@@ -240,3 +292,4 @@ func _music(at: Vector3, speed: float) -> void:
 	song.stream_paused = false
 	song.position = at
 	add_child(song)
+	return song

@@ -8,7 +8,7 @@ signal said(text: String, seconds: float)
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
 const MOST := 5              # pessoas na sala
-const VERSION := 11
+const VERSION := 12
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05
@@ -32,6 +32,7 @@ var _router: Thread
 var _upnp: UPNP
 var _late: Array[Callable] = []   # chegou enquanto o buraco ainda abria
 var news := ""               # aviso para mostrar quando o próximo buraco abrir
+var _moving := false         # o dono tapou o buraco e o novo ainda não chegou a todos
 var _dirty := false
 var _pose_in := 0.0
 var _state_in := 0.0
@@ -53,7 +54,7 @@ func _ready() -> void:
 
 
 func me() -> Dictionary:
-	return {"nome": Game.nick if Game.nick != "" else "Sem nome", "cor": Game.shirt, "chapeu": Game.hat}
+	return {"nome": Game.nick if Game.nick != "" else "Sem nome", "cor": Game.shirt, "chapeu": Game.hat if Avatar.hat_open(Game.hat) else 0, "macacao": Game.pants, "barba": Game.beard, "oculos": Game.glasses}
 
 
 # ---------------------------------------------------------------- código da sala
@@ -281,6 +282,11 @@ func enter(scene: Node3D) -> void:
 	for c in _late:
 		c.call()
 	_late.clear()
+	if _moving:
+		await get_tree().create_timer(0.5).timeout   # o que as visitas cavaram no buraco velho ainda está chegando
+		_moving = false
+		if on and not guest:
+			renew.rpc(_packed_world(), people)
 
 
 func _spawn(id: int) -> void:
@@ -355,7 +361,11 @@ func _known() -> bool:
 
 func _clean_look(raw: Dictionary) -> Dictionary:
 	var name_given := Game.clean_nick(str(raw.get("nome", "")))
-	return {"nome": name_given if name_given != "" else "Sem nome", "cor": clampi(int(raw.get("cor", 0)), 0, Avatar.CORES.size() - 1), "chapeu": clampi(int(raw.get("chapeu", 0)), 0, Avatar.CHAPEUS.size() - 1)}
+	var clean := {"nome": name_given if name_given != "" else "Sem nome"}
+	var most := {"cor": Avatar.CORES, "chapeu": Avatar.CHAPEUS, "macacao": Avatar.MACACOES, "barba": Avatar.BARBAS, "oculos": Avatar.OCULOS}
+	for k: String in most:
+		clean[k] = clampi(int(raw.get(k, 0)), 0, most[k].size() - 1)
+	return clean
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -374,9 +384,8 @@ func hello(version: int, look: Dictionary) -> void:
 	said.emit("%s entrou, segure T para acenar. %s" % [people[id].nome, Game.surcharge_text()], 7.0)
 	Game.changed.emit()
 	Feats.add("turma")
-	var data := Game.snapshot()
-	data.mundo.terreno = Terrain.pack(data.mundo.terreno)
-	welcome.rpc_id(id, var_to_bytes([data, Game.shared()]).compress(FileAccess.COMPRESSION_GZIP), people)
+	if not _moving:   # no meio da troca de buraco, o novo vai para todos de uma vez
+		welcome.rpc_id(id, _packed_world(), people)
 	for other: int in people:
 		if other != 1 and other != id:
 			joined.rpc_id(other, id, people[id])
@@ -395,14 +404,28 @@ func refused(why: String) -> void:
 func welcome(packed: PackedByteArray, everyone: Dictionary) -> void:
 	if state != "procurando":
 		return
-	var raw: Variant = bytes_to_var(packed.decompress_dynamic(MAX_WORLD, FileAccess.COMPRESSION_GZIP))
-	if not raw is Array or raw.size() != 2:
-		refused("O buraco chegou estragado. Tente entrar de novo")
-		return
 	Game.save()   # guarda o seu antes de visitar o outro
 	Game.wait_save()
+	if _move_in(packed, everyone):
+		Feats.add("turma")
+	else:
+		refused("O buraco chegou estragado. Tente entrar de novo")
+
+
+func _packed_world() -> PackedByteArray:
+	var data := Game.snapshot()
+	data.mundo.terreno = Terrain.pack(data.mundo.terreno)
+	return var_to_bytes([data, Game.shared()]).compress(FileAccess.COMPRESSION_GZIP)
+
+
+## Abre o buraco que chegou do dono da sala.
+func _move_in(packed: PackedByteArray, everyone: Dictionary) -> bool:
+	var raw: Variant = bytes_to_var(packed.decompress_dynamic(MAX_WORLD, FileAccess.COMPRESSION_GZIP))
+	if not raw is Array or raw.size() != 2:
+		return false
 	Game.world = Callable()
-	main.process_mode = PROCESS_MODE_DISABLED   # some na troca de cena
+	if is_instance_valid(main):
+		main.process_mode = PROCESS_MODE_DISABLED   # some na troca de cena
 	main = null
 	world = raw[0]
 	world.comum = raw[1]
@@ -412,10 +435,10 @@ func welcome(packed: PackedByteArray, everyone: Dictionary) -> void:
 	on = true
 	guest = true
 	state = "dentro"
-	Feats.add("turma")
 	Game.halt(false)
 	reload.call()
 	changed.emit()
+	return true
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -454,7 +477,7 @@ func gesture(id: String) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func pose(at: Vector3, yaw: float, pitch: float, tool: int, flags: int) -> void:
 	var a: Avatar = avatars.get(_from())
-	if a == null or not at.is_finite() or not is_finite(yaw) or not is_finite(pitch):
+	if _moving or a == null or not at.is_finite() or not is_finite(yaw) or not is_finite(pitch):
 		return
 	a.goal = at
 	a.yaw = yaw
@@ -470,6 +493,8 @@ func dug(at: Vector3, radius: float, cells: PackedInt32Array, values: PackedByte
 	if not on or main == null:
 		if state == "procurando" or guest:
 			_late.append(dug.bind(at, radius, cells, values))
+		return
+	if _moving:   # é do buraco que foi tapado
 		return
 	var kind: int = main.terrain.kind_at(at)
 	main.terrain.absorb(at, radius, cells, values)
@@ -626,6 +651,12 @@ func build(id: String, at: Vector3) -> void:
 		main.machines.pay_and_place(id, at)
 
 
+@rpc("authority", "call_remote", "reliable")
+func radio(play: bool, at: float) -> void:
+	if guest and is_instance_valid(main) and is_finite(at) and at >= 0.0:
+		main.radio.tune(play, at)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func lift_send(cargo: Dictionary) -> void:
 	if not guest and _known():
@@ -657,3 +688,175 @@ func drill_give(got: Dictionary) -> void:
 func belt_run() -> void:
 	if guest and is_instance_valid(main) and main.machines.belt:
 		main.machines.belt.send({})
+
+
+# ---------------------------------------------------------------- recomeçar
+
+## O dono tapa o buraco e abre outro; quem está na sala vai junto.
+func refill(bonus: String) -> void:
+	if on:
+		_moving = true
+		closing.rpc()
+	Game.refill(bonus)
+	Game.halt(false)
+	reload.call()
+
+
+@rpc("authority", "call_remote", "reliable")
+func closing() -> void:
+	if not guest or not is_instance_valid(main):
+		return
+	news = "%s tapou o buraco. Este é novinho" % people[1].nome
+	main.hud.say("%s está tapando o buraco. Um instante" % people[1].nome)
+	Game.halt(true)
+
+
+@rpc("authority", "call_remote", "reliable")
+func renew(packed: PackedByteArray, everyone: Dictionary) -> void:
+	if not guest:
+		return
+	Feats.add("tapado")
+	if not _move_in(packed, everyone):
+		leave("O buraco novo chegou estragado. Você voltou para o seu")
+
+
+# ---------------------------------------------------------------- recados para a sala toda
+
+func shout(text: String, seconds: float) -> void:
+	said.emit(text, seconds)
+	if on and not guest:
+		shouted.rpc(text, seconds)
+
+
+@rpc("authority", "call_remote", "reliable")
+func shouted(text: String, seconds: float) -> void:
+	said.emit(text, seconds)
+
+
+## Uma fala, com quem falou, na tela de todos.
+func tell_all(who: String, text: String) -> void:
+	main.hud.tell(who, text)
+	if on:
+		told.rpc(who, text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func told(who: String, text: String) -> void:
+	if guest and is_instance_valid(main):
+		main.hud.tell(who, text)
+
+
+# ---------------------------------------------------------------- eventos do buraco: o dono sorteia
+
+@rpc("authority", "call_remote", "reliable")
+func event(kind: String, at: Vector3, who: int, seed_now: int) -> void:
+	if guest and is_instance_valid(main) and Balance.EVENTO.has(kind):
+		main.events.start(kind, at, who, seed_now)
+
+
+## "gas": alguém acendeu. "pega": a toupeira foi pega em `at`. "fim": acabou antes do tempo.
+@rpc("any_peer", "call_remote", "reliable")
+func event_over(what: String, at: Vector3) -> void:
+	if not _known():
+		return
+	if what == "gas":
+		main.events.burst(at)
+	elif _from() == 1 and what == "pega":
+		Feats.add("toupeira")
+	elif _from() == 1:
+		main.events.finish()
+
+
+@rpc("authority", "call_remote", "reliable")
+func mole_ask() -> void:
+	if guest and is_instance_valid(main):
+		mole_loot.rpc_id(1, main.events.snatch())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func mole_loot(cargo: Dictionary) -> void:
+	if not guest and _known():
+		main.events.stolen(Game.clean_cargo(cargo))
+
+
+@rpc("authority", "call_remote", "reliable")
+func mole_pop(at: Vector3, hits: int) -> void:
+	if guest and is_instance_valid(main):
+		main.events.surface(at, hits)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func mole_hit() -> void:
+	if not guest and _known():
+		main.events.mole_hit()
+
+
+# ---------------------------------------------------------------- em grupo: pedregulho, corda e corrida
+
+@rpc("any_peer", "call_remote", "reliable")
+func heave(i: int, alone: bool) -> void:
+	if not guest and _known():
+		main.crew.heave(i, _from(), alone)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cracked(i: int, n: int) -> void:
+	if guest and is_instance_valid(main):
+		main.crew.cracked(i, n)
+
+
+@rpc("authority", "call_remote", "reliable")
+func boulder(i: int, value: float) -> void:
+	if guest and is_instance_valid(main):
+		main.crew.shatter(i, value)
+
+
+## Quem mandou puxa `id` pela corda; 0 = soltou.
+@rpc("any_peer", "call_remote", "reliable")
+func rope(id: int) -> void:
+	if _known() and (id == 0 or people.has(id)):
+		main.crew.pull(_from(), id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func race_ask() -> void:
+	if not guest and _known():
+		main.crew.call_race()
+
+
+@rpc("authority", "call_remote", "reliable")
+func race_go() -> void:
+	if guest and is_instance_valid(main):
+		main.crew.go()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func tally(kg: float) -> void:
+	if _known() and is_finite(kg):
+		main.crew.scores[_from()] = maxf(kg, 0.0)
+
+
+# ---------------------------------------------------------------- mural e casa
+
+@rpc("any_peer", "call_remote", "reliable")
+func order(i: int, item: String, n: int) -> void:
+	if not guest and _known():
+		main.board.take(i, item, n)
+
+
+@rpc("authority", "call_remote", "reliable")
+func order_done(who: int, pay: float) -> void:
+	if guest and is_instance_valid(main) and who in range(Texts.CLIENTES.size()):
+		main.board.done(who, pay)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func keep(kind: String) -> void:
+	if not guest and _known():
+		main.home.keep(kind)
+
+
+@rpc("authority", "call_remote", "reliable")
+func shelf_full() -> void:
+	if guest and is_instance_valid(main):
+		main.home.shelf_full()

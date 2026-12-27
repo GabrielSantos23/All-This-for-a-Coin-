@@ -24,6 +24,10 @@ const VIZINHO := [
 	{"fundo": 178.0, "fala": "Alguém lá de baixo respondeu meu bom dia. Educadíssimo"},
 	{"fundo": 194.0, "fala": "O chão está quentinho. A gata não sai mais daqui"},
 	{"fim": true, "fala": "Bateu um ar quente aqui. Alguém deixou uma porta aberta?"},
+	{"tem": "retrato", "fala": "Pendurou o meu retrato? Escolhi o de regata boa"},
+	{"tem": "banheira", "fala": "Vi passar uma banheira pela sua porta. Pela janela eu não vi nada"},
+	{"buraco": 2, "fala": "Tapou tudo e está abrindo de novo? No mesmo lugar?"},
+	{"buraco": 3, "fala": "Terceiro buraco. A prefeitura já mandou um cartão de Natal"},
 ]
 
 ## Conversas com o vizinho: ele fala, você escolhe o tom. Cada resposta é [tom, sua fala, humor dele, réplica].
@@ -59,6 +63,61 @@ const PAPOS := [
 		["Piada", "Pelo contrário. Virou imóvel com subsolo", "feliz", "Subsolo valoriza! Vou cavar o meu também"],
 		["Ameaça", "Sua casa também pode ganhar um subsolo", "susto", "Não precisa! Ela está ótima do jeito que está!"],
 		["Deboche", "O que desvaloriza é a sua regata", "bravo", "Essa regata é de 1987! É patrimônio!"]]},
+	{"fala": "Você viu o mural? A rua inteira agora encomenda coisa do seu buraco", "respostas": [
+		["Na paz", "Entrego tudo antes de anoitecer", "feliz", "Que serviço! O correio nunca chegou aqui de dia"],
+		["Piada", "Frete grátis acima de dez metros", "feliz", "Ha! Eu ia pedir um sofá, mas acho que não passa"],
+		["Ameaça", "Quem atrasar o pagamento vira encomenda", "susto", "Eu pago adiantado! Sempre paguei! Quer o recibo?"],
+		["Deboche", "Você só pede minhoca", "bravo", "É para a horta! A horta é coisa séria!"]]},
+	{"fala": "Ontem uma toupeira saiu do seu buraco com um saco nas costas", "respostas": [
+		["Na paz", "Se passar de novo, me avisa?", "feliz", "Aviso. Ela me deu bom dia, achei que era da obra"],
+		["Piada", "É a nova estagiária", "feliz", "Ah, bom. Achei ela esforçada"],
+		["Ameaça", "E você deixou passar?", "susto", "Ela tinha garras! Eu tenho uma caneca!"],
+		["Deboche", "Pelo menos ela trabalha", "joga", "Eu estou de férias desde 2009! Com orgulho!"]]},
+	{"fala": "E a casa, está ficando boa? Da minha janela só vejo a cortina", "respostas": [
+		["Na paz", "Passa lá para um café", "feliz", "Levo a caneca! Ela está sempre comigo mesmo"],
+		["Piada", "Falta só o chão. O resto afundou", "feliz", "Chão é detalhe. Eu mesmo vivo em cima do muro"],
+		["Ameaça", "Por que você olha a minha janela?", "vergonha", "Eu? Olho o céu! Sua janela é que fica na frente"],
+		["Deboche", "Melhor que a sua, que é cheia de pinto", "vergonha", "DE BRINQUEDO! Fala baixo, tem criança na rua!"]]},
+]
+
+## Quem faz encomendas, e como agradece.
+const CLIENTES := [
+	{"nome": "Edemilson", "obrigado": "Chegou antes do pão! Você devia abrir uma firma"},
+	{"nome": "Dona Cida", "obrigado": "Deus lhe pague. E eu também, que combinado é combinado"},
+	{"nome": "Seu Nivaldo", "obrigado": "Veio com terra, mas veio. Nota dez"},
+	{"nome": "Kauã", "obrigado": "Brabo! Vou contar para todo mundo de onde veio"},
+	{"nome": "Irmã Lourdes", "obrigado": "Uma bênção. Não vou perguntar onde você cavou"},
+	{"nome": "Osmar, o carteiro", "obrigado": "Pela primeira vez alguém entrega alguma coisa para mim"},
+]
+## Para que serve cada coisa que pedem.
+const PEDIDOS := {
+	"minhoca": "É para a horta. Ou para pescar. Depende de como elas se comportarem",
+	"latinha": "Faço cortina com elas. Fica linda e faz um barulho terrível",
+	"garrafa": "Vou pôr mensagens dentro. O mar é longe, mas eu tenho paciência",
+	"trilobita": "Meu neto quer um bicho que não precise passear",
+	"geodo": "Dizem que atrai energia boa. A conta de luz não baixou, mas eu insisto",
+	"cogumelo": "A lâmpada do corredor queimou e eu não alcanço",
+	"picolé": "Está calor e o sorveteiro mudou de rua",
+	"fruta": "É para uma vitamina. Se piscar no copo, tudo bem",
+	"relíquia": "Falta uma peça na minha estante. Ninguém precisa saber de qual século",
+	"argila": "Vou fazer um vaso. Prometi para mim mesmo em 1996",
+	"carvão": "Domingo tem churrasco. Está todo mundo convidado menos o síndico",
+	"cobre": "Roubaram os fios da rua. Eu mesmo vou refazer, vi num vídeo",
+	"ferro": "O portão caiu. Em cima do outro portão",
+	"cristal": "Quero um lustre. A sala tem dois metros, mas eu quero um lustre",
+	"gelo": "Aniversário das crianças. A geladeira fingiu que não ouviu",
+	"safira": "Faz trinta anos que eu devo um anel. Está ficando chato",
+	"musgo": "Para o presépio. Eu sei que é cedo, gosto de me adiantar",
+	"âmbar": "Combina com o meu carro. O carro é marrom",
+	"ouro": "Dente",
+}
+
+## A tevê da casa: [canal, o que está passando].
+const CANAIS := [
+	["Jornal da Rua", "Buraco engole mais uma varanda.\nDono da varanda pede calma"],
+	["Previsão do Tempo", "Hoje: chuva de terra.\nAmanhã: terra"],
+	["Canal Rural", "A minhoca:\nheroína ou turista?"],
+	["Novela das Nove", "Reinaldo descobre\nque é adotado. E de corda"],
 ]
 
 ## O que ele deixa escapar quando o buraco não tem novidade, em ordem. Parece uma coisa; é a coleção de patinhos de borracha e pintinhos de corda.

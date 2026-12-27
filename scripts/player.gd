@@ -24,6 +24,11 @@ var rumble := 0.0          # tremor contínuo do chão
 var machines: Machines
 var sacks: Sacks
 var near: Node3D           # banca ao alcance de E
+var targets: Array[Node] = []   # o que a ferramenta acerta além da terra: struck(de, direção, alcance)
+var water := -INF          # altura da água da enchente
+var woozy := 0.0           # respirando gás
+var tow := 0               # quem está puxando você pela corda; 0 = ninguém
+var towed := 0.0           # s sem sair do lugar na corda
 var rescue := 0.0          # 0..1 enquanto segura R
 var packing := 0.0         # 0..1 enquanto segura X na escavadora
 var stunned := 0.0
@@ -40,7 +45,6 @@ var flying := false        # mochila a jato ligada
 var warm := 0.0            # embalo, de 0 a 1
 
 var _me: Avatar             # você, visto de fora
-var _emote_t := 0.0
 var _cool := 0.0           # s de folga antes de o embalo cair
 var _stage := 0
 var _air := 0.0            # s sem pisar no chão
@@ -56,6 +60,7 @@ var _climb_sound := 0.0
 var _climbing := false
 var _exit := Vector3.INF   # saindo do topo da escada
 var _roll := 0.0           # 0 em pé, 1 deitado
+var _sway := 0.0           # o gás passando aos poucos
 var _spare := 0.0          # s sem poder cair de novo
 
 
@@ -154,6 +159,8 @@ func _physics_process(delta: float) -> void:
 	_spare -= delta
 	if _exit != Vector3.INF:
 		_leave_ladder(delta)
+	elif tow:
+		_be_towed(delta)
 	else:
 		_move(delta)
 	_dig(delta)
@@ -176,7 +183,6 @@ func start_emote(id: String) -> void:
 		said.emit("Pare no chão para fazer um gesto", 2.5)
 		return
 	emote = id
-	_emote_t = 0.0
 	facing = Vector2(rotation.y, pitch)
 	_swing = -1.0
 	_me = Avatar.new()
@@ -198,6 +204,7 @@ func stop_emote() -> void:
 	if emote == "":
 		return
 	emote = ""
+	guide = Vector3.INF
 	_me.queue_free()
 	_me = null
 	rotation.y = facing.x
@@ -211,10 +218,16 @@ func stop_emote() -> void:
 func _perform(delta: float) -> void:
 	if emote == "":
 		return
-	_emote_t += delta
 	_me.goal = position
+	if _me.partner and is_instance_valid(_me.partner):   # os dois chegam perto e se olham
+		var way := _me.partner.position - position
+		facing.x = atan2(-way.x, -way.z)
+		_me.yaw = facing.x
+		guide = _me.spot - Vector3(way.x, 0, way.z).normalized() * (0.36 if emote == "toca" else 0.3)
+		if _me.met < Emote.BATE:
+			Feats.reach("dupla", 1.0)
 	var act := ["forward", "back", "left", "right", "jump", "dig", "use", "drop", "rescue"].any(func(a: String) -> bool: return Input.is_action_just_pressed(a)) and not Game.busy
-	if act or Emote.over(emote, _emote_t) or knocked > 0.0 or watch or gaze or _air > 0.3:
+	if act or _me.emote == "" or knocked > 0.0 or watch or gaze or _air > 0.3:
 		stop_emote()
 
 
@@ -255,7 +268,7 @@ func _move(delta: float) -> void:
 	if on_rope:   # escorrega pela corda em vez de cair
 		velocity.y = maxf(velocity.y, -Balance.JOGADOR.escorrega * Game.mult("escada"))
 
-	var wish := basis * Vector3(input.x, 0, input.y) * (Balance.JOGADOR.corre if run else Balance.JOGADOR.anda) * Game.mult("anda")
+	var wish := basis * Vector3(input.x, 0, input.y) * (Balance.JOGADOR.corre if run else Balance.JOGADOR.anda) * Game.mult("anda") * (1.0 - 0.45 * woozy)
 	if guide != Vector3.INF:
 		var way := Vector3(guide.x - position.x, 0, guide.z - position.z)
 		wish = way.limit_length(1.0) * Balance.JOGADOR.anda * 0.7
@@ -264,11 +277,14 @@ func _move(delta: float) -> void:
 		grip = 1.5
 	var flat := Vector3(velocity.x, 0, velocity.z).lerp(wish, 1.0 - exp(-grip * delta))
 	velocity = Vector3(flat.x, velocity.y - 14.0 * delta, flat.z)
+	var wet := position.y + 0.3 < water
+	if position.y + 1.2 < water:   # boia até a cabeça ficar de fora; Espaço nada mais rápido
+		velocity.y = move_toward(velocity.y, 4.5 if jump else 1.8, 40.0 * delta)
 	_air = 0.0 if is_on_floor() else _air + delta
 	if is_on_floor() and jump:
 		velocity.y = Balance.JOGADOR.pulo * Game.mult("pulo")
 	_fly(jump, delta)
-	_fall = minf(velocity.y, 0.0)
+	_fall = minf(velocity.y, 0.0) * float(not wet)   # a água amortece
 	move_and_slide()
 	if _bounce():
 		return
@@ -285,6 +301,29 @@ func _move(delta: float) -> void:
 	# Segurança: nunca atravessa o fundo nem sai do quintal.
 	if position.y < -201.0 or (absf(position.x) > 17.0 or absf(position.z) > 17.0) and not Hideout.holds(position):
 		to_surface()
+
+
+## Um amigo puxa pela corda: sobe e depois vai até ele. Espaço solta; se enroscar, solta sozinha.
+func _be_towed(delta: float) -> void:
+	var friend: Avatar = Net.avatars.get(tow)
+	if friend == null or not _free() or Input.is_action_just_pressed("jump"):
+		tow = 0
+		return
+	var way := friend.goal - position
+	var flat := Vector3(way.x, 0, way.z)
+	velocity = flat.limit_length(1.5) + Vector3.UP * 7.0 if way.y > -0.3 else flat.normalized() * 5.0
+	var before := position
+	move_and_slide()
+	_air = 0.0
+	flying = false
+	_climbing = false
+	towed = towed + delta if position.distance_to(before) < 0.4 * delta else 0.0
+	if way.y < 0.2 and flat.length() < 0.9:   # ao lado do amigo, com chão embaixo
+		tow = 0
+		velocity = Vector3.ZERO
+	elif towed > 1.5:
+		tow = 0
+		said.emit("A corda enroscou e soltou", 3.0)
 
 
 ## Segurar Espaço no ar liga o jato.
@@ -418,8 +457,9 @@ func _dig(delta: float) -> void:
 	_swing += delta / tool.golpe * Game.mult("ritmo")
 	if not _landed and _swing >= tool.impacto:
 		_landed = true
-		if _whack(from, dir, tool, hit):
-			pass
+		var reach: float = minf(tool.alcance, from.distance_to(hit)) if can_reach else tool.alcance
+		if _whack(from, dir, tool, hit) or targets.any(func(t: Node) -> bool: return t.struck(from, dir, reach)):
+			_shake = maxf(_shake, tool.tremor)
 		elif can_reach:
 			_strike(hit, dir, tool)
 		elif aim == "fora":
@@ -529,8 +569,10 @@ func _use_item(id: String) -> void:
 
 
 ## O estouro: abre o rombo, enche a mochila com o que couber e perde o resto.
-func blast(at: Vector3) -> void:
-	var got := terrain.dig(at, Balance.USOS.dinamite.raio, 50.0)
+func blast(at: Vector3, radius: float = Balance.USOS.dinamite.raio) -> void:
+	for t in targets:
+		t.blast(at)
+	var got := terrain.dig(at, radius, 50.0)
 	var part := minf(Game.room() / maxf(Game.weight(got), 0.01), 1.0)
 	for k: String in got:
 		got[k] *= part
@@ -603,9 +645,10 @@ func _view(delta: float) -> void:
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / 4.0, 0.0, 1.5) if is_on_floor() else 0.0
 	_roll = move_toward(_roll, 1.0 if knocked > 0.0 else 0.0, delta * (4.0 if knocked > 0.0 else 2.2))
 	var lie := smoothstep(0.0, 1.0, _roll)
+	_sway = move_toward(_sway, woozy, delta * 1.5)
 	camera.position.y = lerpf(Balance.JOGADOR.olhos, 0.32, lie) - _dip * (1.0 - lie) + absf(sin(_walk * PI)) * 0.03 * moving
 	camera.rotation.x = pitch * (1.0 - lie)
-	camera.rotation.z = sin(Time.get_ticks_msec() * 0.006) * 0.12 * minf(stunned, 1.0) + lie * 1.35
+	camera.rotation.z = sin(Time.get_ticks_msec() * 0.006) * 0.12 * minf(stunned, 1.0) + sin(Time.get_ticks_msec() * 0.0021) * 0.14 * _sway + lie * 1.35
 	hands.visible = lie < 0.3 and not gaze and emote == ""
 	if emote != "":
 		_orbit()

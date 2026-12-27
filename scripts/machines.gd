@@ -24,8 +24,8 @@ var _bad := _ghost_mat(Color(1.0, 0.3, 0.2, 0.4))
 
 
 func _ready() -> void:
-	terrain.changed.connect(func(at: Vector3, radius: float) -> void:
-		if lift and radius < 1.34:   # golpes do jogador, não os das próprias máquinas
+	terrain.changed.connect(func(at: Vector3, _radius: float) -> void:
+		if lift:
 			lift.follow(at))
 
 

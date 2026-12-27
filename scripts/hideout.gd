@@ -13,7 +13,7 @@ var player: Player
 
 ## Sala secreta conta como lugar permitido, mesmo fora do quintal.
 static func holds(p: Vector3) -> bool:
-	return Bunker.inside(p) or range(Terrain.DENS.size()).any(func(i: int) -> bool: return Den.inside(i, p))
+	return Bunker.inside(p) or Home.inside(p) or range(Terrain.DENS.size()).any(func(i: int) -> bool: return Den.inside(i, p))
 
 
 ## Anota a descoberta. A conquista conta quantos lugares diferentes já foram abertos.

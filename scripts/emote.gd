@@ -11,7 +11,10 @@ const TODOS := {
 	"sei_la": {"nome": "Sei lá", "dura": 2.6, "foto": 0.8},
 	"choro": {"nome": "Chorar", "dura": 4.4, "foto": 2.2},
 	"soneca": {"nome": "Tirar soneca", "dura": 0.0, "foto": 4.0},
+	"toca": {"nome": "Toca aqui", "dura": 7.0, "foto": 0.5, "dupla": 1.7},      # dupla: s depois que alguém responde
+	"abraco": {"nome": "Abraçar", "dura": 7.0, "foto": 1.0, "dupla": 2.6},
 }
+const BATE := 0.45           # s até as mãos se encontrarem
 const PALMA := 0.34          # s entre uma palma e outra
 const PULO := 0.75           # s de um pulo da comemoração
 const TEMPO := 0.46          # s de cada batida da dança
@@ -19,7 +22,9 @@ const REPOUSO := Vector3(0.12, -0.53, 0.05)
 const QUADRIL := Vector3(0.07, -0.42, 0.1)
 
 
-static func over(id: String, t: float) -> bool:
+static func over(id: String, t: float, met := -1.0) -> bool:
+	if met >= 0.0:
+		return met >= TODOS[id].dupla
 	return TODOS[id].dura > 0.0 and t >= TODOS[id].dura
 
 
@@ -39,10 +44,13 @@ static func rest() -> Dictionary:
 
 
 ## A pose no instante t: entra passando um pouco do ponto, feito desenho, e sai macio.
-static func pose(id: String, t: float, pitch := 0.0) -> Dictionary:
-	var p := _pose(id, t, pitch)
+static func pose(id: String, t: float, pitch := 0.0, met := -1.0) -> Dictionary:
+	var p := _pose(id, t, pitch) if not TODOS[id].has("dupla") else _pair(id, t, met)
 	var long: float = TODOS[id].dura
 	var w := _back(clampf(t / 0.32, 0.0, 1.0))
+	if met >= 0.0:
+		t = met
+		long = TODOS[id].dupla
 	if long > 0.0:
 		w *= 1.0 - smoothstep(long - 0.3, long, t)
 	return blend(rest(), p, w)
@@ -253,4 +261,49 @@ static func _dance(b: float) -> Dictionary:
 		p.palma_dir = p.palma_esq
 		p.mao_esq = "aberta"
 		p.mao_dir = "aberta"
+	return p
+
+
+## Gestos de duas pessoas: `met` < 0 é quem espera, de mão no ar; depois disso, os dois juntos.
+static func _pair(id: String, t: float, met: float) -> Dictionary:
+	var p := rest()
+	var sad := smoothstep(4.6, 5.2, t) if met < 0.0 else 0.0   # ninguém veio
+	p.testa = Vector2(1.0, 0.0).lerp(Vector2(0.6, 1.0), sad)
+	p.boca = "triste" if sad > 0.5 else "ri"
+	p.agacha = 0.12 + 0.08 * absf(sin(t * 5.0)) * (1.0 - sad)
+	if id == "toca":
+		var wait := Vector3(0.2 + 0.03 * sin(t * 5.0), 0.42 - 0.3 * sad, 0.2)
+		var back := smoothstep(0.0, 0.26, met)
+		var hit := smoothstep(0.3, BATE, met)
+		var fist := smoothstep(0.85, 1.05, met)
+		p.dir = wait.lerp(Vector3(0.24, 0.36, -0.12), back).lerp(Vector3(-0.27, 0.3, 0.36), hit).lerp(Vector3(0.2, 0.46, 0.12), fist)
+		p.cot_dir = Vector3(1, -0.7, 0.0)
+		p.palma_dir = Vector3(0, 0, 1)
+		p.dedos_dir = Vector3(0.1, 1, 0.05)
+		p.mao_dir = "punho" if fist > 0.5 else "aberta"
+		p.esq = QUADRIL
+		p.cot_esq = Vector3(1, 0.1, -0.35)
+		p.mao_esq = "punho"
+		p.tronco = Vector3(0, -0.12, 0).lerp(Vector3(-0.06, -0.35, 0), back).lerp(Vector3(0.1, 0.22, 0), hit).lerp(Vector3(-0.06, 0, 0), fist)
+		p.mola = 0.07 * sin(clampf(inverse_lerp(BATE, BATE + 0.3, met), 0.0, 1.0) * PI)
+		p.sobe = 0.16 * sin(clampf(inverse_lerp(0.9, 1.3, met), 0.0, 1.0) * PI)
+		p.cabeca = Vector3(0.3 * sad - 0.08, 0, 0)
+		if met >= BATE:
+			p.olhos = "ri"
+	else:
+		var close := _back(clampf((met - 0.2) / 0.4, 0.0, 1.0)) if met >= 0.0 else 0.0
+		var pat := absf(sin(maxf(met - 0.7, 0.0) * 7.0)) * 0.05
+		p.esq = Vector3(0.42, 0.02 + 0.04 * sin(t * 4.0) - 0.25 * sad, 0.28).lerp(Vector3(-0.02, -0.1 + pat, 0.45), close)
+		p.dir = Vector3(0.42, 0.02 - 0.04 * sin(t * 4.0) - 0.25 * sad, 0.28).lerp(Vector3(-0.02, 0.06 - pat, 0.45), close)
+		p.cot_esq = Vector3(1, -0.4, -0.1)
+		p.cot_dir = p.cot_esq
+		p.palma_esq = Vector3(-0.5, 0, 1).lerp(Vector3(-0.3, 0, -1), close)
+		p.palma_dir = p.palma_esq
+		p.dedos_esq = Vector3(0.7, 0.3, 0.6).lerp(Vector3(-1, 0.1, 0.1), close)
+		p.dedos_dir = p.dedos_esq
+		p.tronco = Vector3(-0.05, 0, 0).lerp(Vector3(0.1, 0, 0.07 * sin(t * 3.0)), close)
+		p.cabeca = Vector3(0.3 * sad - 0.05, 0, 0).lerp(Vector3(0.05, 0.1, 0.24), close)   # cada cabeça para um lado
+		if close > 0.5:
+			p.olhos = "fecha"
+			p.boca = "sorri"
 	return p
