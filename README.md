@@ -113,7 +113,8 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 
 - `scripts/updater.gd` pergunta ao GitHub, uma vez por sessão e na tela inicial, qual é a última versão. Só baixa se o jogador clicar, confere o SHA-256 que o GitHub informa e troca o `.exe` quando o jogo fecha. Os jogos salvos ficam em outra pasta e não mudam.
 - `tools/release.sh 1.1.0 "o que mudou"` exporta, marca a versão e publica. O atualizador procura `AllThisForACoin.exe`. O mesmo arquivo sobe também como `BuracoSemFundo.exe`, o nome que a 1.0.0 e a 1.0.1 procuram.
-- O endereço do repositório e a pasta dos jogos salvos (`Buraco Sem Fundo`) ficaram com o nome antigo de propósito: mudá-los quebraria as atualizações e perderia o buraco de quem já joga.
+- O atualizador acha o repositório pelo número, então ele pode mudar de nome. Isso vale da 1.2.1 em diante: até a 1.2.0, só o nome `buraco-sem-fundo` é aceito.
+- A pasta dos jogos salvos (`Buraco Sem Fundo`) ficou com o nome antigo de propósito: mudá-la perderia o buraco de quem já joga.
 - Mudou as mensagens de rede? Suba `VERSION` em `scripts/net.gd`, para versões diferentes não entrarem na mesma sala.
 
 ## Exportar
