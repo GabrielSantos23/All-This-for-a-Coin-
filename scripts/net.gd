@@ -8,7 +8,7 @@ signal said(text: String, seconds: float)
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
 const MOST := 5              # pessoas na sala
-const VERSION := 5
+const VERSION := 6
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05
@@ -263,6 +263,7 @@ func close() -> void:
 	state = ""
 	if is_instance_valid(main):
 		main.terrain.share = false
+		Game.changed.emit()   # os preços voltam ao normal
 
 
 ## O jogo abriu (ou reabriu): liga o terreno e mostra quem está na sala.
@@ -298,6 +299,7 @@ func _left(id: int) -> void:
 		return
 	said.emit("%s saiu da sala" % people[id].nome, 4.0)
 	people.erase(id)
+	Game.changed.emit()   # os preços baixam
 	if avatars.has(id):
 		avatars[id].queue_free()
 		avatars.erase(id)
@@ -369,7 +371,8 @@ func hello(version: int, look: Dictionary) -> void:
 	people[id] = _clean_look(look)
 	_spawn(id)
 	Sfx.play("embalo", 0.6)
-	said.emit("%s entrou na sala" % people[id].nome, 5.0)
+	said.emit("%s entrou. %s" % [people[id].nome, Game.surcharge_text()], 6.0)
+	Game.changed.emit()
 	Feats.add("turma")
 	var data := Game.snapshot()
 	data.mundo.terreno = Terrain.pack(data.mundo.terreno)
@@ -419,7 +422,8 @@ func welcome(packed: PackedByteArray, everyone: Dictionary) -> void:
 func joined(id: int, look: Dictionary) -> void:
 	people[id] = _clean_look(look)
 	_spawn(id)
-	said.emit("%s entrou na sala" % people[id].nome, 5.0)
+	said.emit("%s entrou. %s" % [people[id].nome, Game.surcharge_text()], 6.0)
+	Game.changed.emit()
 	changed.emit()
 
 
@@ -480,7 +484,7 @@ func common(d: Dictionary) -> void:
 func buy(id: String) -> void:
 	if guest or not _known() or not Balance.MELHORIAS.has(id) or Game.why_not(id) != "":
 		return
-	Game.money -= Balance.MELHORIAS[id].custo
+	Game.money -= Game.price(id)
 	Game.grant(id, false)
 	bought.rpc(id, _from())
 	Game.save()

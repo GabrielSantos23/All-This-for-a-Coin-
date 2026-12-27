@@ -303,7 +303,22 @@ func why_not(id: String) -> String:
 		return "tem"
 	if m.has("requer") and not owned.has(m.requer):
 		return "requer"
-	return "caro" if money < m.custo else ""
+	return "caro" if money < price(id) else ""
+
+
+## Quanto a sala encarece as melhorias: 0,5 com duas pessoas, 2 com cinco.
+func surcharge() -> float:
+	return Balance.POR_PESSOA * maxi(Net.people.size() - 1, 0)
+
+
+## Preço de agora. Os enfeites da banca não mudam.
+func price(id: String) -> float:
+	var info: Dictionary = Balance.MELHORIAS[id]
+	return info.custo * (1.0 if info.ramo == "loja" else 1.0 + surcharge())
+
+
+func surcharge_text() -> String:
+	return "%d pessoas na sala: melhorias %d%% mais caras" % [Net.people.size(), roundi(surcharge() * 100.0)] if surcharge() > 0.0 else ""
 
 
 func spent() -> float:
@@ -348,7 +363,7 @@ func buy(id: String) -> bool:
 	if Net.guest:   # quem confirma é o dono da sala
 		Net.buy.rpc_id(1, id)
 		return true
-	money -= Balance.MELHORIAS[id].custo
+	money -= price(id)
 	grant(id, true)
 	if Net.on:
 		Net.bought.rpc(id, 1)

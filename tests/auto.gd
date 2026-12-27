@@ -1197,6 +1197,7 @@ func _full_host() -> void:
 	_check(await _until(func() -> bool: return Net.people.size() == 5, 40.0), "[dono] %d pessoas na sala" % Net.people.size())
 	await _wait(12.0)   # a sexta tenta agora
 	_check(Net.people.size() == 5 and Net.avatars.size() == 4, "[dono] ninguém passou de 5")
+	_check(Game.price("laser") == Balance.MELHORIAS.laser.custo * 3.0, "[dono] com cinco pessoas, 3x o preço")
 	Net.leave()
 
 
@@ -1273,6 +1274,7 @@ func _coop_host() -> void:
 	await _wait(1.5)
 	print("[dono] soma ", hash(main.terrain.density))
 	_check(await _until(func() -> bool: return Net.avatars.is_empty(), 15.0), "[dono] a visita saiu e o boneco sumiu")
+	_check(Game.price("pa") == Balance.MELHORIAS.pa.custo, "[dono] sozinho de novo, o preço volta ao normal")
 	_check(Net.on and not get_tree().paused, "[dono] a sala continua aberta")
 	Net.leave()
 	_check(not Net.on, "[dono] fechou a sala")
@@ -1299,8 +1301,13 @@ func _coop_guest() -> void:
 	Input.action_release("dig")
 	await _wait(0.6)
 	_check(Game.load_kg() > 0.0, "[visita] cava %.0f kg" % Game.load_kg())
+	_check(Game.price("picareta") == Balance.MELHORIAS.picareta.custo * 1.5 and Game.price("flamingo") == Balance.MELHORIAS.flamingo.custo, "[visita] com duas pessoas a melhoria custa 1,5x e o enfeite não muda")
 	Game.buy("picareta")
-	_check(await _until(func() -> bool: return Game.owned.has("picareta") and Game.tool == "picareta" and Game.money < 90000.0), "[visita] compra e a picareta vem para a mão")
+	_check(await _until(func() -> bool: return Game.owned.has("picareta") and Game.tool == "picareta" and Game.money == 90000.0 - Balance.MELHORIAS.picareta.custo * 1.5), "[visita] compra pelo preço da sala e a picareta vem para a mão: sobram %s" % Game.reais(Game.money))
+	main.hud.shop.open_shop()
+	await _shot_if("loja_sala")
+	_check(main.hud.shop._crowd.text.begins_with("2 pessoas"), "[visita] a loja explica: %s" % main.hud.shop._crowd.text)
+	main.hud.shop.close_shop()
 	Game.bag = {}
 	main._chests[0].use()
 	_check(await _until(func() -> bool: return Game.chests.has(0)) and Feats.done.has("bau"), "[visita] abre o baú e ganha a conquista dela")

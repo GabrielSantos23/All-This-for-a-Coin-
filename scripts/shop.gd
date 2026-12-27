@@ -8,6 +8,7 @@ var terrain: Terrain
 var ladder: Ladder
 
 var _money := Ui.label("", 40, Ui.INK, 800)
+var _crowd := Ui.label("", 22, Ui.SOFT, 600)   # por que está mais caro com amigos
 var _section := Section.new()
 var _dug := Ui.label("", 24, Ui.INK, 700)
 var _cards := {}
@@ -58,6 +59,8 @@ func _ready() -> void:
 	tabs.size_flags_horizontal = SIZE_EXPAND_FILL
 	tabs.size_flags_vertical = SIZE_SHRINK_CENTER
 	head.add_child(tabs)
+	_crowd.size_flags_vertical = SIZE_SHRINK_CENTER
+	head.add_child(_crowd)
 	head.add_child(_money)
 	var close := Ui.button("Voltar ao buraco", close_shop)
 	close.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -175,6 +178,7 @@ func _draw_links(col: Control, branch: String) -> void:
 
 func _refresh() -> void:
 	_money.text = Game.reais(Game.money)
+	_crowd.text = Game.surcharge_text()
 	for id: String in _cards:
 		_fill_card(id)
 	for c in _columns:
@@ -214,7 +218,7 @@ func _fill_card(id: String) -> void:
 	col.mouse_filter = MOUSE_FILTER_IGNORE
 	card.add_child(col)
 	col.add_child(Ui.label(info.nome, 22, ink, 700))
-	var line: String = Game.reais(info.custo)
+	var line: String = Game.reais(Game.price(id))
 	match why:
 		"tem": line = "Comprada"
 		"requer": line = "Bloqueada"
@@ -236,12 +240,12 @@ func _show(id: String) -> void:
 			var row := HBoxContainer.new()
 			row.size_flags_vertical = SIZE_SHRINK_CENTER
 			row.add_child(Ui.key("Clique"))
-			row.add_child(Ui.label("Comprar por %s" % Game.reais(info.custo), 24, Ui.INK, 700))
+			row.add_child(Ui.label("Comprar por %s" % Game.reais(Game.price(id)), 24, Ui.INK, 700))
 			_detail.add_child(row)
 		"requer":
 			_note("Compre antes: %s" % (Balance.MELHORIAS[info.requer].nome as String).to_lower())
 		"caro":
-			_note("Faltam %s" % Game.reais(info.custo - Game.money))
+			_note("Faltam %s" % Game.reais(Game.price(id) - Game.money))
 
 
 func _note(text: String) -> void:

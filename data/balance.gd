@@ -82,6 +82,9 @@ const CABINE := 12000.0      # kg que o elevador sobe por viagem; o resto espera
 const OBRA := {"elevador": 1500.0, "esteira": 3500.0, "broca": 2500.0}
 const FRETE := 0.3           # parte que o elevador cobra da carga enquanto não há esteira
 
+## Com amigos na sala, cada pessoa além da primeira encarece as melhorias nesta parte do preço.
+const POR_PESSOA := 0.5
+
 ## Loja da banca: o que se usa e acaba. Cada pessoa carrega até `leva` de cada.
 const USOS := {
 	"dinamite": {"nome": "Dinamite", "tecla": "8", "efeito": "Abre um rombo em qualquer material, até no que a sua ferramenta não quebra", "custo": 600, "leva": 5, "raio": 2.3},

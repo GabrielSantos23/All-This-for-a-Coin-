@@ -258,7 +258,7 @@ func _announce() -> void:
 	var info: Dictionary = Balance.MELHORIAS[best]
 	_deal_id = best
 	_deal_name.text = "Já dá para comprar: %s" % info.nome
-	_deal_text.text = "Custa %s" % Game.reais(info.custo)
+	_deal_text.text = "Custa %s" % Game.reais(Game.price(best))
 	if _deal_tween:
 		_deal_tween.kill()
 	_deal.reset_size()
@@ -350,7 +350,7 @@ func show_ending() -> void:
 		talk.close()
 	Ui.clear(_ending_rows)
 	for r: Array in [["Tempo de jogo", "%d min" % maxi(roundi(Game.played / 60.0), 1)], ["Fundo do buraco", Game.metros(player.terrain.deepest)], ["Terra vendida", "%s toneladas" % Game.milhar(Game.sold_kg / 1000.0)],
-			["Gasto em melhorias", Game.reais(Game.spent())], ["Valor da moeda", Game.reais(1.0)]]:
+			["Valor das melhorias", Game.reais(Game.spent())], ["Valor da moeda", Game.reais(1.0)]]:
 		var name_label := Ui.label(r[0], 22, Ui.SOFT, 600)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_ending_rows.add_child(name_label)
@@ -476,16 +476,16 @@ func _refresh() -> void:
 	_goal.text = "Pegue a moeda, a %s" % Game.metros(finds.coin_depth()) if not finds.done else "Próxima camada: magma. Em breve"
 	var offer := Game.next_offer()
 	var plan: String = player.machines.unbuilt()
-	var ready: bool = offer != "" and Game.money >= Balance.MELHORIAS[offer].custo or plan != "" and Game.money >= Balance.OBRA[plan]
+	var ready: bool = offer != "" and Game.money >= Game.price(offer) or plan != "" and Game.money >= Balance.OBRA[plan]
 	_next.visible = offer != "" or plan != ""
 	if plan != "":
 		_next.text = "%s: %s, %s" % ["Aperte B para montar" if ready else "Falta montar", (Balance.MELHORIAS[plan].nome as String).to_lower(), Game.reais(Balance.OBRA[plan])]
 	elif offer != "":
 		var info: Dictionary = Balance.MELHORIAS[offer]
-		if Game.money >= info.custo:
+		if Game.money >= Game.price(offer):
 			_next.text = "Aperte Tab para comprar: %s" % info.nome.to_lower()
 		else:
-			_next.text = "Próxima compra: %s, %s" % [info.nome.to_lower(), Game.reais(info.custo)]
+			_next.text = "Próxima compra: %s, %s" % [info.nome.to_lower(), Game.reais(Game.price(offer))]
 	_next.add_theme_color_override("font_color", Ui.INK if ready else Ui.SOFT)
 	_announce()
 	_mark_full(Game.is_full())

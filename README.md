@@ -40,6 +40,7 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - **O código é o endereço de quem abriu**, escrito em letras. Não há servidor nem cadastro, mas quem recebe o código consegue descobrir o IP: mande só para conhecidos.
 - Para valer pela internet, o jogo pede ao roteador que abra a porta UDP 24565 (UPnP) e a fecha ao sair. Se ele recusar, ou se o provedor dividir o IP entre casas (CGNAT), a tela avisa que o código só vale na mesma rede. Saídas: abrir a porta à mão no roteador, ou usar uma rede virtual como Radmin VPN ou Tailscale e digitar o IP dela no lugar do código.
 - Na primeira vez, o Windows pode perguntar se o jogo pode usar a rede: é preciso permitir.
+- Cada pessoa além da primeira encarece as melhorias em 50% (`Balance.POR_PESSOA`): 1,5x com duas, 3x com cinco. O preço volta quando ela sai. Gasolina, obras e a loja da banca não mudam.
 - De todos: dinheiro, melhorias, máquinas, buraco e moeda. De cada um: mochila, ferramenta na mão, gasolina e conquistas.
 - O buraco da visita fica salvo e volta intacto quando ela sai. Só o dono da sala salva o buraco dividido.
 
