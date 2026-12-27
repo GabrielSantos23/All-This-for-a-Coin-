@@ -24,6 +24,7 @@ CORES = {
     # quintal
     "madeira": ("B8763E", 0, 0), "madeira_clara": ("E5B06A", 0, 0), "madeira_escura": ("7E4C2A", 0, 0), "cerca": ("E0A65A", 0, 0), "cerca2": ("CF9148", 0, 0),
     "parede": ("FFE3A3", 0, 0), "barrado": ("E07F4A", 0, 0), "telha": ("E0603A", 0, 0), "telha2": ("C64C2C", 0, 0), "porta": ("2FA08A", 0, 0), "branco": ("F4EEDF", 0, 0),
+    "estopa": ("C79A5E", 0, 0), "estopa2": ("A87C46", 0, 0),
     "vidro": ("8FD8F0", 0.0, 0), "caixa_agua": ("3A8FD6", 0, 0), "tijolo": ("DE7448", 0, 0), "tijolo2": ("C65E38", 0, 0), "reboco": ("8FDCC4", 0, 0), "cimento": ("A9A497", 0, 0),
     "palma": ("5DB53C", 0, 0), "palma2": ("93D045", 0, 0),   # folha grande e lisa
     "folha": ("5DB53C", 0, 0), "folha2": ("3F9440", 0, 0), "folha3": ("93D045", 0, 0), "tronco": ("8A5630", 0, 0), "manga_fruta": ("EFA02E", 0, 0), "flor": ("E8506A", 0, 0), "flor2": ("F4C13C", 0, 0),

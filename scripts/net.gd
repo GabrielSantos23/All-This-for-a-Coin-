@@ -8,7 +8,7 @@ signal said(text: String, seconds: float)
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
 const MOST := 5              # pessoas na sala
-const VERSION := 8
+const VERSION := 9
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05
@@ -567,6 +567,36 @@ func mark(depth: float, value: float) -> void:
 func trophy(id: String) -> void:
 	if _known() and FeatList.TODAS.has(id):
 		said.emit("%s conquistou: %s" % [people[_from()].nome, FeatList.TODAS[id].nome], 4.0)
+
+
+## Sacos largados: os convidados pedem, o dono faz e conta a todos como ficou.
+@rpc("any_peer", "call_remote", "reliable")
+func sack_drop(cargo: Dictionary, at: Vector3) -> void:
+	if guest or not _known():
+		return
+	var near: Vector3 = avatars[_from()].goal
+	main.sacks.add(Game.clean_cargo(cargo), at if at.is_finite() and at.distance_to(near) < 6.0 else near + Vector3.UP * 0.3)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func sack_take(id: int, room: float) -> void:
+	if not guest and _known() and is_finite(room):
+		sack_give.rpc_id(_from(), main.sacks.pour(id, clampf(room, 0.0, 400000.0)))
+
+
+@rpc("authority", "call_remote", "reliable")
+func sack_give(got: Dictionary) -> void:
+	if guest:
+		Game.pocket(Game.clean_cargo(got))
+
+
+@rpc("authority", "call_remote", "reliable")
+func sack(id: int, cargo: Dictionary, at: Vector3) -> void:
+	if not on or main == null:
+		if state == "procurando" or guest:
+			_late.append(sack.bind(id, cargo, at))
+		return
+	main.sacks.show_sack(id, Game.clean_cargo(cargo), at)
 
 
 # Máquinas: rodam na casa do dono; os convidados só pedem e assistem.

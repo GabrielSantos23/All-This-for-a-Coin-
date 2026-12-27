@@ -132,7 +132,20 @@ def mina():
         m.pedra(rng.uniform(0.12, 0.2), (rng.uniform(-0.45, 0.45), 0.98 + rng.random() * 0.12, rng.uniform(-0.28, 0.28)), ("ouro", "carvao2", "cobre")[i % 3], i)
 
 
+
+def saco():
+    m = Modelo("saco")   # de estopa, amarrado; 1 m de largura e 1,1 de altura
+    m.torno([(0.02, 0), (0.36, 0), (0.48, 0.12), (0.5, 0.32), (0.43, 0.56), (0.27, 0.74), (0.12, 0.83)], 16, mat="estopa", escala=(1, 1, 0.94))
+    m.torno([(0.12, 0.83), (0.2, 0.95), (0.27, 1.05), (0.2, 1.03), (0.06, 0.9)], 9, mat=["estopa", "estopa", "estopa2", "estopa2"])
+    m.tubo([(math.cos(i * PI / 6) * 0.135, 0.83 + 0.012 * (i % 2), math.sin(i * PI / 6) * 0.135) for i in range(13)], 0.035, "palha", 6)
+    m.tubo([(0.1, 0.83, 0.12), (0.17, 0.74, 0.25), (0.15, 0.6, 0.37)], [0.025, 0.025, 0.02], "palha", 6)
+    m.caixa((0.24, 0.2, 0.03), (-0.13, 0.36, 0.445), "fita", (-0.12, -0.28, 0.1))
+    for a, y, r in ((0.6, 0.2, 0.17), (2.3, 0.28, 0.19), (3.9, 0.18, 0.18), (5.2, 0.34, 0.16)):   # o que há dentro empurra o pano
+        m.bola(r, (math.cos(a) * 0.37, y, math.sin(a) * 0.35), "estopa", lados=10, aneis=6)
+
+
 bau()
+saco()
 gasolina()
 gelo()
 selva()

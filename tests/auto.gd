@@ -89,6 +89,7 @@ func _ready() -> void:
 		await _photos()
 	else:
 		await _controls()
+		await _sacks()
 		await _machines()
 		await _saving()
 	_release()
@@ -1249,6 +1250,77 @@ func _put_away() -> void:
 	player.light.show()
 
 
+## Q larga a mochila num saco que fecha o caminho até alguém pegar.
+func _sacks() -> void:
+	var had := [Game.bag, Game.trinkets, Game.money, player.position]
+	var all: Dictionary = main.sacks.all
+	Game.bag = {}
+	Game.trinkets = {}
+	_look(Vector3(10, 0.1, 4), 0.0, -0.3)
+	await _wait(0.2)
+	await _tap(KEY_Q)
+	_check(all.is_empty(), "de mochila vazia, Q não larga nada")
+	Game.pocket({"mochila": {"terra": Game.capacity() * 0.8}, "tralhas": {"latinha": 2}})
+	var worth := Game.load_value()
+	await _tap(KEY_Q)
+	await _wait(0.6)
+	_check(all.size() == 1 and Game.load_value() == 0.0, "Q larga tudo num saco e a mochila esvazia")
+	var s: Sack = all.values()[0]
+	_check(absf(s.position.y) < 0.15 and s.position.z < 3.2 and s.solid, "ele para no chão, à frente: %s" % s.position)
+	await _shot_if("saco")
+	Input.action_press("forward")
+	await _wait(1.2)
+	Input.action_release("forward")
+	_check(player.position.z > s.position.z + s.size * 0.45, "e fecha a passagem")
+	_check(player.near == s and s.prompt()[0].begins_with("Pegar o saco"), "E mostra: %s" % s.prompt()[0])
+	Game.pocket({"mochila": {"terra": Game.capacity() * 0.5}, "tralhas": {}})
+	await _tap(KEY_E)
+	_check(Game.is_full() and all.size() == 1 and absf(Game.weight(s.cargo.mochila) - Game.capacity() * 0.3) < 1.0, "só vem o que cabe: ficam %.0f kg" % Game.weight(s.cargo.mochila))
+	await _wait(0.2)
+	await _tap(KEY_E)
+	_check(all.size() == 1 and not s.prompt()[1], "de mochila cheia: %s" % s.prompt()[0])
+	Game.take_load()
+	await _tap(KEY_E)
+	_check(all.is_empty() and absf(Game.load_kg() - Game.capacity() * 0.3) < 1.0, "pegar o resto some com o saco")
+	Game.take_load()
+	# De costas para a parede do buraco: cai nos pés e não prende.
+	main.terrain.dig(Vector3(-5, -1.0, 5), 1.2, 50.0)
+	await _wait(0.4)
+	_look(Vector3(-5, main.terrain.floor_below(-5, 5, -0.5) + 0.2, 5), 0.0, -1.4)
+	await _wait(0.5)
+	Game.pocket({"mochila": {"terra": 60.0}, "tralhas": {}})
+	main.sacks.add(Game.take_load(), player.position + Vector3.UP * 0.2)
+	await _wait(0.6)
+	s = all.values()[0]
+	_check(not s.solid, "saco nos pés não prende ninguém")
+	_look(Vector3(-5, 0.6, 7.0), 0.0, -1.0)
+	var low := s.position.y
+	player.set_physics_process(false)
+	await _wait(0.2)
+	_check(s.solid and main.sacks.blocks(s.position + Vector3.UP * 2, Vector3.DOWN, 3.0) and not main.sacks.blocks(s.position + Vector3(1.5, 2, 0), Vector3.DOWN, 3.0), "não se cava através dele")
+	main.terrain.dig(s.position, 1.4, 50.0)
+	await _wait(1.0)
+	_check(s.position.y < low - 0.6 and main.terrain.sample(s.position + Vector3.DOWN * 0.3) >= 128.0, "cavaram embaixo e ele caiu de %.1f para %.1f" % [low, s.position.y])
+	player.set_physics_process(true)
+	main.sacks.add({"mochila": {}, "tralhas": {"minhoca": 1}}, Vector3(12, 0.5, 4))   # os dois ficam para o teste de salvar
+	await _wait(0.5)
+	Game.bag = had[0]
+	Game.trinkets = had[1]
+	Game.money = had[2]
+	_look(had[3], 0.0, 0.0)
+	Game.changed.emit()
+	_look(main.terrain.den_frame(0) * Vector3(0, 0.1, 4.2), Terrain.DENS[0][1], 0.0)
+	Game.bag = {"terra": Game.capacity()}
+	Game.changed.emit()
+	await _wait(0.4)
+	_check(main.hud._prompt_shown.back() == ["Q", "Largar num saco"], "mochila cheia no buraco: o aviso ensina o Q")
+	await _shot_if("saco_cheia")
+	Game.bag = had[0]
+	_look(had[3], 0.0, 0.0)
+	Game.changed.emit()
+	_check(worth > 0.0 and all.size() == 2, "sobram dois sacos no quintal")
+
+
 ## Uma sala cheia: o dono e quatro visitas. A sexta pessoa fica de fora.
 func _full_host() -> void:
 	Net.host(false)
@@ -1291,6 +1363,7 @@ func _coop_host() -> void:
 	Game.record = 200.0
 	_pit(8.0)
 	main.machines.place("elevador", Vector3(2.4, -7.0, 1.0))
+	main.sacks.add({"mochila": {"terra": 150.0}, "tralhas": {}}, Vector3(12, 0.5, 5))
 	Net.host(false)
 	print("CODIGO ", Net.code)
 	_look(Vector3(-2.2, 0.1, 9.4), 0.3, -0.1)
@@ -1304,6 +1377,7 @@ func _coop_host() -> void:
 	_check(await _until(func() -> bool: return Game.chests.has(0)), "[dono] a visita abriu o baú")
 	_check(await _until(func() -> bool: return Game.cleared.size() == 1) and main.decor._props.all(func(p: Dictionary) -> bool: return p.kind != "vagonete"), "[dono] a visita guardou o carrinho e ele sumiu aqui")
 	_check(await _until(func() -> bool: return Game.sold_kg >= 500.0), "[dono] a visita vendeu %.0f kg" % Game.sold_kg)
+	_check(await _until(func() -> bool: return main.sacks.all.size() == 2) and await _until(func() -> bool: return main.sacks.all.is_empty()), "[dono] a visita largou um saco e levou os dois")
 	_check(await _until(func() -> bool: return Game.sold_kg >= 800.0, 20.0), "[dono] a carga da visita subiu pelo elevador")
 	main.machines.place("esteira", Vector3.ZERO)
 	main.machines.place("broca", Vector3(-2.4, -7.0, 1.6))
@@ -1375,6 +1449,18 @@ func _coop_guest() -> void:
 	var kg := Game.sold_kg
 	Game.sell()
 	_check(await _until(func() -> bool: return Game.sold_kg >= kg + 500.0), "[visita] vende para o caixa comum")
+	# Sacos: um meu que eu mesma pego de volta, e o que a Ana já tinha deixado no quintal.
+	_check(await _until(func() -> bool: return main.sacks.all.size() == 1), "[visita] vê o saco que já estava no quintal")
+	_look(Vector3(11, 0.1, 8), 0.0, -0.3)
+	await _wait(0.4)
+	Game.pocket({"mochila": {"terra": 200.0}, "tralhas": {"latinha": 1}})
+	main.sacks.drop()
+	_check(Game.load_kg() == 0.0 and await _until(func() -> bool: return main.sacks.all.size() == 2), "[visita] larga um saco")
+	for i in 2:
+		main.sacks.all.values()[0].use()
+		await _until(func() -> bool: return main.sacks.all.size() == 1 - i)
+	_check(main.sacks.all.is_empty() and Game.load_kg() == 350.0 and Game.trinkets == {"latinha": 1}, "[visita] pega os dois, o dela e o da Ana: %.0f kg" % Game.load_kg())
+	Game.take_load()
 	var lift: Lift = main.machines.lift
 	_look(Vector3(lift.column.x - 2.0, lift.bottom + 0.4, lift.column.y), -PI / 2.0, 0.0)
 	Game.collect({"terra": 300.0})
@@ -1493,11 +1579,11 @@ func _saving() -> void:
 	for i in 40:   # cavar enquanto grava não pode estragar o arquivo
 		main.terrain.dig(Vector3(-5, -i * 0.2, -5), 1.3, 9.0)
 	Game.wait_save()
-	var before := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, live, main.ladder.bottom, main.finds.taken, player.position, _machine_facts()]
+	var before := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, live, main.ladder.bottom, main.finds.taken, player.position, _machine_facts(), main.sacks.state()]
 	Game.world = Callable()
 	Game.reset()
 	await _reopen()
-	var after := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, main.terrain.density, main.ladder.bottom, main.finds.taken, player.position, _machine_facts()]
+	var after := [Game.money, Game.bag, Game.trinkets, Game.owned, Game.tool, Game.coin_step, Game.sold_kg, main.terrain.density, main.ladder.bottom, main.finds.taken, player.position, _machine_facts(), main.sacks.state()]
 	_check(before == after, "fechar e abrir mantém tudo (salvar travou %.2f ms)" % ms)
 	if before != after:
 		for i in before.size():
@@ -1725,10 +1811,17 @@ func _dens() -> void:
 		var cash := Game.money
 		await _tap(KEY_E)
 		_check(Game.chests.has(chest.id) and Game.money > cash, "%s: o baú paga %s" % [name_of, Game.reais(Game.money - cash)])
+	Game.pocket({"mochila": {"terra": 50.0}, "tralhas": {}})
+	main.sacks.drop()
+	await _wait(1.0)
+	var sack: Sack = main.sacks.all.values()[0]
+	_check(absf(sack.position.y - player.position.y) < 0.2 and Hideout.holds(sack.position), "um saco largado na sala secreta para no chão dela: %.1v" % sack.position)
 	_check(Feats.done.has("esconderijo"), "as seis portas abertas viram conquista")
 	Game.save()
 	await _reopen()
 	_check(Hideout.holds(player.position) and main.dens.all(func(d: Den) -> bool: return not d._door.on), "o jogo salvo lá dentro abre lá dentro, com as portas abertas")
+	await _wait(0.5)
+	_check(main.sacks.all.size() == 1 and absf(main.sacks.all.values()[0].position.y - player.position.y) < 0.2, "e o saco continua no chão")
 
 
 ## As duas ruas, os túneis, a casa e as horas do dia.
@@ -1912,6 +2005,12 @@ func _fps() -> void:
 	main.terrain.stats = {"build_ms": [], "apply_ms": [], "wait_ms": []}
 	await _wait(1.5)
 	await _sample("parado no quintal", 4.0)
+	for i in Sacks.MOST:
+		main.sacks.add({"mochila": {"terra": 14000.0}, "tralhas": {}}, player.position + Vector3((i % 8 - 3.5) * 1.6, 0.5, -2.5 - i / 8 * 1.6))
+	await _wait(1.0)
+	await _sample("com %d sacos à vista" % main.sacks.all.size(), 4.0)
+	for id: int in main.sacks.all.keys():
+		main.sacks.pour(id, INF)
 	_look(Vector3(-12.0, 0.1, 2.0), PI, 0.1)
 	Game.played = Day.DIA - Day.MANHA - 3.0
 	await _sample("virado para a cidade, na troca do sol pela lua", 6.0)

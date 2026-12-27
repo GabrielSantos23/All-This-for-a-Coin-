@@ -22,6 +22,7 @@ var watch: Node3D          # cena final: o olhar segue isto e os controles esper
 var guide := Vector3.INF   # cena final: para onde ele anda sozinho
 var rumble := 0.0          # tremor contínuo do chão
 var machines: Machines
+var sacks: Sacks
 var near: Node3D           # banca ao alcance de E
 var rescue := 0.0          # 0..1 enquanto segura R
 var packing := 0.0         # 0..1 enquanto segura X na escavadora
@@ -105,6 +106,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		hands.sway += Vector2(-event.screen_relative.x, event.screen_relative.y)
 	elif event.is_action_pressed("use") and near and stunned <= 0.0 and knocked <= 0.0:
 		near.use()
+	elif event.is_action_pressed("drop") and _free():
+		sacks.drop()
 	elif event.is_action_pressed("refuel") and near is Drill:
 		near.refuel()
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -323,8 +326,11 @@ func _dig(delta: float) -> void:
 	var from := camera.global_position
 	var dir := -camera.global_basis.z
 	var hit := terrain.raycast(from, dir, tool.alcance)
+	var sack := sacks.blocks(from, dir, minf(tool.alcance, from.distance_to(hit)))
+	if sack:
+		hit = Vector3.INF
 	can_reach = hit != Vector3.INF
-	aim = _aim_at(from, dir, hit, tool)
+	aim = "saco" if sack else _aim_at(from, dir, hit, tool)
 	fx.mark(hit, -dir, tool.raio * Game.mult("raio"), aim)
 	_cool -= delta
 	if _cool <= 0.0:
@@ -345,6 +351,9 @@ func _dig(delta: float) -> void:
 		elif aim == "fora":
 			Sfx.play("passo", 0.4)
 			said.emit("O gramado fica. Cave dentro da faixa branca", 2.5)
+		elif aim == "saco":
+			Sfx.play("passo", 0.4)
+			said.emit("Há um saco no caminho. Aperte E para pegar", 2.5)
 	if _swing >= 1.0:
 		_swing = -1.0
 
@@ -475,7 +484,7 @@ func _warm_up(sec: float) -> void:
 
 
 func _say_full() -> void:
-	said.emit("Mochila cheia. Chegue perto do elevador e aperte E" if machines.lift else "Mochila cheia. Suba e venda tudo na banca", 4.0)
+	said.emit("Mochila cheia. Chegue perto do elevador e aperte E, ou largue um saco com Q" if machines.lift else "Mochila cheia. Venda tudo na banca ou largue um saco com Q", 4.0)
 
 
 func _look_at(at: Vector3, delta: float) -> void:

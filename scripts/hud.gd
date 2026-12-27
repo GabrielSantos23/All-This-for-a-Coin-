@@ -432,6 +432,8 @@ func _process(delta: float) -> void:
 		state = ["Espaço", "Subir pela escada", true]
 	elif Game.is_full() and under > 1.0:
 		state = ["R", "Segure para voltar ao quintal e perder parte da carga", true]
+	if Game.is_full() and under > 1.0 and state and state[2] and player.rescue <= 0.0 and player.machines.building == "":
+		state = state + [["Q", "Largar num saco"]]
 	if state == _prompt_shown:
 		return
 	_prompt_shown = state
@@ -456,7 +458,7 @@ static func layer_at(depth: float) -> int:
 
 
 func _draw_reticle() -> void:
-	if player.aim in ["duro", "ocupado", "fora"]:   # não dá para cavar aqui: um X no lugar do ponto
+	if player.aim in ["duro", "ocupado", "fora", "saco"]:   # não dá para cavar aqui: um X no lugar do ponto
 		for pen: Array in [[9.0, Ui.INK], [5.0, Color("ff5a40")]]:
 			_reticle.draw_line(Vector2(-10, -10), Vector2(10, 10), pen[1], pen[0], true)
 			_reticle.draw_line(Vector2(10, -10), Vector2(-10, 10), pen[1], pen[0], true)

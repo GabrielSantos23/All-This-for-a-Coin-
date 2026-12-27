@@ -11,7 +11,7 @@ const AMBIENT := [
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
 	"use": [KEY_E], "rescue": [KEY_R], "tool1": [KEY_1], "tool2": [KEY_2], "tool3": [KEY_3], "tool4": [KEY_4], "tool5": [KEY_5], "tool6": [KEY_6], "tool7": [KEY_7], "light": [KEY_F], "build": [KEY_B], "shop": [KEY_TAB], "pause": [KEY_ESCAPE], "item1": [KEY_8], "item2": [KEY_9], "item3": [KEY_0],
-	"refuel": [KEY_G], "stow": [KEY_X],
+	"refuel": [KEY_G], "stow": [KEY_X], "drop": [KEY_Q],
 }
 
 var terrain := Terrain.new()
@@ -20,6 +20,7 @@ var player := Player.new()
 var finds := Finds.new()
 var machines := Machines.new()
 var decor := Decor.new()
+var sacks := Sacks.new()
 var shelf := Shelf.new()
 var fx := Fx.new()
 var gate := Gate.new()
@@ -71,7 +72,11 @@ func _ready() -> void:
 	shelf.position = Vector3(-6.4, 0, -9.9)
 	add_child(shelf)
 	player.machines = machines
+	player.sacks = sacks
 	add_child(player)
+	sacks.terrain = terrain
+	sacks.player = player
+	add_child(sacks)
 	machines.terrain = terrain
 	machines.player = player
 	add_child(machines)
@@ -87,6 +92,7 @@ func _ready() -> void:
 			player.to_surface()
 		finds.taken = saved.recolhidas
 		machines.restore(saved.get("maquinas", {}))
+		sacks.restore(saved.get("sacos", {}))   # jogos salvos até a 1.2.1 não têm
 	decor.terrain = terrain
 	decor.player = player
 	add_child(decor)
@@ -274,7 +280,7 @@ func _light(depth: float, blend: float) -> void:
 
 func _state() -> Dictionary:
 	return {"terreno": terrain.snapshot(), "escada": ladder.bottom, "jogador": player.position, "giro": player.rotation.y,
-		"recolhidas": finds.taken.duplicate(), "voando": finds.flying(), "maquinas": machines.state()}
+		"recolhidas": finds.taken.duplicate(), "voando": finds.flying(), "maquinas": machines.state(), "sacos": sacks.state()}
 
 
 func _bind_input() -> void:

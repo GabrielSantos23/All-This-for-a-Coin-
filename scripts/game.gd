@@ -242,6 +242,15 @@ func collect(got: Dictionary) -> void:
 	changed.emit()
 
 
+## Carga que já foi cavada volta para a mochila, sem contar de novo nas conquistas.
+func pocket(cargo: Dictionary) -> void:
+	for k: String in cargo.get("mochila", {}):
+		bag[k] = bag.get(k, 0.0) + cargo.mochila[k]
+	for k: String in cargo.get("tralhas", {}):
+		trinkets[k] = trinkets.get(k, 0) + cargo.tralhas[k]
+	changed.emit()
+
+
 func add_trinket(kind: String) -> void:
 	Feats.add("tralha")
 	if Balance.TRALHAS[kind].has("litros"):   # galão: vai direto para o tanque
@@ -430,7 +439,8 @@ func clean_cargo(raw: Dictionary) -> Dictionary:
 		for k: Variant in given:
 			var v: Variant = given[k]
 			if part[1].has(k) and (v is float or v is int) and is_finite(v):
-				safe[part[0]][k] = clampf(v, 0.0, part[2])
+				v = clampf(v, 0.0, part[2])
+				safe[part[0]][k] = int(v) if part[0] == "tralhas" else v
 	return safe
 
 
