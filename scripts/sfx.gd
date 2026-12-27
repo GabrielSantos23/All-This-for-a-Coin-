@@ -30,7 +30,7 @@ var _music := AudioStreamPlayer.new()
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS   # o menu de pausa também faz som
-	for n: String in ["colher", "pa", "picareta", "marreta", "britadeira", "macarico", "laser", "clique", "pedra", "terra", "passo", "queda", "item", "moeda", "corda", "venda", "compra", "fala", "porta", "tremor", "final", "cristal", "metal", "ladrilho", "passo_pedra", "sorte", "conquista", "recorde", "embalo", "bau", "boing", "abastece", "explosao", "molhado", "oferta", "cheia", "pancada"]:
+	for n: String in ["colher", "pa", "picareta", "marreta", "britadeira", "macarico", "laser", "clique", "pedra", "terra", "passo", "queda", "item", "moeda", "corda", "venda", "compra", "fala", "porta", "tremor", "final", "cristal", "metal", "ladrilho", "passo_pedra", "sorte", "conquista", "recorde", "embalo", "bau", "boing", "abastece", "explosao", "molhado", "oferta", "cheia", "pancada", "palma"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/audio/%s.ogg" % n)
 		p.max_polyphony = 8

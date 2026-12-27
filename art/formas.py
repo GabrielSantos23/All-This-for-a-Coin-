@@ -21,6 +21,7 @@ CORES = {
     "bigode": ("4A3324", 0, 0), "regata": ("F0E9DA", 0, 0), "palha": ("E0BC6A", 0, 0), "fita": ("B5382F", 0, 0),
     "olho": ("FBF7EC", 0, 0), "preto": ("1D1B1E", 0, 0), "pele_funda": ("A6DCC0", 0, 0), "manto": ("E0603A", 0, 0), "barba": ("ECE7DB", 0, 0), "rosa": ("E58FA0", 0, 0),
     "iris": ("3FB6A8", 0, 0.6),
+    "sombra_pano": ("C9BEAA", 0, 0), "nariz": ("F08C68", 0, 0), "ruivo": ("D9682A", 0, 0), "lingua": ("E8707C", 0, 0), "jeans": ("3C4A78", 0, 0), "jeans2": ("5567A0", 0, 0), "couro": ("B8743C", 0, 0),
     # quintal
     "madeira": ("B8763E", 0, 0), "madeira_clara": ("E5B06A", 0, 0), "madeira_escura": ("7E4C2A", 0, 0), "cerca": ("E0A65A", 0, 0), "cerca2": ("CF9148", 0, 0),
     "parede": ("FFE3A3", 0, 0), "barrado": ("E07F4A", 0, 0), "telha": ("E0603A", 0, 0), "telha2": ("C64C2C", 0, 0), "porta": ("2FA08A", 0, 0), "branco": ("F4EEDF", 0, 0),

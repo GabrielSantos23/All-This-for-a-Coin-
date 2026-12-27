@@ -66,6 +66,8 @@ func _ready() -> void:
 		await _sixth()
 	elif "bonecos" in args:
 		await _dolls()
+	elif "gestos" in args:
+		await _gesture_photos()
 	elif "novo" in args:
 		await _news()
 	elif "ritmo" in args:
@@ -926,7 +928,136 @@ func _finale() -> void:
 
 
 ## Baú, jato, quique, embalo, sorte, conquistas, menus e gráficos.
+func _nudge(way: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.relative = way
+	e.screen_relative = way
+	Input.parse_input_event(e)
+
+
+## A roda de gestos com teclas e mouse de verdade.
+func _emotes() -> void:
+	var wheel: Wheel = main.hud.wheel
+	_look(Vector3(11, 0.1, 6), 0.4, -0.3)
+	await _wait(0.4)
+	_key(KEY_T, true)
+	await _wait(0.2)
+	_check(wheel.visible, "segurar T abre a roda")
+	_nudge(Vector2(10, 0))
+	await _wait(0.1)
+	_check(wheel.picked < 0, "um esbarrão no mouse não escolhe nada")
+	await _shot_if("roda_vazia")
+	_key(KEY_T, false)
+	await _wait(0.1)
+	_check(not wheel.visible and player.emote == "", "soltar sem escolher só fecha")
+	for i in Emote.TODOS.size():
+		var id: String = Emote.TODOS.keys()[i]
+		_key(KEY_T, true)
+		await _wait(0.1)
+		_nudge(Vector2.from_angle(i * TAU / 8.0 - PI / 2.0) * 60.0)
+		await _wait(0.1)
+		if id == "danca":
+			await _shot_if("roda")
+		_key(KEY_T, false)
+		await _wait(0.75)
+		_check(player.emote == id and player._me.emote == id and not player.hands.visible, "o mouse escolhe e soltar faz: %s" % Emote.TODOS[id].nome)
+		await _shot_if("gesto_" + id)
+		if id == "aceno":
+			_check(player.camera.global_position.distance_to(player.position) > 1.5, "a câmera sai para mostrar você")
+			await _wait(2.2)
+			_check(player.emote == "" and player._me == null and player.hands.visible and absf(player.rotation.y - 0.4) < 0.01 and absf(player.pitch + 0.3) < 0.01, "acaba sozinho e o olhar volta para onde estava")
+	await _wait(1.0)
+	_check(player.emote == "soneca", "a soneca dura até você se mexer")
+	Input.action_press("forward")
+	await _wait(0.3)
+	Input.action_release("forward")
+	_check(player.emote == "" and player.position.z < 5.95, "andar acaba com o gesto e já anda")
+	_key(KEY_T, true)
+	await _wait(0.1)
+	await _tap(KEY_2)
+	_check(player.emote == "aponta" and Game.tool == "colher" and not wheel.visible, "com a roda aberta, 2 aponta e não troca de ferramenta")
+	_key(KEY_T, false)
+	player.position.y = 3.0
+	await _wait(0.45)
+	_check(player.emote == "", "cair acaba com o gesto")
+	player.start_emote("danca")
+	_check(player.emote == "", "no ar não dá")
+	await _wait(1.0)
+	main.terrain.dig(Vector3(-5, -1.2, 5), 1.3, 50.0)   # num buraco apertado a câmera não atravessa a parede
+	_look(Vector3(-5, -1.9, 5), 0.0, 0.0)
+	await _wait(0.6)
+	player.start_emote("danca")
+	await _wait(0.2)
+	var clear := true
+	for i in 12:
+		player.rotation.y += TAU / 12.0
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		clear = clear and main.terrain.sample(player.camera.global_position) < 128.0
+	_check(player.emote == "danca" and clear, "num buraco apertado a câmera fica fora da parede")
+	player.stop_emote()
+
+
+## Cada gesto em cinco momentos, a roda e as caras do vizinho: tests/run.sh gestos
+func _gesture_photos() -> void:
+	var moments := {"aceno": [0.1, 0.3, 0.6, 0.75, 1.0], "aponta": [0.15, 0.3, 0.45, 0.9, 1.8], "palmas": [0.35, 0.68, 0.76, 0.85, 1.02], "viva": [0.09, 0.8, 0.95, 1.12, 1.4],
+		"danca": [0.1, 0.69, 1.15, 2.1, 3.4], "sei_la": [0.1, 0.3, 0.8, 1.2, 2.4], "choro": [0.4, 0.9, 1.35, 2.0, 2.6], "soneca": [0.5, 1.2, 1.45, 3.0, 4.6]}
+	main.hud._root.hide()
+	_look(Vector3(11, 0.1, 6), 0.4, 0.0)
+	await _wait(0.5)
+	for id: String in moments:
+		player.start_emote(id)
+		player.hands.hide()
+		await _wait(0.15)
+		player._me.set_process(false)
+		player.set_physics_process(false)
+		for i in 5:
+			player._me._emote_t = moments[id][i]
+			player._me._perform(0.0)
+			await _wait(0.12)
+			await _shot("passo_%s_%d" % [id, i])
+		player.set_physics_process(true)
+		player.stop_emote()
+	for i in 4:   # desabando, um de cada chapéu
+		var a := Avatar.new()
+		a.look = {"nome": "", "cor": i + 1, "chapeu": i}
+		a.position = player.position + player.global_basis * Vector3(-1.8 + i * 1.2, 0, -3.2)
+		a.goal = a.position
+		a.yaw = 0.4 + PI
+		main.add_child(a)
+		await _wait(0.05)
+		a.flop(Vector3(1.5 * (i % 2 * 2 - 1), 2.0, 1.0))
+	for i in 3:
+		await _wait(0.35)
+		await _shot("tombo_%d" % i)
+	main.hud._root.show()
+	for i: int in [4, 7]:
+		var t := Time.get_ticks_usec()
+		main.hud.wheel.open()
+		print("abrir a roda: %.1f ms" % ((Time.get_ticks_usec() - t) / 1000.0))
+		main.hud.wheel.set_process(false)
+		main.hud.wheel._choose(i)
+		main.hud.wheel._cast[i]._perform(1.15 if i == 4 else 3.0)
+		main.hud.wheel.queue_redraw()
+		await _wait(0.2)
+		await _shot("roda_%d" % i)
+		main.hud.wheel.close()
+	main.hud.wheel.set_process(true)
+	main.terrain.deepest = 3.0
+	_look(Vector3(-14.6, 0.1, -6.0), PI / 2.0, 0.28)
+	await _wait(1.6)
+	player.camera.fov = 45.0
+	for npc: Npc in main.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n is Npc and n.kind == "vizinho"):
+		for m: String in ["", "feliz", "bravo", "susto", "vergonha"]:
+			npc.mood = m
+			npc._mood_left = 9.0
+			npc._face_up()
+			await _wait(0.6)
+			await _shot("cara_" + (m if m else "normal"))
+
+
 func _news() -> void:
+	await _emotes()
 	Game.money = 500.0
 	Game.owned = {"pa": true, "picareta": true, "britadeira": true, "lanterna": true, "jato": true, "mochila4": true}
 	Game.tool = "picareta"
@@ -1388,6 +1519,10 @@ func _coop_host() -> void:
 	_check(await _until(func() -> bool: return Game.cleared.size() == 1) and main.decor._props.all(func(p: Dictionary) -> bool: return p.kind != "vagonete"), "[dono] a visita guardou o carrinho e ele sumiu aqui")
 	_check(await _until(func() -> bool: return Game.sold_kg >= 500.0), "[dono] a visita vendeu %.0f kg" % Game.sold_kg)
 	_check(await _until(func() -> bool: return main.sacks.all.size() == 2) and await _until(func() -> bool: return main.sacks.all.is_empty()), "[dono] a visita largou um saco e levou os dois")
+	_check(await _until(func() -> bool: return guest.emote == "danca") and not guest._eyes.visible, "[dono] vê a visita dançar")
+	player.start_emote("aceno")
+	_check(await _until(func() -> bool: return guest.emote == "" and guest._eyes.visible), "[dono] e parar")
+	_check(await _until(func() -> bool: return player.emote == "", 4.0), "[dono] o aceno acaba sozinho")
 	_check(await _until(func() -> bool: return Game.sold_kg >= 800.0, 20.0), "[dono] a carga da visita subiu pelo elevador")
 	main.machines.place("esteira", Vector3.ZERO)
 	main.machines.place("broca", Vector3(-2.4, -7.0, 1.6))
@@ -1476,6 +1611,9 @@ func _coop_guest() -> void:
 	Game.collect({"terra": 300.0})
 	await _wait(0.6)
 	_check(lift.in_reach(player.position), "[visita] alcança o elevador")
+	player.start_emote("danca")
+	_check(await _until(func() -> bool: return Net.avatars[1].emote == "aceno"), "[visita] vê a Ana acenar de volta")
+	player.stop_emote()
 	lift.use()
 	_check(Game.load_kg() == 0.0 and await _until(func() -> bool: return Game.sold_kg >= kg + 800.0, 15.0), "[visita] manda a carga e ela é vendida")
 	_check(await _until(func() -> bool: return main.machines.belt != null), "[visita] vê a esteira que o dono montou")

@@ -33,9 +33,14 @@ var camera := Camera3D.new()
 var hands := Hands.new()
 var light := SpotLight3D.new()
 
+var emote := ""             # gesto da roda: a câmera sai para mostrar você
+var facing := Vector2.ZERO   # giro e inclinação de antes do gesto, que voltam no fim
+
 var flying := false        # mochila a jato ligada
 var warm := 0.0            # embalo, de 0 a 1
 
+var _me: Avatar             # você, visto de fora
+var _emote_t := 0.0
 var _cool := 0.0           # s de folga antes de o embalo cair
 var _stage := 0
 var _air := 0.0            # s sem pisar no chão
@@ -140,6 +145,7 @@ func _pick(id: String) -> void:
 func _physics_process(delta: float) -> void:
 	stunned = maxf(stunned - delta, 0.0)
 	_rescue(delta)
+	_perform(delta)
 	if watch:
 		_look_at(watch.global_position, delta)
 	elif gaze:
@@ -160,7 +166,70 @@ func _physics_process(delta: float) -> void:
 
 ## Tonto, na cena final ou com um menu aberto, ninguém anda.
 func _free() -> bool:
-	return stunned <= 0.0 and knocked <= 0.0 and not watch and not Game.busy
+	return stunned <= 0.0 and knocked <= 0.0 and not watch and not Game.busy and emote == ""
+
+
+## Faz um gesto da roda. Você se vê de fora, de frente, e o mouse gira a câmera em volta.
+func start_emote(id: String) -> void:
+	stop_emote()
+	if not _free() or _climbing or _exit != Vector3.INF or not is_on_floor():
+		said.emit("Pare no chão para fazer um gesto", 2.5)
+		return
+	emote = id
+	_emote_t = 0.0
+	facing = Vector2(rotation.y, pitch)
+	_swing = -1.0
+	_me = Avatar.new()
+	_me.look = Net.me()
+	_me.position = position
+	_me.goal = position
+	_me.yaw = facing.x
+	_me.pitch = facing.y
+	get_parent().add_child(_me)
+	_me._tag.hide()
+	_me.act(id)
+	rotation.y += PI - 0.45
+	pitch = -0.12
+	if Net.on:
+		Net.gesture.rpc(id)
+
+
+func stop_emote() -> void:
+	if emote == "":
+		return
+	emote = ""
+	_me.queue_free()
+	_me = null
+	rotation.y = facing.x
+	pitch = facing.y
+	camera.position = Vector3(0, Balance.JOGADOR.olhos, 0)
+	if Net.on:
+		Net.gesture.rpc("")
+
+
+## Qualquer tecla de agir acaba com o gesto e já vale: ninguém fica preso dançando.
+func _perform(delta: float) -> void:
+	if emote == "":
+		return
+	_emote_t += delta
+	_me.goal = position
+	var act := ["forward", "back", "left", "right", "jump", "dig", "use", "drop", "rescue"].any(func(a: String) -> bool: return Input.is_action_just_pressed(a)) and not Game.busy
+	if act or Emote.over(emote, _emote_t) or knocked > 0.0 or watch or gaze or _air > 0.3:
+		stop_emote()
+
+
+## Recua a câmera até 2,8 m, ou até a parede.
+func _orbit() -> void:
+	var pivot := position + Vector3.UP * 1.25
+	var back := camera.global_basis.z
+	var far := 0.3
+	while far < 2.8 and not sacks.is_solid(pivot + back * (far + 0.3)):
+		far += 0.1
+	var ray := PhysicsRayQueryParameters3D.create(pivot, pivot + back * (far + 0.25), 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit:
+		far = maxf(pivot.distance_to(hit.position) - 0.25, 0.3)
+	camera.global_position = pivot + back * far
 
 
 func can_fly() -> bool:
@@ -322,6 +391,11 @@ func to_surface() -> void:
 
 
 func _dig(delta: float) -> void:
+	if emote != "":
+		can_reach = false
+		aim = ""
+		fx.mark(position, Vector3.UP, 1.0, "")
+		return
 	var tool: Dictionary = Balance.FERRAMENTAS[Game.tool]
 	var from := camera.global_position
 	var dir := -camera.global_basis.z
@@ -424,6 +498,7 @@ func _whack(from: Vector3, dir: Vector3, tool: Dictionary, hit: Vector3) -> bool
 func knock(push: Vector3) -> bool:
 	if knocked > 0.0 or _spare > 0.0 or watch:
 		return false
+	stop_emote()
 	knocked = 2.4
 	_spare = 4.4
 	velocity = push
@@ -508,7 +583,7 @@ func _too_hard(stuff: String, nothing: bool) -> void:
 
 func _find_station() -> void:
 	near = null
-	if watch:
+	if watch or emote != "":
 		return
 	var best := -INF
 	for s in stations:
@@ -531,7 +606,10 @@ func _view(delta: float) -> void:
 	camera.position.y = lerpf(Balance.JOGADOR.olhos, 0.32, lie) - _dip * (1.0 - lie) + absf(sin(_walk * PI)) * 0.03 * moving
 	camera.rotation.x = pitch * (1.0 - lie)
 	camera.rotation.z = sin(Time.get_ticks_msec() * 0.006) * 0.12 * minf(stunned, 1.0) + lie * 1.35
-	hands.visible = lie < 0.3 and not gaze
+	hands.visible = lie < 0.3 and not gaze and emote == ""
+	if emote != "":
+		_orbit()
+		return
 	var amp := _shake * _shake * (1.0 if Game.shake else 0.0)
 	camera.h_offset = randf_range(-0.03, 0.03) * amp
 	camera.v_offset = randf_range(-0.03, 0.03) * amp

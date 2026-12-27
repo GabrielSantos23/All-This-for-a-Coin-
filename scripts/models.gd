@@ -5,7 +5,7 @@ class_name Models
 const WOOD := ["madeira", "madeira_clara", "madeira_escura", "cerca", "cerca2", "tronco", "palha", "porta_madeira", "porta"]
 const LEAF := ["folha", "folha2", "folha3"]
 const METAL := ["aco", "aco_escuro", "ferro_velho", "ouro", "prata", "amarelo", "laranja", "vermelho", "cobre", "vidro", "agua", "gelo"]
-const PLAIN := ["pele", "pele_clara", "pele_funda", "unha", "olho", "preto", "iris", "boca", "nuvem", "vidro", "agua", "tinta", "bigode", "barba", "janela", "lampiao", "breu"]
+const PLAIN := ["pele", "pele_clara", "pele_funda", "unha", "olho", "preto", "iris", "boca", "nuvem", "vidro", "agua", "tinta", "bigode", "barba", "nariz", "ruivo", "lingua", "sombra_pano", "janela", "lampiao", "breu"]
 ## Paredes, telhados e pedras: [textura, repetições por metro].
 const SKIN := {"fachada": ["reboco", 0.27], "parede": ["reboco", 0.27], "reboco": ["reboco", 0.3], "barrado": ["reboco", 0.4], "cimento": ["reboco", 0.35],
 	"telha": ["telha", 0.42], "telha2": ["telha", 0.42], "tijolos": ["tijolos", 0.62], "lajotas": ["lajotas", 0.55]}

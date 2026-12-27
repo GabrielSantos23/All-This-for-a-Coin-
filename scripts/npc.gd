@@ -31,6 +31,8 @@ var caught := false        # você está na sala dele
 var _mood_left := 0.0
 var _brows: Array[Node3D] = []
 var _mouths := {}          # nome da peça -> nó
+var _eyes := {}            # olhos abertos, fechados e de rir
+var _blink := 2.0          # s até piscar
 var _mug: Node3D
 var _skin: Array[StandardMaterial3D] = []
 var _toss := 0.0           # s do braço jogando o café
@@ -59,11 +61,14 @@ func _ready() -> void:
 		_brows.append(_head.find_child(n, true, false))
 	for n: String in ["boca_ri", "boca_brava", "boca_susto"]:
 		_mouths[n] = _head.find_child(n + "*", true, false)
+	for n: String in ["olhos_abre", "olhos_fecha", "olhos_ri", "pupilas"]:
+		_eyes[n] = _head.find_child(n + "*", true, false)
+	_eyes.pupilas.set_meta("casa", _eyes.pupilas.position)
 	_mug = _arm.find_child("caneca*", true, false)
 	for mi: MeshInstance3D in [_head] + _head.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():   # a pele do rosto fica vermelha de raiva
 			var m := mi.get_active_material(i) as StandardMaterial3D
-			if m.resource_name.begins_with("pele"):
+			if (m.resource_name.begins_with("pele") or m.resource_name == "nariz"):
 				var own := m.duplicate() as StandardMaterial3D
 				own.set_meta("calma", m.albedo_color)
 				mi.set_surface_override_material(i, own)
@@ -93,6 +98,7 @@ func _animate(delta: float) -> void:
 		_face = _face.slerp(Basis.from_euler(Vector3(tilt * 0.8 + bob, yaw, sin(_t * 0.7) * 0.05)), 1.0 - exp(-7.0 * delta))
 		_head.basis = _face
 	if kind == "vizinho":
+		_look_alive(delta)
 		var body := get_child(0) as Node3D
 		_awake = move_toward(_awake, 1.0 if terrain.deepest > 1.0 or caught else 0.0, delta * 1.6)
 		var high := lerpf(HIDDEN, 0.0, ease(_awake, 0.35)) + sin(_t * 1.6) * 0.015
@@ -116,6 +122,19 @@ func _animate(delta: float) -> void:
 		_arm.rotation = _arm.rotation.lerp(Vector3(0.7, 0, 0) if _toss > 0.0 else Vector3(-0.42 * sip + shake, 0.3 * sip, 0), 1.0 - exp(-(22.0 if _toss > 0.0 else 8.0) * delta))
 	else:
 		_arm.rotation = Vector3(sin(_t * 2.2) * 0.12, sin(_t * 2.2) * 0.4, 0) * float(_talk <= 0.0)
+
+
+## Pisca, ri com os olhos e disfarça olhando para o lado.
+func _look_alive(delta: float) -> void:
+	_blink -= delta
+	if _blink < 0.0:
+		_blink = randf_range(1.5, 4.5)
+	var now := "olhos_ri" if mood == "feliz" else ("olhos_fecha" if _blink < 0.12 and mood != "susto" else "olhos_abre")
+	for n: String in ["olhos_abre", "olhos_fecha", "olhos_ri"]:
+		_eyes[n].visible = n == now
+	var gaze := Vector3(0.024 * signf(sin(_t * 1.7)), 0.012, 0) if mood == "vergonha" else (Vector3(0, -0.018, 0) if mood == "triste" else Vector3(0.012 * sin(_t * 0.37), 0, 0))
+	_eyes.pupilas.position = _eyes.pupilas.position.lerp(_eyes.pupilas.get_meta("casa") + gaze, 1.0 - exp(-14.0 * delta))
+	_eyes.pupilas.scale = _eyes.pupilas.scale.lerp(Vector3(0.7, 0.7, 1.0) if mood == "susto" else Vector3.ONE, 1.0 - exp(-14.0 * delta))
 
 
 ## Solta a fala mais nova que ainda não disse; as velhas perdem a graça e são puladas.

@@ -71,7 +71,7 @@ func _ready() -> void:
 		who.position = Vector3(-30.0 + i * 17.0, UP + 0.18, -35.0)
 		who.rotation.y = PI / 2.0 * (1 if i % 2 == 0 else -1)
 		add_child(who)
-		_folk.append({"node": who, "legs": [who.find_child("perna_e*", true, false), who.find_child("perna_d*", true, false)], "way": 1.0 if i % 2 == 0 else -1.0, "pace": 1.2 + i * 0.15})
+		_folk.append({"node": who, "legs": ["perna_e*", "perna_d*", "canela_e*", "canela_d*"].map(func(n: String) -> Node: return who.find_child(n, true, false)), "arms": ["ombro_e*", "ombro_d*"].map(func(n: String) -> Node: return who.find_child(n, true, false)), "way": 1.0 if i % 2 == 0 else -1.0, "pace": 1.2 + i * 0.15})
 	Models.shadeless(self)
 
 
@@ -134,6 +134,7 @@ func _process(delta: float) -> void:
 	for f in _folk:
 		var n: Node3D = f.node
 		n.position.x = wrapf(n.position.x + f.way * f.pace * delta, -45.0, 45.0)
-		var step := sin(n.position.x * 3.4) * 0.6
-		f.legs[0].rotation.x = step
-		f.legs[1].rotation.x = -step
+		var phase: float = n.position.x * f.way * 1.08
+		Avatar.stride(f.legs, phase, 0.8)
+		for i in 2:
+			f.arms[i].rotation = Vector3(-0.45 * sin(phase * PI + PI * i), 0, 0.12 * (i * 2 - 1))

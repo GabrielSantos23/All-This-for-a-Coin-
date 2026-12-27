@@ -4,9 +4,9 @@ extends Node3D
 
 ## Peça do modelo: [tamanho da colisão, centro dela a partir do eixo, massa].
 const PARTS := {
-	"cabeca": [Vector3(0.34, 0.4, 0.34), Vector3(0, 0.24, 0), 3.0],
-	"ombro_e": [Vector3(0.14, 0.5, 0.14), Vector3(0, -0.24, 0), 1.5], "ombro_d": [Vector3(0.14, 0.5, 0.14), Vector3(0, -0.24, 0), 1.5],
-	"perna_e": [Vector3(0.18, 0.6, 0.2), Vector3(0, -0.32, 0), 3.0], "perna_d": [Vector3(0.18, 0.6, 0.2), Vector3(0, -0.32, 0), 3.0],
+	"cabeca": [Vector3(0.44, 0.5, 0.42), Vector3(0, 0.27, 0), 3.0],
+	"ombro_e": [Vector3(0.16, 0.62, 0.16), Vector3(0, -0.32, 0), 1.5], "ombro_d": [Vector3(0.16, 0.62, 0.16), Vector3(0, -0.32, 0), 1.5],
+	"perna_e": [Vector3(0.2, 0.6, 0.24), Vector3(0, -0.33, 0.02), 3.0], "perna_d": [Vector3(0.2, 0.6, 0.24), Vector3(0, -0.33, 0.02), 3.0],
 }
 
 var goal := Vector3.ZERO     # onde a pessoa está de verdade: o tronco é puxado para lá
@@ -25,7 +25,7 @@ static func make(parent: Node3D, body: Node3D, push: Vector3) -> Doll:
 	var pieces := {}
 	for id: String in PARTS:
 		pieces[id] = copy.find_child(id + "*", true, false)
-	d.trunk = d._loose(copy, Vector3(0.44, 0.7, 0.3), Vector3(0, 1.0, 0), 8.0)
+	d.trunk = d._loose(copy, Vector3(0.5, 0.72, 0.42), Vector3(0, 1.0, 0), 8.0)
 	for id: String in PARTS:
 		var n: Node3D = pieces[id]
 		var size: Array = PARTS[id]

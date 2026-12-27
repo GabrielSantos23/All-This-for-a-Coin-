@@ -8,7 +8,7 @@ signal said(text: String, seconds: float)
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
 const MOST := 5              # pessoas na sala
-const VERSION := 10
+const VERSION := 11
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05
@@ -333,7 +333,7 @@ func _process(delta: float) -> void:
 	if _pose_in <= 0.0:
 		_pose_in = POSE_EVERY
 		var p: Player = main.player
-		pose.rpc(p.position, p.rotation.y, p.pitch, Balance.FERRAMENTAS.keys().find(Game.tool), int(p.is_digging()) | int(p.flying) << 1 | int(p.light.visible) << 2)
+		pose.rpc(p.position, p.facing.x if p.emote != "" else p.rotation.y, p.facing.y if p.emote != "" else p.pitch, Balance.FERRAMENTAS.keys().find(Game.tool), int(p.is_digging()) | int(p.flying) << 1 | int(p.light.visible) << 2)
 		if not guest and (main.machines.lift or main.machines.drill):
 			machines.rpc(main.machines.pulse())
 	_state_in -= delta
@@ -371,7 +371,7 @@ func hello(version: int, look: Dictionary) -> void:
 	people[id] = _clean_look(look)
 	_spawn(id)
 	Sfx.play("embalo", 0.6)
-	said.emit("%s entrou. %s" % [people[id].nome, Game.surcharge_text()], 6.0)
+	said.emit("%s entrou, segure T para acenar. %s" % [people[id].nome, Game.surcharge_text()], 7.0)
 	Game.changed.emit()
 	Feats.add("turma")
 	var data := Game.snapshot()
@@ -422,7 +422,7 @@ func welcome(packed: PackedByteArray, everyone: Dictionary) -> void:
 func joined(id: int, look: Dictionary) -> void:
 	people[id] = _clean_look(look)
 	_spawn(id)
-	said.emit("%s entrou. %s" % [people[id].nome, Game.surcharge_text()], 6.0)
+	said.emit("%s entrou, segure T para acenar. %s" % [people[id].nome, Game.surcharge_text()], 7.0)
 	Game.changed.emit()
 	changed.emit()
 
@@ -442,6 +442,13 @@ func whack(push: Vector3) -> void:
 func flop(push: Vector3) -> void:
 	if push.is_finite() and avatars.has(_from()):
 		avatars[_from()].flop(push.limit_length(8.0))
+
+
+## Alguém fez um gesto; "" = parou.
+@rpc("any_peer", "call_remote", "reliable")
+func gesture(id: String) -> void:
+	if avatars.has(_from()) and (id == "" or Emote.TODOS.has(id)) and avatars[_from()].limp <= 0.0:
+		avatars[_from()].act(id)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)

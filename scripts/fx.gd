@@ -39,8 +39,11 @@ func _ready() -> void:
 	soft.fill_to = Vector2(0.5, 0.0)
 	for i in 8:   # vários emissores: golpes rápidos não cortam as lascas do anterior
 		_bursts.append({"chips": _chips(), "dust": _dust(soft)})
+		add_child(_bursts[i].chips)
+		add_child(_bursts[i].dust)
 	for gold: bool in [false, true]:
 		_party.append(_paper(gold))
+		add_child(_party[-1])
 	for kind: String in RINGS:
 		var img := Image.new()
 		img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" fill="none" stroke-linecap="round">%s</svg>' % RINGS[kind])
@@ -112,6 +115,31 @@ static func tone(p: GPUParticles3D, color: Color, pull: Vector3) -> void:
 	m.gravity = pull
 
 
+## Papel picado que estoura de novo enquanto a festa dura.
+static func party() -> GPUParticles3D:
+	var p := _paper(false)
+	p.one_shot = false
+	p.emitting = true
+	return p
+
+
+## Chafariz de choro de desenho; `side` é o lado do olho.
+static func tears(at: Vector3, side: float) -> GPUParticles3D:
+	var p := motes(34, Vector3(0.012, 0.012, 0.012), 0.75)
+	p.preprocess = 0.0
+	p.position = at
+	p.local_coords = true
+	var m := p.process_material as ParticleProcessMaterial
+	m.direction = Vector3(side * 0.8, 1.0, 0.45)
+	m.spread = 9.0
+	m.initial_velocity_min = 1.5
+	m.initial_velocity_max = 2.0
+	m.scale_min = 1.5
+	m.scale_max = 2.7
+	tone(p, Color("6fcbff"), Vector3(0, -6.5, 0))
+	return p
+
+
 ## O ar acompanha o jogador e muda com a camada; no quintal, nada.
 func breathe(at: Vector3, layer: int) -> void:
 	_air.global_position = at + Vector3.UP * 1.2
@@ -122,7 +150,7 @@ func breathe(at: Vector3, layer: int) -> void:
 
 
 ## Papel picado de comemoração; dourado nos golpes de sorte.
-func _paper(gold: bool) -> GPUParticles3D:
+static func _paper(gold: bool) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(0.05, 0.035)
@@ -266,14 +294,13 @@ func _dust(tex: Texture2D) -> GPUParticles3D:
 	return _setup(p, m, 1.1)
 
 
-func _setup(p: GPUParticles3D, m: ParticleProcessMaterial, life: float) -> GPUParticles3D:
+static func _setup(p: GPUParticles3D, m: ParticleProcessMaterial, life: float) -> GPUParticles3D:
 	p.process_material = m
 	p.lifetime = life
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.emitting = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
 	return p
 
 

@@ -35,6 +35,7 @@ def hammer(): return thump(0.16, 120, 55, 28) * 1.3 + tone([610, 1330], 0.16, 40
 def sledge(): return thump(0.6, 120, 38, 8) * 1.3 + tone([410, 690, 1530], 0.6, 13) * 0.5 + grains(0.6, 60, 500, 51) * 0.9
 def torch(): return band(0.3, 250, 1800, 52) * np.sin(np.pi * np.minimum(t(0.3) / 0.3, 1)) ** 0.6 + band(0.3, 60, 160, 53) * np.sin(np.pi * t(0.3) / 0.3)
 def laser(): return (np.sin(2 * np.pi * 220 * t(0.22)) + 0.5 * np.sin(2 * np.pi * 664 * t(0.22)) + 0.25 * np.sin(2 * np.pi * 1330 * t(0.22) + 3 * np.sin(2 * np.pi * 38 * t(0.22)))) * np.sin(np.pi * t(0.22) / 0.22) ** 0.7
+def clap(): return band(0.16, 700, 3200, 61) * np.exp(-t(0.16) * 42) + noise(0.16, 62) * np.exp(-t(0.16) * 160) * 0.7
 def click(): return tone([2400], 0.05, 90)
 def crumble(): return grains(0.6, 60, 600, 7)
 def step(): return noise(0.14, 8) * np.exp(-((t(0.14) - 0.035) / 0.03) ** 2) + thump(0.14, 110, 60, 40) * 0.5
@@ -261,7 +262,7 @@ SOUNDS = {
     "cristal": (crystal, "highpass=900,aecho=0.8:0.5:50|110:0.3|0.15"), "metal": (ore, "highpass=500"), "ladrilho": (tile, "highpass=350"), "passo_pedra": (step_stone, "highpass=250,lowpass=5000"),
     "fala": (talk, "highpass=120,lowpass=4200"),
     "colher": (spoon, "highpass=300"), "pa": (shovel, "lowpass=5000"), "pedra": (stone, "highpass=400"),
-    "picareta": (pick, "lowpass=7000"), "britadeira": (hammer, "lowpass=5000"), "marreta": (sledge, "lowpass=5000"), "macarico": (torch, "lowpass=3500"), "laser": (laser, "lowpass=4000"), "clique": (click, "highpass=500"),
+    "picareta": (pick, "lowpass=7000"), "britadeira": (hammer, "lowpass=5000"), "marreta": (sledge, "lowpass=5000"), "macarico": (torch, "lowpass=3500"), "laser": (laser, "lowpass=4000"), "palma": (clap, "lowpass=6000"), "clique": (click, "highpass=500"),
     "terra": (crumble, "highpass=400,lowpass=4500"), "passo": (step, "lowpass=2500"), "queda": (land, "lowpass=2500"),
     "item": (pop, "lowpass=6000"), "moeda": (coin, "aecho=0.7:0.6:60|140:0.35|0.2"), "corda": (rope, "highpass=300,lowpass=3000"),
     "venda": (sell, "lowpass=3000"), "explosao": (blast, "lowpass=2600"), "molhado": (splash, "lowpass=5000"), "oferta": (deal, "lowpass=5000"), "cheia": (full, "lowpass=2500"), "pancada": (bonk, "lowpass=3500"), "compra": (buy, "aecho=0.8:0.6:70|130:0.25|0.15"),

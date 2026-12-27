@@ -53,6 +53,7 @@ var _reticle := Control.new()
 var menu := Menu.new()
 var talk := Talk.new()
 var stall := Stall.new()
+var wheel := Wheel.new()
 var _bag_panel: PanelContainer
 var _bag_calm := Ui.sticker(Ui.PAPER, 16, 24, 16)
 var _bag_loud := Ui.sticker(Color("e8473a"), 16, 24, 16)
@@ -167,6 +168,8 @@ func _ready() -> void:
 	_root.add_child(shop)
 	talk.player = player
 	_root.add_child(talk)
+	wheel.player = player
+	_root.add_child(wheel)
 	_root.add_child(stall)
 	Game.stall_opened.connect(stall.open)
 	menu.player = player
@@ -215,7 +218,7 @@ func _greet() -> void:
 		say(Net.news, 7.0)
 		Net.news = ""
 	elif Net.guest:
-		say("Você entrou no buraco de %s" % Net.people[1].nome, 6.0)
+		say("Você entrou no buraco de %s. Segure T para acenar" % Net.people[1].nome, 6.0)
 	elif Game.played < 5.0:
 		say("Sua moeda caiu no buraquinho. Segure o botão esquerdo para cavar")
 	else:
@@ -392,6 +395,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_reticle.visible = player.emote == "" and not wheel.visible
 	_reticle.queue_redraw()
 	if _stain > 0.0:
 		_stain = maxf(_stain - delta / 5.0, 0.0)
@@ -421,6 +425,8 @@ func _process(delta: float) -> void:
 	var state := []
 	if player.rescue > 0.0:
 		state = ["R", "Segure para voltar ao quintal, %d%%" % int(player.rescue * 100.0), true]
+	elif player.emote != "":
+		state = ["WASD", "Ande para parar", true]
 	elif player.machines.building != "":
 		var m := player.machines
 		state = ["Clique", "Montar %s por %s. B troca ou cancela" % [(Balance.MELHORIAS[m.building].nome as String).to_lower(), Game.reais(Balance.OBRA[m.building])], true] if m.hint == "" else ["B", m.hint, false]
@@ -432,7 +438,7 @@ func _process(delta: float) -> void:
 		state = ["Espaço", "Subir pela escada", true]
 	elif Game.is_full() and under > 1.0:
 		state = ["R", "Segure para voltar ao quintal e perder parte da carga", true]
-	if Game.is_full() and under > 1.0 and state and state[2] and player.rescue <= 0.0 and player.machines.building == "":
+	if Game.is_full() and under > 1.0 and state and state[2] and player.rescue <= 0.0 and player.machines.building == "" and player.emote == "":
 		state = state + [["Q", "Largar num saco"]]
 	if state == _prompt_shown:
 		return

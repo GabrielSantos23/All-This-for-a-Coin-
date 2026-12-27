@@ -67,8 +67,8 @@ func _room(floor_color: String, wall_color: String, skin := "reboco") -> void:
 ## O engradado e as pernas ficam embaixo do chão ou atrás de alguma coisa.
 func _him(at: Vector3, turn := 0.0) -> Node3D:
 	var n := Models.put(_stage, "vizinho", at, turn)
-	for mouth: String in ["boca_brava*", "boca_susto*"]:
-		(n.find_child(mouth, true, false) as Node3D).hide()
+	for part: String in ["boca_brava*", "boca_susto*", "olhos_fecha*", "olhos_ri*"]:
+		(n.find_child(part, true, false) as Node3D).hide()
 	return n
 
 
@@ -84,7 +84,7 @@ func _bath() -> Array:
 	_chick(Vector3(-0.55, 0.98, 0.45), -0.2, 0.8)
 	_chick(Vector3(0.75, 0.98, 0.3), -0.5)
 	_chick(Vector3(0.38, 0.98, 0.48), 0.2, 0.7)
-	_chick(Vector3(-0.1, 2.33, -0.1), 0.0, 0.9, "reinaldo")
+	_chick(Vector3(-0.1, 2.38, -0.2), 0.0, 0.9, "reinaldo")
 	return [Vector3(0.3, 2.0, 4.6), Vector3(0, 1.45, 0)]
 
 
@@ -124,7 +124,7 @@ func _beach() -> Array:
 func _family() -> Array:
 	_room("4a1420", "86141f")
 	_him(Vector3(0, -0.5, -0.4))
-	_chick(Vector3(0, 2.58, -0.4), 0.0, 1.0, "reinaldo")
+	_chick(Vector3(0, 2.63, -0.5), 0.0, 1.0, "reinaldo")
 	Shape.add(_stage, Shape.box(Vector3(3.4, 0.55, 0.7)), Shape.mat(Color("b3202e")), Vector3(0, 0.27, 0.45))
 	for i in 6:
 		_chick(Vector3(-1.4 + i * 0.56, 0.55, 0.5), 0.3 - i * 0.12, 0.95 + 0.1 * (i % 2))

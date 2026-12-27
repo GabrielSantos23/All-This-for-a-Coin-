@@ -23,6 +23,7 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 | Tab | melhorias, de qualquer lugar: página Você e página Máquinas. Clique numa ferramenta que já é sua para voltar a usá-la |
 | 1 a 7, roda do mouse | colher, pá, picareta, marreta, britadeira, maçarico, laser |
 | 8, 9, 0 | dinamite, energético, rojão (da loja) |
+| Segurar T | roda de gestos: o mouse ou 1 a 8 escolhe, soltar faz |
 | Q | largar tudo da mochila num saco |
 | G perto da escavadora | encher o tanque dela |
 | Segurar X perto da escavadora | guardá-la com tudo dentro; B monta em outro lugar |
@@ -64,6 +65,8 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - Melhorias da esteira aumentam o preço só do que passa por ela.
 - Montar ou mudar o elevador, a esteira e a escavadora custa dinheiro toda vez (`Balance.OBRA`).
 - A faixa branca marca os 16 x 16 m que cedem. A mira e um anel no chão dizem antes do golpe: anel inteiro cava; X não cava (fora da faixa, duro demais ou ocupado).
+- **Bonecos** (`art/boneco.py`, `scripts/avatar.gd`): braço e perna dobram, há três mãos (aberta, punho, dedo) e o rosto pisca, ri, chora e faz força ao cavar. Cada chapéu é uma pessoa: traz cabelo e barba junto.
+- **Gestos** (`scripts/emote.gd`, `scripts/wheel.gd`): oito. `Emote.pose` diz onde ficam mãos, cotovelos, joelhos, tronco, olhos e boca em cada instante, e a roda mostra você mesmo fazendo cada um. Enquanto dura, a câmera sai para trás e gira em volta de você; andar, pular ou cavar acaba com ele na hora. Os amigos veem o gesto no seu boneco. Só funciona com os pés no chão.
 - **Sacos** (`scripts/sacks.gd`, `scripts/sack.gd`): Q larga tudo da mochila num saco à sua frente, maior quanto mais pesado. Ele fecha a passagem, não deixa cavar através dele e cai se cavarem embaixo. E pega o que couber, e só então dá para vender. Vale para todos na sala, fica no jogo salvo e não perde nada. Para não prender ninguém, só fica sólido depois que você sai de dentro. São 40 no máximo.
 - E guarda o que fica no caminho da escavação (`scripts/decor.gd`): carrinho, trilhos, escoras, mamute, ruínas e cogumelos gigantes. Não paga nada, vale para todos na sala e fica no jogo salvo. Baú aberto some sozinho.
 - Cores sóbrias: saturação geral em 78%, com terra, grama, céu e neblina mais apagados. Só minério e avisos continuam vivos, porque são o que você procura.
@@ -198,6 +201,7 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh coop [janela]`: dois jogos na mesma sala, da entrada ao final, conferindo que o buraco é igual nos dois
 - `tests/run.sh cheia`: seis jogos ao mesmo tempo, cinco entram na sala e o sexto fica de fora
 - `tests/run.sh bonecos`: os bonecos com cada ferramenta
+- `tests/run.sh gestos`: fotos de cada gesto em cinco momentos, tombos, a roda e as caras do vizinho
 - `tests/run.sh maos [ferramenta]`: o golpe de cada ferramenta em 12 quadros
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`
 - `tests/run.sh ritmo [lento] [sorteio]`: tempo até cada compra; `tests/ritmo.py` resume várias rodadas
