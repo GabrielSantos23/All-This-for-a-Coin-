@@ -2,7 +2,7 @@
 
 Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma colher. Jogo grátis em primeira pessoa, sozinho ou com até 4 amigos. Até a 1.0.1 ele se chamava Buraco Sem Fundo.
 
-**[Baixar para Windows](https://github.com/GabrielSantos23/buraco-sem-fundo/releases/latest/download/AllThisForACoin.exe)** (um arquivo só, sem instalar)
+**[Baixar para Windows](https://github.com/GabrielSantos23/All-This-for-a-Coin-/releases/latest/download/AllThisForACoin.exe)** (um arquivo só, sem instalar)
 
 ![O quintal, com o buraco no meio](docs/quintal.jpg)
 

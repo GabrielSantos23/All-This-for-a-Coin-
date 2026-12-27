@@ -6,8 +6,8 @@ signal changed
 
 const FILE := "AllThisForACoin.exe"
 
-var api := "https://api.github.com/repos/GabrielSantos23/buraco-sem-fundo/releases/latest" if OS.has_feature("template") else ""   # no editor não há .exe para trocar
-var origin := "https://github.com/GabrielSantos23/buraco-sem-fundo/releases/download/"
+var api := "https://api.github.com/repositories/1513072848/releases/latest" if OS.has_feature("template") else ""   # pelo número: o repositório pode mudar de nome. No editor não há .exe para trocar
+var origin := "https://github.com/GabrielSantos23/"
 var exe := OS.get_executable_path()
 var state := ""       # "", nova, baixando, pronta, erro
 var version := ""     # a que saiu
