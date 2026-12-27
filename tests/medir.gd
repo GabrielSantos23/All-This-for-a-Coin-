@@ -50,6 +50,7 @@ func _run() -> void:
 	assert(unique.size() == _t._cells.size() and _t.is_solid_at_start(Vector3(0, -2, 0)), "o terreno original foi alterado")
 	print("OK terreno")
 	_t.free()
+	root.get_node("Sfx").stop_all()   # sair com a próxima música ainda abrindo derruba o Godot; o jogo faz isto em Game.quit()
 	quit()
 
 

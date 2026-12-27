@@ -8,6 +8,8 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Buraco Sem Fundo"
 config/version="1.1.2"
 run/main_scene="res://scenes/main.tscn"
+; Sem isto, o log do exe fica vazio se o jogo morrer de repente.
+run/flush_stdout_on_print=true
 config/icon="res://assets/icone.svg"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
