@@ -22,6 +22,7 @@ var layer := 0               # camada mais funda já visitada
 var sold_kg := 0.0
 var found := {}              # descoberta (0 a 5) -> true
 var chests := {}             # baú -> já aberto
+var cleared := {}            # objeto do buraco (Decor) -> já guardado
 var record := 0.0            # última marca de profundidade premiada
 var fuel := 0.0              # litros na mochila a jato
 var fury := 0.0              # s de cavar em dobro, prêmio de baú
@@ -139,6 +140,7 @@ func reset() -> void:
 	sold_kg = 0.0
 	found = {}
 	chests = {}
+	cleared = {}
 	record = 0.0
 	fuel = 0.0
 	fury = 0.0
@@ -366,7 +368,7 @@ func grant(id: String, mine: bool) -> void:
 
 ## O que todos na sala dividem.
 func shared() -> Dictionary:
-	return {"dinheiro": money, "melhorias": owned.keys(), "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "descobertas": found.keys(), "baus": chests.keys(), "recorde": record}
+	return {"dinheiro": money, "melhorias": owned.keys(), "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "descobertas": found.keys(), "baus": chests.keys(), "guardados": cleared.keys(), "recorde": record}
 
 
 func take_shared(d: Dictionary) -> void:
@@ -383,6 +385,8 @@ func take_shared(d: Dictionary) -> void:
 			found[i] = true
 	for i: int in d.baus:
 		chests[i] = true
+	for i: int in d.guardados:
+		cleared[i] = true
 	refresh()
 
 
@@ -430,7 +434,7 @@ func save() -> void:
 ## Tudo que é preciso para abrir este buraco de novo, aqui ou na casa de um amigo.
 func snapshot() -> Dictionary:
 	var data := {"versao": SAVE_VERSION, "dinheiro": money, "mochila": bag.duplicate(), "tralhas": trinkets.duplicate(), "melhorias": owned.keys(),
-		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys(), "baus": chests.keys(), "recorde": record, "gasolina": fuel, "itens": items.duplicate()}
+		"ferramenta": tool, "moeda": coin_step, "terminou": ended, "camada": layer, "vendido": sold_kg, "tempo": played, "descobertas": found.keys(), "ouvidas": heard.keys(), "baus": chests.keys(), "guardados": cleared.keys(), "recorde": record, "gasolina": fuel, "itens": items.duplicate()}
 	var now: Dictionary = world.call()
 	# O que ainda está voando até o jogador já conta.
 	for kind: String in now.voando:
@@ -495,6 +499,8 @@ func load_save() -> Dictionary:
 			heard[i] = true
 		for i: int in data.get("baus", []):
 			chests[i] = true
+		for i: int in data.get("guardados", []):   # jogos salvos até a 1.0.0 não têm
+			cleared[i] = true
 		record = data.get("recorde", 0.0)
 		fuel = clampf(data.get("gasolina", 0.0), 0.0, tank())
 		var had: Dictionary = data.get("itens", {})   # jogos salvos antes da loja não têm

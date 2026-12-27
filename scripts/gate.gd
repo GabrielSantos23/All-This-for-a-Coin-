@@ -150,7 +150,7 @@ func play(coin: Node3D) -> void:
 
 ## Cada um na sala assiste de um lugar.
 func _side() -> float:
-	return [0.95, -1.1, 2.0, -2.1][Net.slot() % 4]
+	return [0.95, -1.1, 2.0, -2.1, 3.0][Net.slot() % 5]
 
 
 ## Rola em pé, sem patinar.

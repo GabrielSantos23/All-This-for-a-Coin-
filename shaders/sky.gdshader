@@ -4,8 +4,8 @@ uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
 
 void sky() {
 	float up = max(EYEDIR.y, 0.0);
-	vec3 c = mix(vec3(0.62, 0.86, 0.98), vec3(0.2, 0.55, 0.93), smoothstep(0.0, 0.28, up));
-	c = mix(c, vec3(0.055, 0.27, 0.74), smoothstep(0.22, 0.85, up));
+	vec3 c = mix(vec3(0.68, 0.83, 0.91), vec3(0.33, 0.57, 0.8), smoothstep(0.0, 0.28, up));
+	c = mix(c, vec3(0.15, 0.32, 0.6), smoothstep(0.22, 0.85, up));
 	c = mix(c, vec3(1.0, 0.93, 0.78), 0.55 * exp(-up * 14.0));   // calor no horizonte
 	if (EYEDIR.y > 0.02) {
 		vec2 at = EYEDIR.xz / (EYEDIR.y + 0.25);

@@ -90,7 +90,7 @@ static func _toon(raw: StandardMaterial3D, near: bool) -> StandardMaterial3D:
 		if raw.emission_enabled:
 			m.emission_enabled = true
 			m.emission = raw.emission
-			m.emission_energy_multiplier = raw.emission_energy_multiplier
+			m.emission_energy_multiplier = raw.emission_energy_multiplier * 0.6
 		_mats[key] = m
 	return _mats[key]
 

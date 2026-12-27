@@ -4,9 +4,9 @@ extends Node3D
 const AUTOSAVE := 20.0
 ## O clima de cada profundidade: [metros, luz ambiente, energia, cor da neblina, densidade da neblina].
 const AMBIENT := [
-	[0.0, Color(0.8, 0.87, 1.0), 0.46, Color(0.7, 0.88, 0.98), 0.0], [10.0, Color(0.9, 0.88, 0.9), 0.3, Color(0.42, 0.27, 0.2), 0.018], [20.0, Color(0.72, 0.8, 1.0), 0.2, Color(0.2, 0.24, 0.38), 0.03],
-	[48.0, Color(0.7, 0.6, 1.0), 0.17, Color(0.2, 0.12, 0.38), 0.035], [78.0, Color(0.7, 0.6, 1.0), 0.17, Color(0.2, 0.12, 0.38), 0.035], [84.0, Color(0.62, 0.82, 1.0), 0.28, Color(0.3, 0.55, 0.75), 0.035],
-	[118.0, Color(0.62, 0.82, 1.0), 0.26, Color(0.3, 0.55, 0.75), 0.035], [125.0, Color(0.55, 0.95, 0.75), 0.2, Color(0.08, 0.32, 0.22), 0.045], [158.0, Color(0.55, 0.95, 0.75), 0.2, Color(0.08, 0.32, 0.22), 0.045], [166.0, Color(1.0, 0.82, 0.55), 0.2, Color(0.42, 0.27, 0.1), 0.03]]
+	[0.0, Color(0.83, 0.87, 0.95), 0.46, Color(0.75, 0.86, 0.92), 0.0], [10.0, Color(0.90, 0.88, 0.90), 0.3, Color(0.37, 0.28, 0.24), 0.018], [20.0, Color(0.75, 0.80, 0.92), 0.2, Color(0.22, 0.24, 0.33), 0.03],
+	[48.0, Color(0.69, 0.63, 0.87), 0.17, Color(0.19, 0.14, 0.30), 0.035], [78.0, Color(0.69, 0.63, 0.87), 0.17, Color(0.19, 0.14, 0.30), 0.035], [84.0, Color(0.68, 0.80, 0.91), 0.28, Color(0.38, 0.53, 0.65), 0.035],
+	[118.0, Color(0.68, 0.80, 0.91), 0.26, Color(0.38, 0.53, 0.65), 0.035], [125.0, Color(0.65, 0.89, 0.77), 0.2, Color(0.14, 0.29, 0.23), 0.045], [158.0, Color(0.65, 0.89, 0.77), 0.2, Color(0.14, 0.29, 0.23), 0.045], [166.0, Color(0.94, 0.83, 0.67), 0.2, Color(0.37, 0.28, 0.18), 0.03]]
 
 const KEYS := {
 	"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "run": [KEY_SHIFT], "jump": [KEY_SPACE],
@@ -87,6 +87,7 @@ func _ready() -> void:
 	decor.player = player
 	add_child(decor)
 	decor.settle(machines)
+	player.stations.append(decor)
 	var lawn := Lawn.new()
 	lawn.terrain = terrain
 	add_child(lawn)
@@ -275,7 +276,7 @@ func _build_light() -> void:
 	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR   # cores chapadas, como tinta
 	_env.adjustment_enabled = true
 	_env.adjustment_contrast = 1.06
-	_env.adjustment_saturation = 1.05
+	_env.adjustment_saturation = 0.78
 	# Sombra de contato: escurece cantos e onde as coisas encostam.
 	_env.ssao_radius = 1.1
 	_env.ssao_intensity = 2.6

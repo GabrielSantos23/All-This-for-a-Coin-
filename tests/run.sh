@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uso: tests/run.sh [inicio | quintal | final | novo | coop [janela] | fotos | maos [ferramenta] | ritmo [lento] [sorteio] | fps]. Sem argumento: controles, máquinas e jogo salvo. Para no primeiro erro de script.
+# Uso: tests/run.sh [inicio | quintal | final | novo | coop [janela] | cheia | fotos | maos [ferramenta] | ritmo [lento] [sorteio] | fps]. Sem argumento: controles, máquinas e jogo salvo. Para no primeiro erro de script.
 cd "$(dirname "$0")/.." || exit 1
 play() {
 	log=$(mktemp)
@@ -18,6 +18,9 @@ if [ "$1" = coop ]; then   # dois jogos conversando neste computador
 	out=$(play dono & play visita & wait)
 	echo "$out"
 	[ "$(grep -o 'soma .*' <<<"$out" | sort -u | wc -l)" = 1 ] && echo "OK    os dois buracos são iguais" || echo "FALHOU os buracos ficaram diferentes"
+elif [ "$1" = cheia ]; then   # seis jogos: cinco cabem, o sexto não
+	opts="--headless"
+	play cheia_dono & for i in 1 2 3 4; do play cheia_visita & done; play cheia_sexta & wait
 else
 	play "$@"
 fi

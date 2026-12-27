@@ -6,7 +6,7 @@ Você deixou cair uma moeda num buraquinho do quintal e decidiu cavar com uma co
 
 ![O quintal, com o buraco no meio](docs/quintal.jpg)
 
-**Estado: as 6 etapas prontas, com uma expansão.** Quatro ferramentas, seis camadas até 200 m, 39 melhorias, três máquinas, loja com dinamite e enfeites, vizinho com quem conversar, mochila a jato, 15 baús, 26 conquistas, até 4 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
+**Estado: as 6 etapas prontas, com uma expansão.** Quatro ferramentas, seis camadas até 200 m, 39 melhorias, três máquinas, loja com dinamite e enfeites, vizinho com quem conversar, mochila a jato, 15 baús, 26 conquistas, até 5 pessoas na mesma sala, ajustes de gráficos e o final na porta gigante.
 
 ## Jogar
 
@@ -19,7 +19,7 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 | WASD, mouse | andar, olhar |
 | Shift, Espaço | correr, pular |
 | Botão esquerdo | cavar (segure) |
-| E | vender, abrir a loja (na banca, sem carga) e as melhorias, conversar, mandar carga pelo elevador, pegar tralhas, ver a estante |
+| E | vender, abrir a loja (na banca, sem carga) e as melhorias, conversar, mandar carga pelo elevador, pegar tralhas, ver a estante, guardar o que atrapalha a escavação (carrinho, trilhos, mamute, ruínas) |
 | Tab | melhorias, de qualquer lugar |
 | 1 a 4 | colher, pá, picareta, britadeira |
 | 5, 6, 7 | dinamite, energético, rojão (da loja) |
@@ -33,7 +33,7 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 ## Jogar com amigos
 
 1. Quem empresta o buraco abre **Jogar com amigos > Abrir sala**, na tela inicial ou no Esc, e manda o código de 16 letras.
-2. Os outros digitam o código na mesma tela e entram. Cabem 4 pessoas, com a mesma versão do jogo.
+2. Os outros digitam o código na mesma tela e entram. Cabem 5 pessoas, com a mesma versão do jogo.
 
 - **O código é o endereço de quem abriu**, escrito em letras. Não há servidor nem cadastro, mas quem recebe o código consegue descobrir o IP: mande só para conhecidos.
 - Para valer pela internet, o jogo pede ao roteador que abra a porta UDP 24565 (UPnP) e a fecha ao sair. Se ele recusar, ou se o provedor dividir o IP entre casas (CGNAT), a tela avisa que o código só vale na mesma rede. Saídas: abrir a porta à mão no roteador, ou usar uma rede virtual como Radmin VPN ou Tailscale e digitar o IP dela no lugar do código.
@@ -57,6 +57,8 @@ Para rodar pelo código, use o Godot 4.8: `godot --path .`.
 - Sem a esteira, o elevador fica com 30% da carga como frete. Com ela, paga o preço cheio.
 - Montar ou mudar o elevador, a esteira e a broca custa dinheiro toda vez (`Balance.OBRA`).
 - A faixa branca marca os 16 x 16 m que cedem. A mira e um anel no chão dizem antes do golpe: anel inteiro cava; X não cava (fora da faixa, duro demais ou ocupado).
+- E guarda o que fica no caminho da escavação (`scripts/decor.gd`): carrinho, trilhos, escoras, mamute, ruínas e cogumelos gigantes. Não paga nada, vale para todos na sala e fica no jogo salvo. Baú aberto some sozinho.
+- Cores sóbrias: saturação geral em 78%, com terra, grama, céu e neblina mais apagados. Só minério e avisos continuam vivos, porque são o que você procura.
 - A tela inicial mostra o seu quintal salvo, com o jogo parado e só a rua andando (`scripts/opening.gd`). "Começar de novo" fica só nela, longe da pausa.
 - Nos menus só há um item aceso: passar o mouse leva o foco junto, como as setas.
 - A conversa com o vizinho é só visual. Assuntos, tons e reações ficam em `Texts.PAPOS`.
@@ -162,8 +164,9 @@ Mude os scripts em `art/`, não o `.blend`: ele é refeito a cada execução.
 - `tests/run.sh inicio`: tela inicial, do primeiro jogo ao recomeço
 - `tests/run.sh quintal`: vizinho e conversa, loja, morador, descobertas, estante e ruínas
 - `tests/run.sh final`: da última moeda ao cartão final, e reabrir depois
-- `tests/run.sh novo`: baús, jato, cogumelos, embalo, conquistas, menus, gráficos e código da sala
+- `tests/run.sh novo`: baús, objetos guardados, jato, cogumelos, embalo, conquistas, menus, gráficos e código da sala
 - `tests/run.sh coop [janela]`: dois jogos na mesma sala, da entrada ao final, conferindo que o buraco é igual nos dois
+- `tests/run.sh cheia`: seis jogos ao mesmo tempo, cinco entram na sala e o sexto fica de fora
 - `tests/run.sh bonecos`: os bonecos com cada ferramenta
 - `tests/run.sh maos [ferramenta]`: o golpe de cada ferramenta em 12 quadros
 - `tests/run.sh fotos`: imagens de cada lugar em `tests/shots/`

@@ -1,6 +1,6 @@
 class_name Decor
 extends Node3D
-## Ruínas, casa do morador e pedras de minério no buraco. O que perde o chão cai até o próximo.
+## Ruínas, casa do morador e pedras de minério no buraco. O que perde o chão cai até o próximo, e o que atrapalha a escavação some com E.
 
 ## Ruínas em cada salão da cidade: [modelo, x, z, giro]. Colunas e muros do terreno ficam de fora.
 const RUINS := [
@@ -12,13 +12,18 @@ const ORES := {"carvão": "carvao", "cobre": "cobre", "ferro": "ferro", "cristal
 const TINTS := {"safira": Color(0.25, 0.42, 1.0), "âmbar": Color(1.0, 0.6, 0.12)}
 const PER_ORE := 170
 const SLICE := 4.0         # m de cada fatia da busca
+const REACH := 3.0
+const FACING := 0.6        # só o que está à sua frente: não rouba o E do elevador nem do baú
+const SETS := ["trilho", "escora"]   # saem todos de uma vez
 
 var terrain: Terrain
 var player: Player
 var home := Vector3.INF
 var resident: Npc
 
-var _props: Array[Dictionary] = []
+var _props: Array[Dictionary] = []   # {id, kind, node, falling}
+var _count := 0            # o número de cada um vai no jogo salvo: peça nova entra no fim da fila
+var _seen := {}            # o que E guardaria agora
 var _ores := {}            # fatia -> [[MultiMesh, índice, lugar]]
 
 
@@ -71,7 +76,15 @@ func _stand(id: String, at: Vector3, turn: float) -> void:
 	else:
 		for x: float in [-1.3, 1.3]:
 			Shape.solid(n, Vector3(0.7, 2.4, 0.7), Vector3(x, 1.2, 0))
-	_props.append({"node": n, "falling": false})
+	_prop(id, n)
+
+
+func _prop(kind: String, n: Node3D) -> void:
+	if Game.cleared.has(_count):   # já guardaram em outro dia
+		n.queue_free()
+	else:
+		_props.append({"id": _count, "kind": kind, "node": n, "falling": false})
+	_count += 1
 
 
 ## Pontos sorteados dentro dos veios: aparecem quando a terra em volta some.
@@ -111,19 +124,21 @@ func _build_mine() -> void:
 	var floor_y := Terrain.MINE.position.y
 	var z := Terrain.MINE.get_center().z
 	for i in 14:
-		_props.append({"node": Models.put(self, "trilho", Vector3(-6.5 + i, floor_y, z)), "falling": false})
+		_prop("trilho", Models.put(self, "trilho", Vector3(-6.5 + i, floor_y, z)))
 	for i in 5:
-		_props.append({"node": Models.put(self, "escora", Vector3(-6.0 + i * 3.0, floor_y, z)), "falling": false})
+		var frame := Models.put(self, "escora", Vector3(-6.0 + i * 3.0, floor_y, z))
+		if i % 2 == 1:
+			var lamp := _lamp(Color(1.0, 0.72, 0.35), 6.0)
+			lamp.position.y = 1.7
+			frame.add_child(lamp)
+		_prop("escora", frame)
 	var cart := Models.put(self, "vagonete", Vector3(1.6, floor_y + 0.13, z), 0.04)
 	Shape.solid(cart, Vector3(1.3, 1.0, 0.9), Vector3(0, 0.5, 0))
-	_props.append({"node": cart, "falling": false})
-	for x: float in [-3.0, 3.0]:
-		var lamp := _lamp(Color(1.0, 0.72, 0.35), 6.0)
-		lamp.position = Vector3(x, floor_y + 1.7, z)
-		add_child(lamp)
+	_prop("vagonete", cart)
 	var beast: Vector3 = Terrain.ROOMS[7][0]
-	_props.append({"node": Models.put(self, "mamute", beast + Vector3(0.5, 0, -0.9), 0.9), "falling": false})
-	Shape.solid(_props[-1].node, Vector3(1.6, 2.4, 3.0), Vector3(0, 1.2, 0))
+	var mammoth := Models.put(self, "mamute", beast + Vector3(0.5, 0, -0.9), 0.9)
+	Shape.solid(mammoth, Vector3(1.6, 2.4, 3.0), Vector3(0, 1.2, 0))
+	_prop("mamute", mammoth)
 	var cold := _lamp(Color(0.6, 0.85, 1.0), 8.0)
 	cold.position = beast + Vector3(1.4, 3.0, 1.0)
 	add_child(cold)
@@ -140,7 +155,7 @@ func _lamp(color: Color, reach: float) -> OmniLight3D:
 	return lamp
 
 
-## Cogumelos gigantes da selva: quem cai em cima quica.
+## Cogumelos gigantes da selva: quem cai em cima quica. O sorteio olha o terreno original, para cavar não mudar os lugares.
 func _grow_jungle() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
@@ -149,12 +164,14 @@ func _grow_jungle() -> void:
 		if spots.size() >= 16:
 			break
 		var at := Vector3(rng.randf_range(-6.0, 6.0), rng.randf_range(-155.0, -124.0), rng.randf_range(-6.0, 6.0))
-		if Vector2(at.x - Ladder.AT.x, at.z - Ladder.AT.z).length() < 2.6 or terrain.sample(at) >= 60.0:
+		if Vector2(at.x - Ladder.AT.x, at.z - Ladder.AT.z).length() < 2.6 or terrain.is_solid_at_start(at):
 			continue
-		at.y = terrain.floor_below(at.x, at.z, at.y)
-		if at.y < -156.0 or terrain.sample(at + Vector3.UP * 4.0) >= 60.0 or terrain.sample(at + Vector3.UP * 2.0) >= 60.0 or spots.any(func(s: Vector3) -> bool: return s.distance_to(at) < 3.6):
+		while at.y >= -156.0 and not terrain.is_solid_at_start(at):
+			at.y -= 0.1
+		if at.y < -156.0 or terrain.is_solid_at_start(at + Vector3.UP * 4.0) or terrain.is_solid_at_start(at + Vector3.UP * 2.0) or spots.any(func(s: Vector3) -> bool: return s.distance_to(at) < 3.6):
 			continue
 		spots.append(at)
+		at.y = terrain.floor_below(at.x, at.z, at.y + 0.6)
 		var size := rng.randf_range(0.8, 1.4)
 		var n := Models.put(self, "trampolim", at + Vector3.DOWN * 0.1, rng.randf() * TAU, size)
 		var cap := Shape.solid(n, Vector3(1.9, 0.5, 1.9), Vector3(0, 1.3, 0))
@@ -163,7 +180,7 @@ func _grow_jungle() -> void:
 			var lamp := _lamp(Color(0.6, 0.5, 1.0), 8.0)
 			lamp.position.y = 2.4
 			n.add_child(lamp)
-		_props.append({"node": n, "falling": false})
+		_prop("trampolim", n)
 
 
 ## Estalactites nos tetos da geleira.
@@ -204,11 +221,70 @@ func _drop(p: Dictionary) -> void:
 	if ground > n.position.y - 0.25:
 		return
 	p.falling = true
-	var tw := create_tween()
+	var tw := n.create_tween()   # morre junto, se guardarem no meio da queda
 	tw.tween_property(n, "position:y", ground, sqrt((n.position.y - ground) / 5.0)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
 		p.falling = false
 		_drop(p))
+
+
+func _middle(p: Dictionary) -> Vector3:
+	return p.node.position + Vector3.UP * (0.1 if p.kind == "trilho" else (0.5 if p.kind in ["vagonete", "anfora"] else 1.2))
+
+
+## Responde a E como as bancas: vale o objeto para onde você olha.
+func in_reach(at: Vector3) -> bool:
+	_seen = {}
+	var best := FACING
+	for p in _props:
+		if at.distance_to(p.node.position) > REACH:
+			continue
+		var facing := (_middle(p) - player.camera.global_position).normalized().dot(-player.camera.global_basis.z)
+		if facing > best:
+			best = facing
+			_seen = p
+	return not _seen.is_empty()
+
+
+func center(_at: Vector3) -> Vector3:
+	return _middle(_seen)
+
+
+func prompt() -> Array:
+	return [Texts.GUARDAR[_seen.kind][0], true]
+
+
+func use() -> void:
+	var kind: String = _seen.kind
+	var ids := PackedInt32Array()
+	for p in _props:
+		if p == _seen or kind in SETS and p.kind == kind:
+			ids.append(p.id)
+	if Net.on:
+		Net.clear.rpc(ids)
+	clear(ids)
+	player.said.emit(Texts.GUARDAR[kind][1], 3.0)
+	Game.save()
+
+
+## Some com poeira, para todos na sala.
+func clear(ids: PackedInt32Array) -> void:
+	for i in range(_props.size() - 1, -1, -1):
+		var p := _props[i]
+		if p.id not in ids:
+			continue
+		_props.remove_at(i)
+		Game.cleared[p.id] = true
+		var n: Node3D = p.node
+		for c: CollisionShape3D in n.find_children("*", "CollisionShape3D", true, false):
+			c.set_deferred("disabled", true)
+		if p.id == ids[0]:
+			player.fx.hit(_middle(p), Vector3.UP, Color(0.6, 0.52, 0.42), 1.0)
+			if n.position.distance_to(player.position) < 15.0:
+				Sfx.play("item", 0.5, 0.7)
+		var tw := n.create_tween()
+		tw.tween_property(n, "scale", Vector3.ONE * 0.01, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		tw.tween_callback(n.queue_free)
 
 
 ## Alguma ruína no ar? Só para os testes.

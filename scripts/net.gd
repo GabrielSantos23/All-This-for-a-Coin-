@@ -7,8 +7,8 @@ signal said(text: String, seconds: float)
 
 const PORT := 24565
 const TRIES := 8             # portas seguintes, se a primeira estiver ocupada
-const MOST := 4              # pessoas na sala
-const VERSION := 3
+const MOST := 5              # pessoas na sala
+const VERSION := 4
 const LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # sem 0, 1, I e O, que se confundem
 const MAX_WORLD := 16000000  # bytes de um buraco recebido
 const POSE_EVERY := 0.05
@@ -205,7 +205,7 @@ func _next_target() -> void:
 	_unplug()
 	if _targets.is_empty():
 		state = ""
-		problem = "Ninguém respondeu. A sala está aberta? Se vocês estão em casas diferentes, o roteador de lá pode estar bloqueando"
+		problem = "Ninguém respondeu. A sala está aberta e com lugar? Se vocês estão em casas diferentes, o roteador de lá pode estar bloqueando"
 		changed.emit()
 		return
 	var peer := ENetMultiplayerPeer.new()
@@ -512,6 +512,15 @@ func take(id: int) -> void:
 			_late.append(take.bind(id))
 		return
 	main.finds.gone(id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func clear(ids: PackedInt32Array) -> void:
+	if not on or main == null:
+		if state == "procurando" or guest:
+			_late.append(clear.bind(ids))
+		return
+	main.decor.clear(ids)
 
 
 @rpc("any_peer", "call_remote", "reliable")

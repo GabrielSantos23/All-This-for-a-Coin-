@@ -56,6 +56,12 @@ func _ready() -> void:
 		await _coop_host()
 	elif "visita" in args:
 		await _coop_guest()
+	elif "cheia_dono" in args:
+		await _full_host()
+	elif "cheia_visita" in args:
+		await _full_guest()
+	elif "cheia_sexta" in args:
+		await _sixth()
 	elif "bonecos" in args:
 		await _dolls()
 	elif "novo" in args:
@@ -818,6 +824,7 @@ func _news() -> void:
 	_look(Terrain.ROOMS[7][0] + Vector3(-2.4, 0.1, 2.4), -PI / 4.0, 0.0)
 	await _wait(0.8)
 	await _shot("novo_mamute")
+	await _put_away()
 	# Jato
 	_pit(60.0)
 	_look(Vector3(0.6, -50.0, 1.6), 0.4, -0.2)
@@ -971,6 +978,74 @@ func _items_and_offers() -> void:
 	Game.refresh()
 
 
+## O que atrapalha a escavação some com E, continua sumido ao abrir o jogo de novo e não muda os outros de lugar.
+func _put_away() -> void:
+	var decor: Decor = main.decor
+	var kinds := func(k: String) -> Array: return main.decor._props.filter(func(p: Dictionary) -> bool: return p.kind == k)
+	var cart: Node3D = kinds.call("vagonete")[0].node
+	var spot := cart.position
+	_look(spot + Vector3(-1.7, 0, 0), -PI / 2.0, -0.6)
+	await _wait(0.4)
+	_check(player.near == decor and decor.prompt()[0] == "Guardar o carrinho", "perto do carrinho, E mostra: %s" % (player.near.prompt()[0] if player.near else "nada"))
+	await _shot("guardar")
+	await _tap(KEY_E)
+	await _wait(0.6)
+	_check(kinds.call("vagonete").is_empty() and not is_instance_valid(cart), "E guarda o carrinho e ele some")
+	await _shot("guardado")
+	_look(spot + Vector3(-1.4, 0.1, 0), -PI / 2.0, 0.0)
+	Input.action_press("forward")
+	await _wait(0.9)
+	Input.action_release("forward")
+	_check(player.position.x > spot.x + 0.5, "e o caminho fica livre")
+	_look(spot + Vector3(0, 0.1, 0), -PI / 2.0, -1.2)
+	await _wait(0.3)
+	await _tap(KEY_E)
+	await _wait(0.5)
+	_check(kinds.call("trilho").is_empty() and kinds.call("escora").size() == 5, "os trilhos saem todos de uma vez, e só eles")
+	for k: String in ["mamute", "idolo", "trampolim"]:
+		var n: Node3D = kinds.call(k)[0].node
+		var many: int = kinds.call(k).size()
+		player.set_physics_process(false)
+		player.position = n.position + Vector3(1.5, 0.2, 1.5)
+		player.rotation.y = PI / 4.0
+		player.camera.rotation.x = -0.2
+		_check(decor.in_reach(player.position), "alcança: %s" % k)
+		decor.use()
+		player.set_physics_process(true)
+		_check(kinds.call(k).size() == many - 1, "%s: %s" % [k, Texts.GUARDAR[k][1]])
+	for p: Dictionary in decor._props:
+		if not Texts.GUARDAR.has(p.kind):
+			_check(false, "sem texto para guardar %s" % p.kind)
+	main.terrain.dig(kinds.call("trampolim")[0].node.position + Vector3(2, 1, 0), 2.5, 50.0)   # abre lugar novo na selva
+	var where := func() -> Array: return main.decor._props.map(func(p: Dictionary) -> Array: return [p.id, p.kind, snappedf(p.node.position.x, 0.01), snappedf(p.node.position.z, 0.01)])
+	var before: Array = where.call()
+	Game.save()
+	await _reopen()
+	_check(where.call() == before and Game.cleared.size() == 18, "ao abrir de novo, os %d guardados não voltam e os outros estão no lugar" % Game.cleared.size())
+	player.light.show()
+
+
+## Uma sala cheia: o dono e quatro visitas. A sexta pessoa fica de fora.
+func _full_host() -> void:
+	Net.host(false)
+	_check(await _until(func() -> bool: return Net.people.size() == 5, 40.0), "[dono] %d pessoas na sala" % Net.people.size())
+	await _wait(12.0)   # a sexta tenta agora
+	_check(Net.people.size() == 5 and Net.avatars.size() == 4, "[dono] ninguém passou de 5")
+	Net.leave()
+
+
+func _full_guest() -> void:
+	Net.join("127.0.0.1")
+	_check(await _until(func() -> bool: return Net.guest and main.is_node_ready() and Net.people.size() == 5 and Net.avatars.size() == 4, 40.0), "[visita] vê os outros 4, lugar %d" % Net.slot())
+	await _until(func() -> bool: return not Net.on, 30.0)
+
+
+func _sixth() -> void:
+	await _wait(14.0)
+	Net.join("127.0.0.1")
+	_check(await _until(func() -> bool: return Net.state == "" and Net.problem != "", 25.0) and not Net.on, "[sexta] fica de fora: %s" % Net.problem)
+
+
 func _until(what: Callable, sec := 8.0) -> bool:
 	var end := Time.get_ticks_msec() + sec * 1000.0
 	while Time.get_ticks_msec() < end:
@@ -1002,6 +1077,7 @@ func _coop_host() -> void:
 	_check(await _until(func() -> bool: return guest.goal.distance_to(Vector3(-5.2, 0, 5.2)) < 1.5), "[dono] vê a visita andar até %s" % guest.goal)
 	_check(await _until(func() -> bool: return Game.owned.has("picareta")), "[dono] a visita comprou a picareta e pagou: %s" % Game.reais(Game.money))
 	_check(await _until(func() -> bool: return Game.chests.has(0)), "[dono] a visita abriu o baú")
+	_check(await _until(func() -> bool: return Game.cleared.size() == 1) and main.decor._props.all(func(p: Dictionary) -> bool: return p.kind != "vagonete"), "[dono] a visita guardou o carrinho e ele sumiu aqui")
 	_check(await _until(func() -> bool: return Game.sold_kg >= 500.0), "[dono] a visita vendeu %.0f kg" % Game.sold_kg)
 	_check(await _until(func() -> bool: return Game.sold_kg >= 800.0, 20.0), "[dono] a carga da visita subiu pelo elevador")
 	main.machines.place("esteira", Vector3.ZERO)
@@ -1058,6 +1134,8 @@ func _coop_guest() -> void:
 	Game.bag = {}
 	main._chests[0].use()
 	_check(await _until(func() -> bool: return Game.chests.has(0)) and Feats.done.has("bau"), "[visita] abre o baú e ganha a conquista dela")
+	main.decor._seen = main.decor._props.filter(func(p: Dictionary) -> bool: return p.kind == "vagonete")[0]
+	main.decor.use()
 	Game.collect({"terra": 500.0})
 	var kg := Game.sold_kg
 	Game.sell()

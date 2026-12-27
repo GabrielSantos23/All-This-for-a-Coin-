@@ -71,6 +71,19 @@ const MORADOR := [
 	"O gigante da porta? Gente boa. Só não bata antes das dez",
 ]
 
+## O que E guarda para liberar a escavação: [aviso, comentário depois].
+const GUARDAR := {
+	"vagonete": ["Guardar o carrinho", "Carrinho guardado no bolso. Não pergunte como"],
+	"trilho": ["Guardar os trilhos", "Trilhos guardados. O trem das 18h foi cancelado"],
+	"escora": ["Guardar as escoras", "Escoras guardadas. O teto disse que se vira"],
+	"mamute": ["Guardar o mamute", "Mamute guardado. Ele esperou 10 mil anos, espera mais um pouco"],
+	"arco": ["Guardar o arco", "Arco guardado. Três mil anos em pé, até você chegar"],
+	"idolo": ["Guardar o ídolo", "Ídolo guardado. Se der azar, você já sabe o motivo"],
+	"coluna": ["Guardar a coluna", "Coluna guardada. A sua agradece se você não repetir"],
+	"anfora": ["Guardar a ânfora", "Ânfora guardada. O vinho venceu faz tempo"],
+	"trampolim": ["Colher o cogumelo", "Cogumelo colhido. Não coma"],
+}
+
 ## Uma de cada, sempre no mesmo lugar.
 const ACHADOS := [
 	{"nome": "Dinossauro de plástico", "fala": "Extinto desde o Natal de 1998", "lugar": Vector3(1.5, -6.5, 1.6)},
