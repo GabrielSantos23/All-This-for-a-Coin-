@@ -6,7 +6,7 @@ config/name="All This for a Coin"
 ; A pasta do nome antigo: é onde estão os jogos salvos de quem já joga.
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Buraco Sem Fundo"
-config/version="1.1.1"
+config/version="1.1.2"
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://assets/icone.svg"
 config/features=PackedStringArray("4.8", "Forward Plus")
