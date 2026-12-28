@@ -6,7 +6,7 @@ config/name="All This for a Coin"
 ; A pasta do nome antigo: é onde estão os jogos salvos de quem já joga.
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Buraco Sem Fundo"
-config/version="1.4.0"
+config/version="1.5.0"
 run/main_scene="res://scenes/main.tscn"
 ; Sem isto, o log do exe fica vazio se o jogo morrer de repente.
 run/flush_stdout_on_print=true
